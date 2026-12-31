@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
   return {
     nav,
     tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0 },
-    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
+    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -543,6 +543,46 @@ describe("merging", () => {
     await waitFor(() => expect(h.api.startWorkRun).toHaveBeenCalledExactlyOnceWith("run-1", {
       install: "npm ci", start: "npm run preview", scripts_hash: "current",
     }));
+  });
+
+  it("opens the window of a built program only on a click, and says on which computer", async () => {
+    const run = {
+      id: "run-1", pull_request_id: "pr-7", computer_id: "c-1", computer_name: "Studio", head_sha: "head-1", branch: "topic",
+      status: "running", reason: "", detail: "", url: "", picture_at: "2026-12-30T10:00:00Z",
+      plan: { source: "native", install: "make", start: "out/app", picture: "out/app --shot {picture}", scripts_hash: "current", scripts: {} },
+    };
+    h.api.listWorkRuns.mockResolvedValue({ computers: [], runs: [run] });
+    h.api.workRunPicture.mockResolvedValue({ arrayBuffer: async () => Uint8Array.of(255, 216, 255).buffer });
+    h.api.workRunCommand.mockResolvedValue({ id: "cmd-1", status: "succeeded", error: "", output: "" });
+    await renderPage();
+    fireEvent.click(await within(card(1)).findByRole("button", { name: "Open the result of Task 1" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Built");
+    expect(dialog).toHaveTextContent("The window opens on the screen of Studio.");
+    expect(within(dialog).queryByRole("button", { name: "Get a one-time Tailscale link" })).toBeNull();
+    expect(h.api.workRunCommand).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open the window on Studio" }));
+    await waitFor(() => expect(h.api.workRunCommand).toHaveBeenCalledExactlyOnceWith("run-1", "open"));
+  });
+
+  it("shows what a program runs before the person agrees, and why its build failed", async () => {
+    const run = {
+      id: "run-1", pull_request_id: "pr-7", computer_id: "c-1", computer_name: "Studio", head_sha: "head-1", branch: "topic",
+      status: "ready", reason: "", detail: "",
+      plan: { source: "native", install: "make", start: "out/app", picture: "out/app --shot {picture}", scripts_hash: "current", scripts: {} },
+    };
+    h.api.listWorkRuns.mockResolvedValue({ computers: [], runs: [run] });
+    h.api.startWorkRun.mockImplementation(async () => {
+      h.api.listWorkRuns.mockResolvedValue({ computers: [], runs: [{ ...run, status: "failed", reason: "install_failed", detail: "error: unknown type" }] });
+    });
+    await renderPage();
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Open" }));
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog).toHaveTextContent("out/app --shot {picture}"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and run" }));
+    await waitFor(() => expect(h.api.startWorkRun).toHaveBeenCalledExactlyOnceWith("run-1", { install: "make", start: "out/app", scripts_hash: "current" }));
+    await waitFor(() => expect(dialog).toHaveTextContent("The build failed."));
+    expect(dialog).toHaveTextContent("error: unknown type");
   });
 
   it("attaches the reviewed picture and position only after the person submits", async () => {

@@ -21,6 +21,7 @@ const (
 	SourcePackage  = "package"  // package.json
 	SourceStatic   = "static"   // a folder with an index.html, served as files
 	SourceEdited   = "edited"   // a command the person wrote
+	SourceNative   = "native"   // the [native] table of .multica/environments.toml
 	SourceNone     = "none"     // nothing found; the person has to say
 )
 
@@ -33,12 +34,19 @@ type Plan struct {
 	Start   string `json:"start"`
 	// StaticDir is the folder a static plan serves, relative to the root.
 	StaticDir string `json:"static_dir"`
+	// Picture is how a native program draws its picture, as it is shown. Install
+	// is its build and Start what opens its window.
+	Picture string `json:"picture,omitempty"`
 	// Scripts are the project's own named scripts, which Install and Start may
 	// call. "npm run dev" says nothing about what runs; these do.
 	Scripts map[string]string `json:"scripts"`
 	// ScriptsHash changes when any part of the plan does, so an approval given
 	// for one does not cover another.
 	ScriptsHash string `json:"scripts_hash"`
+
+	native nativeProgram
+	// problem is why the plan cannot be used.
+	problem error
 }
 
 type packageJSON struct {
@@ -57,6 +65,7 @@ func Detect(root string) Plan {
 		plan.Scripts = pkg.Scripts
 	}
 	switch {
+	case detectNative(root, &plan):
 	case detectDeclared(root, &plan):
 	case hasPackage && detectPackage(root, pkg, &plan):
 	case detectStatic(root, &plan):
@@ -64,6 +73,9 @@ func Detect(root string) Plan {
 	parts := map[string]string{"source": plan.Source, "install": plan.Install, "start": plan.Start, "dir": plan.StaticDir}
 	for name, script := range plan.Scripts {
 		parts["script "+name] = script
+	}
+	if plan.Source == SourceNative {
+		parts["native"] = plan.native.hashPart()
 	}
 	plan.ScriptsHash = hashParts(parts)
 	return plan

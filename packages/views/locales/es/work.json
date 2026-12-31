@@ -287,7 +287,7 @@
       "unanswered": "Sin respuesta",
       "unknown": "Desconocido"
     },
-    "none": "No se encontró ningún comando de inicio. Escribe uno; si no, esta rama no se puede mostrar.",
+    "none": "No se encontró ningún comando de inicio. Escribe uno; si no, esta rama no se puede mostrar. Un programa de escritorio necesita una tabla [native] en .multica/environments.toml.",
     "reasons": {
       "branch_missing": "Este commit no está en el repositorio. Puede que la rama se haya eliminado o esté en un fork.",
       "checkout_failed": "Este equipo no pudo obtener la rama. Comprueba su acceso de Git al repositorio.",
@@ -306,7 +306,27 @@
       "not_here": "Los resultados no se abren en el equipo que ejecuta el servidor de Multica ni donde esto se desactivó.",
       "expired": "Se acabó el tiempo. Una rama sin respuesta se cierra a los 30 minutos; una en ejecución, a las 2 horas.",
       "daemon_stopped": "Multica se cerró en ese equipo.",
-      "stop_pending": "Ese equipo está sin conexión. Detendrá la rama cuando vuelva o cuando se acabe el tiempo."
+      "stop_pending": "Ese equipo está sin conexión. Detendrá la rama cuando vuelva o cuando se acabe el tiempo.",
+      "no_access": "Git en ese equipo no puede leer este repositorio. Inicia sesión allí en GitHub con Git y vuelve a preparar la rama.",
+      "invalid_config": "La tabla [native] de .multica/environments.toml tiene un error.",
+      "program_missing": "La compilación terminó, pero el programa no está donde indica .multica/environments.toml.",
+      "window_open": "La ventana está abierta en ese equipo.",
+      "program_failed": "El programa terminó con un error.",
+      "picture_failed": "El programa se compiló, pero no generó ninguna imagen."
+    },
+    "native": {
+      "build": "Comando de compilación",
+      "program": "Abre la ventana",
+      "picture": "Toma la imagen",
+      "hint": "Este es un programa de escritorio. Primero se compila y genera una imagen sin ventana. Su ventana se abre solo cuando lo pides. Los comandos vienen de .multica/environments.toml.",
+      "build_failed": "La compilación falló.",
+      "building": "Compilando",
+      "built": "Compilado",
+      "drawing": "Tomando una imagen…",
+      "open": "Abrir la ventana",
+      "open_on": "Abrir la ventana en {{computer}}",
+      "elsewhere": "La ventana se abre en la pantalla de {{computer}}.",
+      "unopened": "La ventana no se abrió. Comprueba que el equipo esté encendido y que Multica se esté ejecutando en él."
     }
   },
   "point": {

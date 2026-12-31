@@ -197,6 +197,27 @@ services:
 
 要声明多个环境，在同一个文件里多写几个表即可。每个环境的进程都随它一起停止，即使同一份代码启动的另一个环境还在调用它们。需要一起保持运行的服务（例如 Web 应用和它的 API）应放在同一个环境里，参考 Web + API 示例。
 
+## 工作页面上的桌面程序 [#native]
+
+工作页面上的**打开**会在你自己的电脑上运行拉取请求的分支。如果程序有自己的窗口，例如原生游戏，请在同一个文件中添加 `[native]` 表。支持 Windows、macOS 和 Linux：
+
+```toml
+[native]
+build = "cargo build --release --locked"
+program = "target/release/my-app"
+args = []
+picture_args = ["--screenshot", "{picture}"]
+```
+
+- `build`：构建程序的 shell 命令，在仓库根目录运行（Windows 上用 `cmd.exe`，其他系统用 `/bin/sh`）。可选。
+- `program`：构建生成的文件，使用相对于仓库根目录的路径，不带 `.exe`。它会直接启动，不经过 shell。
+- `args`：打开窗口时使用的参数。可选。
+- `picture_args`：让程序把 PNG 或 JPEG 写入 `{picture}`，然后在不打开窗口的情况下退出的参数。可选；没有它，卡片就没有截图。
+
+每台电脑只需批准一次命令，命令变化后需要重新批准。随后程序会被构建，卡片上会显示截图，在手机上也能看到。只有点击**打开窗口**时窗口才会打开，并且总是在构建它的电脑上打开。设置和存档保存在临时文件夹中，运行停止后会被删除。
+
+如果构建所需的工具不在 `PATH` 中，请在那台电脑上设置 [`MULTICA_BRANCH_RUN_ENV_PATH`](/environment-variables)。私有仓库使用那台电脑自己的 Git 登录信息读取。
+
 ## 用 CLI 启动和停止 [#cli]
 
 | 命令 | 作用 |

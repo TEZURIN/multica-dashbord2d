@@ -52,6 +52,10 @@ const (
 
 	// workRunQueued is the reason of a run whose daemon has not answered yet.
 	workRunQueued = "queued"
+
+	// workRunNative is the source of a plan that builds a program with a window
+	// of its own.
+	workRunNative = "native"
 )
 
 // The states the client is told beside the stored ones.
@@ -80,10 +84,13 @@ type WorkComputer struct {
 }
 
 type WorkRunPlan struct {
-	Source      string            `json:"source"`
-	Install     string            `json:"install"`
-	Start       string            `json:"start"`
-	StaticDir   string            `json:"static_dir"`
+	Source    string `json:"source"`
+	Install   string `json:"install"`
+	Start     string `json:"start"`
+	StaticDir string `json:"static_dir"`
+	// Picture is how a native program draws its picture. Install is its build
+	// and Start what opens its window.
+	Picture     string            `json:"picture,omitempty"`
 	Scripts     map[string]string `json:"scripts"`
 	ScriptsHash string            `json:"scripts_hash"`
 }
@@ -434,6 +441,11 @@ func (h *Handler) StartWorkRun(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Install, req.Start = strings.TrimSpace(req.Install), strings.TrimSpace(req.Start)
 	plan := parseWorkRunPlan(run.Plan)
+	if plan != nil && plan.Source == workRunNative {
+		// The daemon runs what the repository says; an edit would be a promise
+		// nobody keeps.
+		req.Install, req.Start = plan.Install, plan.Start
+	}
 	switch {
 	case run.Status != "ready" || plan == nil:
 		writeErrorCode(w, http.StatusConflict, "not_waiting", "this result is not waiting for an answer")
@@ -511,6 +523,24 @@ func (h *Handler) UnshareWorkRun(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ReadWorkRunLog(w http.ResponseWriter, r *http.Request) { h.askWorkRun(w, r, "log") }
 
+// OpenWorkRunWindow (POST /api/work/runs/{workRunId}/open) shows the window of a
+// built native program, on the computer that built it. Nothing but this click
+// opens one.
+func (h *Handler) OpenWorkRunWindow(w http.ResponseWriter, r *http.Request) {
+	run, ok := h.loadWorkRun(w, r)
+	if !ok {
+		return
+	}
+	if plan := parseWorkRunPlan(run.Plan); run.Status != "running" || plan == nil || plan.Source != workRunNative {
+		writeErrorCode(w, http.StatusConflict, "no_window", "this result has no window to open")
+		return
+	}
+	if !h.requireMachineGrant(w, r, run.RuntimeID) {
+		return
+	}
+	h.queueWorkRunQuestion(w, r, run, "open")
+}
+
 func (h *Handler) askWorkRun(w http.ResponseWriter, r *http.Request, action string) {
 	run, ok := h.loadWorkRun(w, r)
 	if !ok {
@@ -520,6 +550,11 @@ func (h *Handler) askWorkRun(w http.ResponseWriter, r *http.Request, action stri
 		writeErrorCode(w, http.StatusConflict, "ended", "this result is not running")
 		return
 	}
+	h.queueWorkRunQuestion(w, r, run, action)
+}
+
+// queueWorkRunQuestion queues a command whose answer the caller asks for next.
+func (h *Handler) queueWorkRunQuestion(w http.ResponseWriter, r *http.Request, run db.WorkRun, action string) {
 	cmd, err := h.queueWorkRunCommand(r.Context(), run.WorkspaceID, run.ID, run.RuntimeID, action, workRunPayload{})
 	if err != nil {
 		h.workRunFailure(w, r, action, err)

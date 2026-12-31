@@ -37,18 +37,29 @@ type tree struct {
 	// done is closed once the command itself has exited; err says how.
 	done chan struct{}
 	err  error
+	// window lets the program show itself; every other tree stays hidden.
+	window bool
 	treeOS
 }
 
 // startTree starts cmd as a tree. A tree that cannot be owned is not started:
 // a run that could not be stopped again would be worse than none.
 func startTree(cmd *exec.Cmd, token string, limits Limits) (*tree, error) {
-	t := &tree{cmd: cmd, limits: limits, done: make(chan struct{})}
+	return (&tree{cmd: cmd, limits: limits}).launch(token)
+}
+
+// startWindow is startTree for a program the person asked to see.
+func startWindow(cmd *exec.Cmd, token string, limits Limits) (*tree, error) {
+	return (&tree{cmd: cmd, limits: limits, window: true}).launch(token)
+}
+
+func (t *tree) launch(token string) (*tree, error) {
+	t.done = make(chan struct{})
 	if err := t.start(token); err != nil {
 		return nil, err
 	}
 	go func() {
-		t.err = cmd.Wait()
+		t.err = t.cmd.Wait()
 		close(t.done)
 	}()
 	return t, nil

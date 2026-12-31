@@ -6760,6 +6760,8 @@ export const WorkRunsSchema = z.object({
       source: z.string(),
       install: z.string(),
       start: z.string(),
+      // How a native program draws its picture; empty for everything else.
+      picture: z.string().catch(""),
       scripts: z.record(z.string(), z.string()),
       scripts_hash: z.string().min(1),
     }).loose().nullable().catch(null),

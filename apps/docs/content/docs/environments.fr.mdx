@@ -197,6 +197,27 @@ Sans `-d`, `up` reste au premier plan. Les conteneurs appartiennent à Docker, p
 
 Pour déclarer plusieurs environnements, ajoutez d'autres tables dans le même fichier. Les processus d'un environnement s'arrêtent avec lui, même quand un autre environnement du même checkout les utilise. Les serveurs qui doivent continuer de tourner ensemble, comme une application web et son API, vont dans un seul environnement, comme dans l'exemple Web + API.
 
+## Programmes de bureau sur la page Travail [#native]
+
+Sur la page Travail, **Ouvrir** exécute la branche d’une pull request sur votre propre ordinateur. Pour un programme qui a sa propre fenêtre, comme un jeu natif, ajoutez une table `[native]` au même fichier. Cela fonctionne sous Windows, macOS et Linux :
+
+```toml
+[native]
+build = "cargo build --release --locked"
+program = "target/release/my-app"
+args = []
+picture_args = ["--screenshot", "{picture}"]
+```
+
+- `build` : commande shell qui compile le programme, exécutée à la racine du dépôt (`cmd.exe` sous Windows, `/bin/sh` ailleurs). Facultatif.
+- `program` : le fichier produit par la compilation, relatif à la racine du dépôt et sans `.exe`. Il est lancé directement, sans shell.
+- `args` : arguments utilisés pour ouvrir la fenêtre. Facultatif.
+- `picture_args` : arguments avec lesquels le programme écrit un PNG ou un JPEG dans `{picture}` puis se termine sans ouvrir de fenêtre. Facultatif ; sans eux, la carte n’a pas d’image.
+
+Vous approuvez les commandes une fois par ordinateur, puis à nouveau quand elles changent. Le programme est alors compilé et la carte affiche son image, y compris sur votre téléphone. La fenêtre ne s’ouvre que lorsque vous cliquez sur **Ouvrir la fenêtre**, toujours sur l’ordinateur qui a compilé le programme. Les réglages et sauvegardes vont dans un dossier temporaire, supprimé à l’arrêt de l’exécution.
+
+Si la compilation a besoin d’un outil absent du `PATH`, définissez [`MULTICA_BRANCH_RUN_ENV_PATH`](/environment-variables) sur cet ordinateur. Un dépôt privé est lu avec la connexion Git de cet ordinateur.
+
 ## Démarrer et arrêter avec le CLI [#cli]
 
 | Commande | Effet |

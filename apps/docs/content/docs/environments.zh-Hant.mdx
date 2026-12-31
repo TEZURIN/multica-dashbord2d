@@ -197,6 +197,27 @@ services:
 
 要宣告多個環境，在同一個檔案裡多寫幾個表即可。每個環境的程序都隨它一起停止，即使同一份程式碼啟動的另一個環境還在呼叫它們。需要一起保持執行的服務（例如 Web 應用和它的 API）應放在同一個環境裡，參考 Web + API 範例。
 
+## 工作頁面上的桌面程式 [#native]
+
+工作頁面上的**開啟**會在你自己的電腦上執行拉取請求的分支。如果程式有自己的視窗，例如原生遊戲，請在同一個檔案中加入 `[native]` 表格。支援 Windows、macOS 和 Linux：
+
+```toml
+[native]
+build = "cargo build --release --locked"
+program = "target/release/my-app"
+args = []
+picture_args = ["--screenshot", "{picture}"]
+```
+
+- `build`：建置程式的 shell 指令，在倉庫根目錄執行（Windows 上用 `cmd.exe`，其他系統用 `/bin/sh`）。選填。
+- `program`：建置產生的檔案，使用相對於倉庫根目錄的路徑，不含 `.exe`。它會直接啟動，不經過 shell。
+- `args`：開啟視窗時使用的參數。選填。
+- `picture_args`：讓程式把 PNG 或 JPEG 寫入 `{picture}`，並在不開啟視窗的情況下結束的參數。選填；沒有它，卡片就沒有截圖。
+
+每台電腦只需核准一次指令，指令變更後需要重新核准。接著程式會被建置，卡片上會顯示截圖，在手機上也看得到。只有點擊**開啟視窗**時視窗才會開啟，而且一律在建置它的電腦上開啟。設定和存檔保存在暫存資料夾中，執行停止後會被刪除。
+
+如果建置所需的工具不在 `PATH` 中，請在那台電腦上設定 [`MULTICA_BRANCH_RUN_ENV_PATH`](/environment-variables)。私有倉庫使用那台電腦自己的 Git 登入資訊讀取。
+
 ## 用 CLI 啟動和停止 [#cli]
 
 | 命令 | 作用 |

@@ -13,6 +13,7 @@ import (
 const (
 	createNewConsole = 0x00000010
 	createSuspended  = 0x00000004
+	createNoWindow   = 0x08000000
 )
 
 type treeOS struct {
@@ -53,6 +54,9 @@ func (t *tree) start(string) error {
 		windows.JOB_OBJECT_LIMIT_PRIORITY_CLASS
 	info.BasicLimitInformation.ActiveProcessLimit = uint32(t.limits.Processes)
 	info.BasicLimitInformation.PriorityClass = windows.BELOW_NORMAL_PRIORITY_CLASS
+	if t.window {
+		info.BasicLimitInformation.PriorityClass = windows.NORMAL_PRIORITY_CLASS
+	}
 	info.JobMemoryLimit = uintptr(t.limits.Memory)
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
 		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
@@ -62,8 +66,13 @@ func (t *tree) start(string) error {
 	if t.cmd.SysProcAttr == nil {
 		t.cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	t.cmd.SysProcAttr.HideWindow = true
-	t.cmd.SysProcAttr.CreationFlags |= createNewConsole | createSuspended
+	if t.window {
+		// Its own windows show; a console beside them does not.
+		t.cmd.SysProcAttr.CreationFlags |= createNoWindow | createSuspended
+	} else {
+		t.cmd.SysProcAttr.HideWindow = true
+		t.cmd.SysProcAttr.CreationFlags |= createNewConsole | createSuspended
+	}
 	t.cmd.WaitDelay = stopGrace
 	if err := t.cmd.Start(); err != nil {
 		_ = windows.CloseHandle(job)

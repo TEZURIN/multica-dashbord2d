@@ -287,7 +287,7 @@
       "unanswered": "无响应",
       "unknown": "未知"
     },
-    "none": "未找到启动命令。请输入一个，否则无法显示此分支。",
+    "none": "未找到启动命令。请输入一个，否则无法显示此分支。桌面程序需要在 .multica/environments.toml 中添加 [native] 表。",
     "reasons": {
       "branch_missing": "仓库中没有此提交。分支可能已被删除，或位于复刻仓库中。",
       "checkout_failed": "这台电脑无法获取该分支。请检查它对仓库的 Git 访问权限。",
@@ -306,7 +306,27 @@
       "not_here": "在运行 Multica 服务器的电脑上，或已关闭此功能的电脑上，无法打开结果。",
       "expired": "时间已到。未答复的分支会在 30 分钟后关闭，运行中的分支会在 2 小时后关闭。",
       "daemon_stopped": "那台电脑上的 Multica 已关闭。",
-      "stop_pending": "那台电脑处于离线状态。它会在恢复连接或时间到时停止该分支。"
+      "stop_pending": "那台电脑处于离线状态。它会在恢复连接或时间到时停止该分支。",
+      "no_access": "那台电脑上的 Git 无法读取此仓库。请在那台电脑上用 Git 登录 GitHub，然后重新准备分支。",
+      "invalid_config": ".multica/environments.toml 中的 [native] 表有错误。",
+      "program_missing": "构建已结束，但程序不在 .multica/environments.toml 指定的位置。",
+      "window_open": "窗口已在那台电脑上打开。",
+      "program_failed": "程序因错误退出。",
+      "picture_failed": "程序已构建，但没有生成截图。"
+    },
+    "native": {
+      "build": "构建命令",
+      "program": "打开窗口的命令",
+      "picture": "生成截图的命令",
+      "hint": "这是一个桌面程序。它会先构建，并在不打开窗口的情况下生成截图。只有在你要求时才会打开窗口。命令来自 .multica/environments.toml。",
+      "build_failed": "构建失败。",
+      "building": "构建中",
+      "built": "已构建",
+      "drawing": "正在生成截图…",
+      "open": "打开窗口",
+      "open_on": "在 {{computer}} 上打开窗口",
+      "elsewhere": "窗口会在 {{computer}} 的屏幕上打开。",
+      "unopened": "窗口没有打开。请检查电脑是否开机，以及 Multica 是否在其上运行。"
     }
   },
   "point": {

@@ -287,7 +287,7 @@
       "unanswered": "Sans réponse",
       "unknown": "Inconnu"
     },
-    "none": "Aucune commande de démarrage trouvée. Saisissez-en une, sinon cette branche ne peut pas être affichée.",
+    "none": "Aucune commande de démarrage trouvée. Saisissez-en une, sinon cette branche ne peut pas être affichée. Un programme de bureau a besoin d’une table [native] dans .multica/environments.toml.",
     "reasons": {
       "branch_missing": "Ce commit n’est pas dans le dépôt. La branche a peut-être été supprimée ou se trouve dans un fork.",
       "checkout_failed": "Cet ordinateur n’a pas pu récupérer la branche. Vérifiez son accès Git au dépôt.",
@@ -306,7 +306,27 @@
       "not_here": "Les résultats ne s’ouvrent pas sur l’ordinateur qui héberge le serveur Multica, ni là où cela a été désactivé.",
       "expired": "Le temps est écoulé. Une branche sans réponse se ferme après 30 minutes, une branche en cours après 2 heures.",
       "daemon_stopped": "Multica a été fermé sur cet ordinateur.",
-      "stop_pending": "Cet ordinateur est hors ligne. Il arrêtera la branche à son retour, ou quand le temps sera écoulé."
+      "stop_pending": "Cet ordinateur est hors ligne. Il arrêtera la branche à son retour, ou quand le temps sera écoulé.",
+      "no_access": "Git sur cet ordinateur ne peut pas lire ce dépôt. Connectez-vous-y à GitHub avec Git, puis préparez à nouveau la branche.",
+      "invalid_config": "La table [native] de .multica/environments.toml contient une erreur.",
+      "program_missing": "La compilation est terminée, mais le programme n’est pas à l’endroit indiqué dans .multica/environments.toml.",
+      "window_open": "La fenêtre est ouverte sur cet ordinateur.",
+      "program_failed": "Le programme s’est terminé avec une erreur.",
+      "picture_failed": "Le programme est compilé, mais n’a produit aucune image."
+    },
+    "native": {
+      "build": "Commande de compilation",
+      "program": "Ouvre la fenêtre",
+      "picture": "Prend l’image",
+      "hint": "Ceci est un programme de bureau. Il est d’abord compilé et produit une image sans fenêtre. Sa fenêtre ne s’ouvre que si vous le demandez. Les commandes viennent de .multica/environments.toml.",
+      "build_failed": "La compilation a échoué.",
+      "building": "Compilation",
+      "built": "Compilé",
+      "drawing": "Création de l’image…",
+      "open": "Ouvrir la fenêtre",
+      "open_on": "Ouvrir la fenêtre sur {{computer}}",
+      "elsewhere": "La fenêtre s’ouvre sur l’écran de {{computer}}.",
+      "unopened": "La fenêtre ne s’est pas ouverte. Vérifiez que l’ordinateur est allumé et que Multica y est lancé."
     }
   },
   "point": {

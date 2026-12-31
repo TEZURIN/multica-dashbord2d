@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"strings"
@@ -66,5 +67,21 @@ func TestPrepareIsRefusedOnTheServersComputer(t *testing.T) {
 	}
 	if got := <-s.reports; got.RunID != id || got.Reason != branchrun.ReasonNotHere {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestNoAccessToARepositoryIsToldApart(t *testing.T) {
+	for text, want := range map[string]bool{
+		"git clone --bare: fatal: could not read Username for 'https://github.com': terminal prompts disabled: exit status 128":              true,
+		"git clone --bare: remote: Repository not found.\nfatal: repository 'https://github.com/example/sample/' not found: exit status 128": true,
+		"git clone --bare: fatal: unable to access: Could not resolve host: github.com: exit status 128":                                     false,
+	} {
+		err := withAccessHint(errors.New(text))
+		if errors.Is(err, branchrun.ErrNoAccess) != want || !strings.Contains(err.Error(), text) {
+			t.Errorf("%q became %q", text, err)
+		}
+	}
+	if withAccessHint(nil) != nil {
+		t.Error("made an error of none")
 	}
 }

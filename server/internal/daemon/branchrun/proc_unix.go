@@ -38,7 +38,9 @@ func (t *tree) start(token string) error {
 		return err
 	}
 	t.sessions[t.cmd.Process.Pid] = true
-	_ = syscall.Setpriority(syscall.PRIO_PGRP, t.cmd.Process.Pid, 10)
+	if !t.window {
+		_ = syscall.Setpriority(syscall.PRIO_PGRP, t.cmd.Process.Pid, 10)
+	}
 	return nil
 }
 

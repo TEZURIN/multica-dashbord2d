@@ -7442,7 +7442,7 @@ export class ApiClient {
     return res.blob();
   }
 
-  async workRunCommand(id: string, request: "share" | "unshare" | { commandId: string }) {
+  async workRunCommand(id: string, request: "open" | "share" | "unshare" | { commandId: string }) {
     const action = typeof request === "string" ? request : `commands/${encodeURIComponent(request.commandId)}`;
     const method = typeof request === "string" ? "POST" : "GET";
     const raw = await this.fetch<unknown>(`/api/work/runs/${encodeURIComponent(id)}/${action}`, { method });

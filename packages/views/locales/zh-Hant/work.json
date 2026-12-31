@@ -287,7 +287,7 @@
       "unanswered": "未回應",
       "unknown": "未知"
     },
-    "none": "找不到啟動命令。請輸入一個，否則無法顯示此分支。",
+    "none": "找不到啟動命令。請輸入一個，否則無法顯示此分支。桌面程式需要在 .multica/environments.toml 中加入 [native] 表格。",
     "reasons": {
       "branch_missing": "儲存庫中沒有此提交。分支可能已刪除，或位於複刻儲存庫中。",
       "checkout_failed": "這台電腦無法取得該分支。請檢查它對儲存庫的 Git 存取權限。",
@@ -306,7 +306,27 @@
       "not_here": "在執行 Multica 伺服器的電腦上，或已關閉此功能的電腦上，無法開啟結果。",
       "expired": "時間已到。未答覆的分支會在 30 分鐘後關閉，執行中的分支會在 2 小時後關閉。",
       "daemon_stopped": "那台電腦上的 Multica 已關閉。",
-      "stop_pending": "那台電腦處於離線狀態。它會在恢復連線或時間到時停止該分支。"
+      "stop_pending": "那台電腦處於離線狀態。它會在恢復連線或時間到時停止該分支。",
+      "no_access": "那台電腦上的 Git 無法讀取此儲存庫。請在那台電腦上用 Git 登入 GitHub，然後重新準備分支。",
+      "invalid_config": ".multica/environments.toml 中的 [native] 表格有錯誤。",
+      "program_missing": "建置已結束，但程式不在 .multica/environments.toml 指定的位置。",
+      "window_open": "視窗已在那台電腦上開啟。",
+      "program_failed": "程式因錯誤而結束。",
+      "picture_failed": "程式已建置，但沒有產生截圖。"
+    },
+    "native": {
+      "build": "建置指令",
+      "program": "開啟視窗的指令",
+      "picture": "產生截圖的指令",
+      "hint": "這是桌面程式。它會先建置，並在不開啟視窗的情況下產生截圖。只有在你要求時才會開啟視窗。指令來自 .multica/environments.toml。",
+      "build_failed": "建置失敗。",
+      "building": "建置中",
+      "built": "已建置",
+      "drawing": "正在產生截圖…",
+      "open": "開啟視窗",
+      "open_on": "在 {{computer}} 上開啟視窗",
+      "elsewhere": "視窗會在 {{computer}} 的螢幕上開啟。",
+      "unopened": "視窗沒有開啟。請檢查電腦是否開機，以及 Multica 是否在其上執行。"
     }
   },
   "point": {

@@ -124,6 +124,24 @@ start = "docker compose -p env-$MULTICA_PORT up --build"
 stop = "docker compose -p env-$MULTICA_PORT down"
 ```
 
+## Desktop programs: the `[native]` table
+
+A separate table in the same file, for a program with its own window. It is not
+an environment: `multica env` ignores it. **Open** on the Work page uses it, on
+Windows too, to build a pull request's branch on the member's own computer.
+
+```toml
+[native]
+build = "cargo build --release --locked"   # optional; cmd.exe on Windows, /bin/sh elsewhere
+program = "target/release/my-app"          # built file, relative to the root, without .exe; no shell
+args = []                                  # optional; opens the window
+picture_args = ["--screenshot", "{picture}"]   # optional; writes a PNG or JPEG to {picture} and exits, no window
+```
+
+The member approves the commands, sees the picture on the card, and opens the
+window with a click. Never start the window to test the table; run `build` and
+the program with `picture_args`.
+
 ## Boundaries
 
 - Adding or changing `.multica/environments.toml` is a repository change.
