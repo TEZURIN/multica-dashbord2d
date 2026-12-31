@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@multica/core/api";
 import { useCurrentMember } from "@multica/core/permissions";
 import { useWorkspaceId } from "@multica/core/hooks";
@@ -14,7 +14,7 @@ import { openExternal } from "../platform";
 
 type Run = Awaited<ReturnType<typeof api.listWorkRuns>>["runs"][number];
 
-function Picture({ run, parent }: { run: Run; parent?: Issue }) {
+export function Picture({ run, parent }: { run: Run; parent?: Issue }) {
   const ws = useWorkspaceId();
   const picture = useQuery({
     queryKey: ["work", ws, "picture", run.id, run.picture_at],
@@ -58,23 +58,12 @@ function Phone({ id }: { id: string }) {
 
 export function RunResult({ prs, parent }: { parent: Issue; prs: IssuePullRequestSummary[] }) {
   const { t } = useT("work");
-  const ws = useWorkspaceId();
-  const { userId: user } = useCurrentMember(ws);
-  const client = useQueryClient();
-  const [open, setOpen] = useState(false);
   const [selected, select] = useState("");
-  const key = ["work", ws, "tree", "results", user];
-  const query = useQuery({
-    queryKey: key,
-    queryFn: () => api.listWorkRuns(),
-    enabled: !!user && !!ws,
-    staleTime: 10000,
-    refetchInterval: open ? 2500 : false,
-    gcTime: 0,
-  });
+  const [open, setOpen] = useState(false);
+  const query = useResults(open);
   const action = useMutation({
     mutationFn: (perform: () => Promise<void>) => perform(),
-    onSettled: () => client.invalidateQueries({ queryKey: key }),
+    onSettled: () => query.refetch(),
   });
   const { daemonId } = useLocalDaemonStatus();
   const computers = query.data?.computers.filter((c) => !daemonId || c.id === daemonId) ?? [];
@@ -126,4 +115,18 @@ export function RunResult({ prs, parent }: { parent: Issue; prs: IssuePullReques
       </DialogContent>
     </Dialog>
   </div>;
+}
+
+
+export function useResults(open: boolean) {
+  const ws = useWorkspaceId();
+  const { userId } = useCurrentMember(ws);
+  return useQuery({
+    queryKey: ["work", ws, "tree", "results", userId],
+    queryFn: () => api.listWorkRuns(),
+    enabled: !!userId && !!ws,
+    staleTime: 10000,
+    refetchInterval: open ? 2500 : false,
+    gcTime: 0,
+  });
 }

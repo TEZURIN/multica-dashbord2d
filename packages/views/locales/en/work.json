@@ -300,5 +300,16 @@
     "released": "Release recorded",
     "list": "Show list",
     "skip": "Back to tree"
+  },
+  "variants": {
+    "title": "Two variants",
+    "about": "Choose two different agents. Each gets a new sub-issue and its own branch.",
+    "start": "Start both",
+    "need": "Choose a project with one GitHub repository and two available agents.",
+    "compare": "Open each result first. Select two current previews from different agents and branches. The other sub-issue will be cancelled. Both branches and pull requests stay intact.",
+    "keep": "Keep {{issue}}",
+    "close": "Cancel {{issue}}",
+    "failed": "Could not finish. Sub-issues created here so far — {{made}}.",
+    "task": "Implement an independent version of {{issue}} on your own branch. Open a pull request linked to this sub-issue for review. Do not merge."
   }
 }

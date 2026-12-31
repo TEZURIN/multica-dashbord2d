@@ -300,5 +300,16 @@
     "released": "Versão registrada",
     "list": "Ver lista",
     "skip": "Voltar à árvore"
+  },
+  "variants": {
+    "title": "Duas variantes",
+    "about": "Escolha dois agentes diferentes. Cada um recebe uma subtarefa e uma branch.",
+    "start": "Iniciar ambas",
+    "need": "É preciso um projeto com um único repositório do GitHub e dois agentes disponíveis.",
+    "compare": "Abra cada resultado e escolha duas prévias atuais de agentes e branches diferentes. A outra subtarefa será cancelada. As branches e os pull requests serão mantidos.",
+    "keep": "Manter {{issue}}",
+    "close": "Cancelar {{issue}}",
+    "failed": "Falha. Subtarefas criadas aqui — {{made}}.",
+    "task": "Implemente uma versão independente de {{issue}} na sua branch. Abra um pull request vinculado a esta subtarefa para revisão. Não faça merge."
   }
 }

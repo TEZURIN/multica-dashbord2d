@@ -556,7 +556,7 @@ function WorkTreePage() {
       {dialog?.kind === "merge" && <MergeDialog key={dialog.target.pullRequest.id} target={dialog.target} onClose={closeDialog} />}
       {dialog?.kind === "combine" && <CombineDialog parts={dialog.parts} onCombined={setArriving} onClose={closeDialog} />}
       {dialog?.kind === "split" && <SplitSharedDialog node={dialog.node} onClose={closeDialog} />}
-      {dialog?.kind === "split-work" && <SplitWorkDialog node={dialog.node} onClose={closeDialog} />}
+      {dialog?.kind === "split-work" && <SplitWorkDialog childrenOfIssue={nodes.filter((n) => n.issue.parent_issue_id === dialog.node.issue.id)} node={dialog.node} onClose={closeDialog} />}
       {dialog?.kind === "clash" && clashDialog(dialog.clash)}
       {dialog?.kind === "next" && releases && (
         <NextReleaseDialog releases={releases} onTakeOut={takeOut} onClose={closeDialog} />

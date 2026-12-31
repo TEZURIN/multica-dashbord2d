@@ -6,6 +6,7 @@ import { useUpdateIssue } from "@multica/core/issues/mutations";
 import { PROPOSAL_KEY } from "@multica/core/work-tree";
 import { useT } from "../i18n";
 import { AgentSelect } from "./create-work";
+import { Variants } from "./variants";
 import { useWorkAgents } from "./use-create-work";
 import { useAskAgent } from "./use-repair";
 import type { WorkNode } from "./use-work-tree";
@@ -33,13 +34,16 @@ export function useDecideProposals() {
 }
 
 /** Asks an agent to propose sub-issues. Nothing is made before a person asks. */
-export function SplitWorkDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) {
+export function SplitWorkDialog({ node, childrenOfIssue, onClose }: { node: WorkNode; childrenOfIssue: WorkNode[]; onClose: () => void }) {
   const { t } = useT("work");
   const { issue } = node;
   const { agents, defaultAgentId } = useWorkAgents(node.agentIds[0]);
   const [picked, setPicked] = useState<string | null>(null);
   const agentId = picked ?? defaultAgentId;
   const { ask, isPending } = useAskAgent(issue);
+
+  const [variants, showVariants] = useState(false);
+  if (variants) return <Variants node={node} childrenOfIssue={childrenOfIssue} onClose={onClose} />;
 
   const submit = async () => {
     if (!agentId || !(await ask(agentId, t(($) => $.propose.request, { key: PROPOSAL_KEY })))) return;
@@ -60,6 +64,7 @@ export function SplitWorkDialog({ node, onClose }: { node: WorkNode; onClose: ()
         ) : (
           <AgentSelect agents={agents} agentId={agentId} onChange={setPicked} required />
         )}
+        <Button variant="outline" disabled={isPending} onClick={() => showVariants(true)}>{t(($) => $.variants.title)}</Button>
         <DialogFooter>
           <Button variant="outline" disabled={isPending} onClick={onClose}>
             {t(($) => $.create.cancel)}

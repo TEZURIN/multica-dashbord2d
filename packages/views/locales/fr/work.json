@@ -300,5 +300,16 @@
     "released": "Version enregistrée",
     "list": "Afficher la liste",
     "skip": "Retour à l’arbre"
+  },
+  "variants": {
+    "title": "Deux variantes",
+    "about": "Choisissez deux agents différents. Chacun reçoit une sous-tâche et une branche.",
+    "start": "Lancer les deux",
+    "need": "Il faut un projet avec un seul dépôt GitHub et deux agents disponibles.",
+    "compare": "Ouvrez chaque résultat et sélectionnez deux aperçus à jour de branches et agents différents. L’autre sous-tâche sera annulée. Les branches et les pull requests sont conservées.",
+    "keep": "Garder {{issue}}",
+    "close": "Annuler {{issue}}",
+    "failed": "Échec. Sous-tâches créées ici — {{made}}.",
+    "task": "Réalisez une variante indépendante de {{issue}} sur votre branche. Ouvrez une pull request liée à cette sous-tâche pour révision. Ne fusionnez pas."
   }
 }
