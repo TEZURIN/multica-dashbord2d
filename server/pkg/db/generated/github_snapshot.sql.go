@@ -180,6 +180,15 @@ SELECT (
           AND cw.condition->>'type' = 'pull_request'
           AND cw.condition->>'event' = 'checks_finished'
     )
+    OR EXISTS (
+        SELECT 1
+        FROM github_pull_request AS pr
+        JOIN shared_pull_request AS s ON s.pull_request_id = pr.id AND s.workspace_id = pr.workspace_id
+        WHERE pr.installation_id = $1
+          AND pr.repo_owner = $2
+          AND pr.repo_name = $3
+          AND pr.pr_number = $4
+    )
 )::boolean AS has_consumer
 `
 
@@ -193,7 +202,8 @@ type HasGitHubPRSnapshotConsumerParams struct {
 // Gate for the event-driven snapshot triggers (pull_request webhook and CI
 // events). A snapshot is only worth an installation API call when something
 // reads it: a PR linked to at least one issue renders a snapshot card, and a
-// PR watched by an active chat "checks finished" wakeup is matched by address
+// shared PR of the Work page shows its checks on its own card, and a PR
+// watched by an active chat "checks finished" wakeup is matched by address
 // without any issue link (same matching as watched_chat_prs in
 // ListStaleChecksWatchedGitHubPRs). The same address can map to several
 // per-workspace rows; a consumer in any of them justifies the single

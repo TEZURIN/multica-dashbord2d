@@ -39,6 +39,12 @@ type fakeWorkGitHub struct {
 	denyToken   string
 	onMerge     func(f *fakeWorkGitHub, body map[string]any) (int, string)
 	merges      []map[string]any
+	// What shared pull requests need: more pull requests by number, branches
+	// with the heads merged into them, and the heads that conflict.
+	more      map[int]map[string]any
+	branches  map[string][]string
+	conflicts map[string]bool
+	onOpen    func() (int, string)
 }
 
 func (f *fakeWorkGitHub) markMerged() {
@@ -56,6 +62,9 @@ func (f *fakeWorkGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	const repo = "/repos/acme/app"
 	path := r.URL.Path
+	if f.serveShared(reply, r, strings.TrimPrefix(path, repo)) {
+		return
+	}
 	switch {
 	case strings.HasPrefix(path, "/app/installations/") && strings.HasSuffix(path, "/access_tokens"):
 		if f.denyToken != "" {
@@ -131,6 +140,8 @@ func newWorkFixture(t *testing.T) *workFixture {
 	t.Cleanup(func() {
 		bg := context.Background()
 		for _, sql := range []string{
+			`DELETE FROM shared_pull_request_source WHERE workspace_id = $1`,
+			`DELETE FROM shared_pull_request WHERE workspace_id = $1`,
 			`DELETE FROM work_release_item WHERE workspace_id = $1`,
 			`DELETE FROM work_release WHERE workspace_id = $1`,
 			`DELETE FROM issue_pull_request WHERE pull_request_id IN (SELECT id FROM github_pull_request WHERE workspace_id = $1)`,

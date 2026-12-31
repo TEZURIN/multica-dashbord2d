@@ -1,3 +1,5 @@
+import type { GitHubPullRequest } from "./github";
+
 /** An issue as the Work page names it on a pull request or in a release. */
 export interface WorkIssueRef {
   id: string;
@@ -57,12 +59,16 @@ export type WorkMergeBlockerCode =
   | "changes_requested"
   | "behind"
   | "rules"
+  | "in_shared"
+  | "outdated"
+  | "sources_not_ready"
+  | "needs_merge_commit"
   | "unknown";
 
 export interface WorkMergeBlocker {
   /** A newer server may send others; they still mean "cannot be merged". */
   code: WorkMergeBlockerCode | (string & {});
-  /** Failed checks, or the people who asked for changes. */
+  /** Failed checks, the people who asked for changes, or pull requests as "#12". */
   details: string[];
 }
 
@@ -87,4 +93,27 @@ export interface WorkMergePreview {
   checks_total: number;
   methods: WorkMergeMethod[];
   blockers: WorkMergeBlocker[];
+}
+
+/** One pull request inside a shared one. */
+export interface WorkSharedSource {
+  pull_request_id: string;
+  number: number;
+  title: string;
+  state: string;
+  html_url: string;
+  /** It has commits the shared pull request does not hold yet. */
+  outdated: boolean;
+  /** Empty for a source that is a shared pull request itself. */
+  issue_ids: string[];
+}
+
+/** Several pull requests combined into one that can be checked and merged as a whole. */
+export interface WorkShared {
+  id: string;
+  pull_request: GitHubPullRequest;
+  base: string;
+  sources: WorkSharedSource[];
+  /** Sources on issues in private projects the viewer cannot open. */
+  hidden_count: number;
 }

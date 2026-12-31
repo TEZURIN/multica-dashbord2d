@@ -105,3 +105,107 @@ FROM (
     SELECT unnest(sqlc.arg('pull_request_ids')::uuid[]) AS id,
            unnest(sqlc.arg('providers')::text[]) AS provider
 ) AS items;
+
+-- =====================
+-- Work page: shared pull requests
+-- =====================
+
+-- name: ListSharedPullRequests :many
+-- The open ones, and those merged since the given time.
+SELECT s.id, s.pull_request_id::uuid AS pull_request_id, s.created_at, pr.base_ref
+FROM shared_pull_request s
+JOIN github_pull_request pr ON pr.id = s.pull_request_id AND pr.workspace_id = s.workspace_id
+WHERE s.workspace_id = sqlc.arg('workspace_id')
+  AND (pr.state IN ('open', 'draft') OR (pr.state = 'merged' AND pr.merged_at >= sqlc.arg('merged_since')::timestamptz))
+ORDER BY s.created_at, s.id;
+
+-- name: GetSharedPullRequest :one
+SELECT s.id, s.pull_request_id, s.created_at
+FROM shared_pull_request s
+WHERE s.workspace_id = $1 AND s.id = $2;
+
+-- name: ListSharedPullRequestSources :many
+-- Every source in the workspace, one row per linked issue. A source that is a
+-- shared pull request itself has no issue of its own.
+SELECT src.shared_id, src.head_sha AS combined_sha, s.pull_request_id AS shared_pull_request_id,
+       pr.id, pr.pr_number, pr.title, pr.state, pr.html_url, pr.head_sha,
+       i.id AS issue_id, i.project_id AS issue_project_id
+FROM shared_pull_request_source src
+JOIN shared_pull_request s ON s.workspace_id = src.workspace_id AND s.id = src.shared_id
+JOIN github_pull_request pr ON pr.id = src.pull_request_id AND pr.workspace_id = src.workspace_id
+LEFT JOIN issue_pull_request ipr ON ipr.pull_request_id = pr.id
+LEFT JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = src.workspace_id
+WHERE src.workspace_id = $1
+ORDER BY pr.pr_number, pr.id, i.number;
+
+-- name: ListWorkPullRequestIssueIDs :many
+-- The issues a pull request delivers: its own, and for a shared one those of
+-- everything combined in it, to any depth.
+WITH RECURSIVE inside(pull_request_id) AS (
+    SELECT sqlc.arg('pull_request_id')::uuid
+    UNION
+    SELECT src.pull_request_id
+    FROM inside
+    JOIN shared_pull_request s ON s.pull_request_id = inside.pull_request_id AND s.workspace_id = sqlc.arg('workspace_id')
+    JOIN shared_pull_request_source src ON src.workspace_id = s.workspace_id AND src.shared_id = s.id
+)
+SELECT DISTINCT ipr.issue_id
+FROM inside
+JOIN issue_pull_request ipr ON ipr.pull_request_id = inside.pull_request_id
+ORDER BY ipr.issue_id;
+
+-- name: GetOpenSharedPullRequestOf :one
+-- The open shared pull request this one is part of, if any.
+SELECT pr.pr_number
+FROM shared_pull_request_source src
+JOIN shared_pull_request s ON s.workspace_id = src.workspace_id AND s.id = src.shared_id
+JOIN github_pull_request pr ON pr.id = s.pull_request_id
+WHERE src.workspace_id = $1 AND src.pull_request_id = $2 AND pr.state IN ('open', 'draft');
+
+-- name: ReleaseSharedPullRequestSources :exec
+-- Frees sources of shared pull requests that are over: closed on GitHub, never
+-- opened because the server stopped on the way, or merged there in a way that
+-- left the source open.
+DELETE FROM shared_pull_request_source src
+USING shared_pull_request s
+LEFT JOIN github_pull_request pr ON pr.id = s.pull_request_id
+WHERE src.workspace_id = $1
+  AND s.workspace_id = src.workspace_id
+  AND s.id = src.shared_id
+  AND CASE WHEN s.pull_request_id IS NULL THEN s.created_at < now() - INTERVAL '10 minutes'
+           ELSE COALESCE(pr.state, 'closed') NOT IN ('open', 'draft') END
+  AND NOT EXISTS (
+      SELECT 1 FROM github_pull_request own
+      WHERE own.id = src.pull_request_id AND own.state = 'merged'
+  );
+
+-- name: CreateSharedPullRequest :execrows
+-- Takes the workspace write fence (see LockWorkspaceForDelete). Zero rows
+-- means the workspace is gone.
+INSERT INTO shared_pull_request (workspace_id, id, created_by)
+SELECT sqlc.arg('workspace_id')::uuid, sqlc.arg('id')::uuid, sqlc.arg('created_by')::uuid
+WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = sqlc.arg('workspace_id')::uuid FOR KEY SHARE);
+
+-- name: AddSharedPullRequestSources :exec
+INSERT INTO shared_pull_request_source (workspace_id, pull_request_id, shared_id, head_sha)
+SELECT sqlc.arg('workspace_id')::uuid, items.id, sqlc.arg('shared_id')::uuid, items.head_sha
+FROM (
+    SELECT unnest(sqlc.arg('pull_request_ids')::uuid[]) AS id,
+           unnest(sqlc.arg('head_shas')::text[]) AS head_sha
+) AS items;
+
+-- name: SetSharedPullRequestOpened :exec
+UPDATE shared_pull_request SET pull_request_id = $3
+WHERE workspace_id = $1 AND id = $2;
+
+-- name: SetSharedPullRequestSourceHead :exec
+UPDATE shared_pull_request_source SET head_sha = $4
+WHERE workspace_id = $1 AND shared_id = $2 AND pull_request_id = $3;
+
+-- name: DeleteSharedPullRequest :exec
+WITH sources AS (
+    DELETE FROM shared_pull_request_source src
+    WHERE src.workspace_id = sqlc.arg('workspace_id') AND src.shared_id = sqlc.arg('shared_id')
+)
+DELETE FROM shared_pull_request s
+WHERE s.workspace_id = sqlc.arg('workspace_id') AND s.id = sqlc.arg('shared_id');

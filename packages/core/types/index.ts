@@ -312,6 +312,8 @@ export type {
   WorkRelease,
   WorkReleaseItem,
   WorkReleases,
+  WorkShared,
+  WorkSharedSource,
 } from "./work";
 export type {
   DeclaredEnvironment,

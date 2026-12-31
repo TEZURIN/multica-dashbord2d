@@ -874,7 +874,7 @@ function invalidateWorkspaceScopedQueries(qc: QueryClient): void {
       { queryKey: issueViewKeys.all(wsId) },
       { queryKey: issueViewPrefKeys.all(wsId) },
       { queryKey: docKeys.all(wsId) },
-      { queryKey: workKeys.releases(wsId) },
+      { queryKey: workKeys.tree(wsId) },
       { queryKey: connectedAppsKeys.requests(wsId) },
       ...allWakeupFilters(wsId),
     ]);
@@ -1232,7 +1232,7 @@ export function useRealtimeSync(
       },
       work: () => {
         const wsId = getCurrentWsId();
-        if (wsId) qc.invalidateQueries({ queryKey: workKeys.releases(wsId) });
+        if (wsId) qc.invalidateQueries({ queryKey: workKeys.tree(wsId) });
       },
       github_installation: () => {
         const wsId = getCurrentWsId();
@@ -1951,8 +1951,8 @@ export function useRealtimeSync(
     let pendingPullRequests = { all: false, issueIds: new Set<string>(), prIds: new Set<string>() };
     const refreshPullRequests = () => {
       const wsId = getCurrentWsId();
-      // A merge puts the pull request into the next release.
-      if (wsId) qc.invalidateQueries({ queryKey: workKeys.releases(wsId) });
+      // A merge moves it into the next release; a push may outdate a shared one.
+      if (wsId) qc.invalidateQueries({ queryKey: workKeys.tree(wsId) });
       const { all, issueIds, prIds } = pendingPullRequests;
       pendingPullRequests = { all: false, issueIds: new Set(), prIds: new Set() };
       if (all) {

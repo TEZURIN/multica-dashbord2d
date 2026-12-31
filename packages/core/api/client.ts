@@ -269,6 +269,7 @@ import type {
   WorkMergeMethod,
   WorkMergePreview,
   WorkReleases,
+  WorkShared,
   ListGitHubInstallationsResponse,
   ListGitHubRepositoriesResponse,
   GitHubConnectResponse,
@@ -689,9 +690,12 @@ import {
   EMPTY_ISSUE_PULL_REQUEST_SUMMARIES_RESPONSE,
   IssuePullRequestSummariesResponseSchema,
   EMPTY_WORK_RELEASES,
+  EMPTY_WORK_SHARED_LIST,
   UNREADABLE_WORK_MERGE_PREVIEW,
   WorkMergePreviewSchema,
   WorkReleasesSchema,
+  WorkSharedCreatedSchema,
+  WorkSharedListSchema,
   ResourceLabelsResponseSchema,
   EMPTY_LABEL,
   EMPTY_LIST_LABELS_RESPONSE,
@@ -7396,6 +7400,26 @@ export class ApiClient {
   /** Records a release of exactly these merged pull requests. */
   async createWorkRelease(release: { name: string; pull_request_ids: string[] }): Promise<void> {
     await this.fetch<unknown>("/api/work/releases", { method: "POST", body: JSON.stringify(release) });
+  }
+
+  /** The open shared pull requests, and those merged lately. */
+  async listWorkShared(): Promise<WorkShared[]> {
+    const raw = await this.fetch<unknown>("/api/work/shared");
+    return parseWithFallback(raw, WorkSharedListSchema, EMPTY_WORK_SHARED_LIST, { endpoint: "GET /api/work/shared" }).shared as WorkShared[];
+  }
+
+  /** Combines open pull requests into a new one. Null when it was made but the answer cannot be read. */
+  async combineWork(pullRequestIds: readonly string[]): Promise<{ id: string; number: number } | null> {
+    const raw = await this.fetch<unknown>("/api/work/shared", {
+      method: "POST",
+      body: JSON.stringify({ pull_request_ids: pullRequestIds }),
+    });
+    return parseWithFallback(raw, WorkSharedCreatedSchema.nullable(), null, { endpoint: "POST /api/work/shared" });
+  }
+
+  /** Brings new commits of the sources into a shared pull request, or takes it apart again. */
+  async changeWorkShared(id: string, action: "update" | "split"): Promise<void> {
+    await this.fetch<unknown>(`/api/work/shared/${id}/${action}`, { method: "POST" });
   }
 
   /** What merging would do and what stands in its way, read from GitHub now. */

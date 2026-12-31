@@ -471,6 +471,12 @@ deleted_work_release_items AS (
 deleted_work_releases AS (
     DELETE FROM work_release WHERE workspace_id = $1
 ),
+deleted_shared_pull_request_sources AS (
+    DELETE FROM shared_pull_request_source WHERE workspace_id = $1
+),
+deleted_shared_pull_requests AS (
+    DELETE FROM shared_pull_request WHERE workspace_id = $1
+),
 deleted_agent_invocation_targets AS (
     DELETE FROM agent_invocation_target
     WHERE agent_id IN (SELECT id FROM ws_agents)

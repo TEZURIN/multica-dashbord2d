@@ -88,6 +88,7 @@ import type {
   IssuePullRequestSummariesResponse,
   WorkMergePreview,
   WorkReleases,
+  WorkShared,
   InboxItem,
   SnoozedInboxIssue,
   InboxWorkspaceUnread,
@@ -742,10 +743,33 @@ export const UNREADABLE_WORK_MERGE_PREVIEW: WorkMergePreview = {
   blockers: [{ code: "unknown", details: [] }],
 };
 
+export const WorkSharedListSchema = z.object({
+  shared: lenientArray(z.object({
+    id: z.string(),
+    pull_request: GitHubPullRequestSchema,
+    base: z.string().optional().default(""),
+    sources: lenientArray(z.object({
+      pull_request_id: z.string(),
+      number: z.number(),
+      title: z.string().optional().default(""),
+      state: z.string().optional().default("open"),
+      html_url: z.string().optional().default(""),
+      outdated: z.boolean().optional().default(false),
+      issue_ids: lenientArray(z.string()),
+    }).loose()),
+    hidden_count: z.number().optional().default(0),
+  }).loose()),
+}).loose();
+
+export const EMPTY_WORK_SHARED_LIST: { shared: WorkShared[] } = { shared: [] };
+
+export const WorkSharedCreatedSchema = z.object({ id: z.string(), number: z.number() }).loose();
+
 export const WorkMergeRefusalSchema = z.object({
   code: z.string(),
   error: z.string().optional().default(""),
   preview: WorkMergePreviewSchema.optional().catch(undefined),
+  details: lenientArray(z.string()),
 }).loose();
 
 // Label responses are consumed by settings tables and resource pickers. Keep
