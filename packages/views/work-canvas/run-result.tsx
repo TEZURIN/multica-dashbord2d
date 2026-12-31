@@ -17,7 +17,7 @@ import { openExternal } from "../platform";
 type Run = Awaited<ReturnType<typeof api.listWorkRuns>>["runs"][number];
 
 /** The picture of a result. With a parent, a click on it starts a sub-issue about that spot. */
-function Picture({ run, className, parent }: { run: Run; className?: string; parent?: Issue }) {
+export function Picture({ run, className, parent }: { run: Run; className?: string; parent?: Issue }) {
   const ws = useWorkspaceId();
   const picture = useQuery({
     queryKey: ["work", ws, "picture", run.id, run.picture_at],

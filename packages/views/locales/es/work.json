@@ -323,5 +323,16 @@
     "released": "Versión registrada",
     "list": "Ver lista",
     "skip": "Volver al árbol"
+  },
+  "variants": {
+    "title": "Dos variantes",
+    "about": "Elige dos agentes distintos. Cada uno recibe una subtarea y una rama.",
+    "start": "Iniciar ambas",
+    "need": "Se necesitan un proyecto con un único repositorio de GitHub y dos agentes disponibles.",
+    "compare": "Abre cada resultado y elige dos vistas actuales de agentes y ramas diferentes. La otra subtarea se cancelará. Se conservan las ramas y las pull requests.",
+    "keep": "Conservar {{issue}}",
+    "close": "Cancelar {{issue}}",
+    "failed": "Error. Subtareas creadas aquí — {{made}}.",
+    "task": "Implementa una versión independiente de {{issue}} en tu rama. Abre una pull request vinculada a esta subtarea para revisión. No la fusiones."
   }
 }

@@ -948,3 +948,31 @@ describe("splitting a task", () => {
     await waitFor(() => expect(within(card(1)).getByRole("button", { name: "Accept all: 3" })).toBeEnabled());
   });
 });
+
+describe("variant selection", () => {
+  it("only cancels the named alternative after a second click", async () => {
+    h.tree.nodes = [
+      node(1),
+      node(2, { pullRequests: [summary(2, 2)] }, { parent_issue_id: "i1" }),
+      node(3, { pullRequests: [summary(3, 3)] }, { parent_issue_id: "i1", assignee_id: "agent-2" }),
+    ];
+    h.api.listWorkRuns.mockResolvedValue({
+      computers: [],
+      runs: [2, 3].map((n) => ({
+        id: "run-" + n, pull_request_id: "pr-" + n, computer_name: "Studio", head_sha: "head-" + n,
+        branch: "topic-" + n, status: "running", picture_at: "2026-01-01T10:00:00Z",
+      })),
+    });
+    h.api.workRunPicture.mockResolvedValue({ arrayBuffer: async () => Uint8Array.of(255, 216, 255).buffer });
+    await renderPage();
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Split" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Two variants" }));
+    fireEvent.click(await screen.findByRole("button", { name: "MUL-2" }));
+    fireEvent.click(await screen.findByRole("button", { name: "MUL-3" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep MUL-2" }));
+    expect(h.update).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel MUL-3" }));
+    await waitFor(() => expect(h.update).toHaveBeenCalledExactlyOnceWith({ id: "i3", status: "cancelled" }));
+    expect(h.api.mergeWork).not.toHaveBeenCalled();
+  });
+});
