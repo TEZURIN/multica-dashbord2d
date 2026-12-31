@@ -528,7 +528,7 @@ describe("merging", () => {
     h.api.workRunPicture.mockResolvedValue({ arrayBuffer: async () => Uint8Array.of(255, 216, 255).buffer });
     h.api.uploadFile.mockResolvedValue({ id: "att-1", workspace_id: "ws-1" });
     await renderPage();
-    fireEvent.click(within(card(1)).getByRole("button", { name: "Open" }));
+    fireEvent.click(await within(card(1)).findByRole("button", { name: "Open the result of Task 1" }));
     const dialog = await screen.findByRole("dialog");
     const picture = await within(dialog).findByRole("button", { name: "Select a spot in the screenshot" });
     fireEvent.click(picture);
