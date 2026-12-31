@@ -8,3 +8,4 @@ export * from "./shared";
 export * from "./clashes";
 export * from "./proposals";
 export { useWorkTreeStore } from "./store";
+export * from "./replay";

@@ -194,7 +194,7 @@ beforeEach(() => {
   h.comment.mockReset();
   h.update.mockReset();
   h.create.mockImplementation(async (data: { title: string }) => issue(90, { title: data.title }));
-  useWorkTreeStore.setState({ folded: [], offsets: {}, agentId: null });
+  useWorkTreeStore.setState({ folded: [], offsets: {}, agentId: null, seenByUser: {} });
   // A canvas large enough to show the small test tree at full size.
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1200);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(1000);
@@ -247,6 +247,35 @@ describe("opening a task", () => {
     expect(h.nav.path).toBe("/acme/work?issue=MUL-3");
     fireEvent.click(screen.getByRole("button", { name: "Next: 1" }));
     expect(h.nav.path).toBe("/acme/work?issue=MUL-1");
+  });
+});
+
+describe("while the viewer was away", () => {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const changed = (number: number, minutes: number) => node(number, {}, { created_at: ago(900), updated_at: ago(minutes) });
+
+  it("shows what changed without covering the tree, and lists all of it", async () => {
+    useWorkTreeStore.setState({ seenByUser: { me: Date.now() - 120 * 60_000 } });
+    h.tree.nodes = [changed(1, 60), changed(2, 30), changed(3, 300)];
+    await renderPage();
+    const bar = await screen.findByRole("region", { name: "While you were away" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(bar).getByRole("button", { name: "Show list" }));
+    expect(within(bar).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      expect.stringContaining("Task 1"),
+      expect.stringContaining("Task 2"),
+    ]);
+    fireEvent.click(within(bar).getByRole("button", { name: "Back to tree" }));
+    expect(screen.queryByRole("region", { name: "While you were away" })).toBeNull();
+    for (const [name, method] of Object.entries(h.api)) if (name !== "listWorkRuns") expect(method).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet after a reload, even when something has just changed", async () => {
+    useWorkTreeStore.setState({ seenByUser: { me: Date.now() - 60_000 } });
+    h.tree.nodes = [changed(1, 0.5)];
+    await renderPage();
+    expect(screen.queryByRole("region", { name: "While you were away" })).toBeNull();
+    expect(useWorkTreeStore.getState().seenByUser.me).toBeGreaterThan(Date.now() - 30_000);
   });
 });
 

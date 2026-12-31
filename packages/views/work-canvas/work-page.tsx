@@ -42,6 +42,7 @@ import { SplitWorkDialog, useDecideProposals } from "./split-work";
 import { TreeStage } from "./tree-stage";
 import { openPullRequests, useWorkTree, type SharedNode, type WorkNode } from "./use-work-tree";
 import { CLOSE_UP_LIMIT, WorkCanvas, type PullEnd } from "./work-canvas";
+import { WorkReplay } from "./work-replay";
 import { WorkChat, useEscape } from "./work-chat";
 
 const ANYONE = "anyone";
@@ -524,7 +525,14 @@ function WorkTreePage() {
           </div>
         </PageHeader>
         <div className="flex min-h-0 flex-1">
-          <div className="relative min-w-0 flex-1 overflow-hidden">{body}</div>
+          <div className="relative min-w-0 flex-1 overflow-hidden">
+            {body}
+            {!isLoading && !isError && !ref && (
+              <div className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
+                <WorkReplay nodes={nodes} releases={releases} stage={stage} />
+              </div>
+            )}
+          </div>
           {openIssue && !full && (
             <WorkChat
               issue={openIssue}
