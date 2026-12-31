@@ -196,7 +196,11 @@ func (h *Handler) ListWorkRuns(w http.ResponseWriter, r *http.Request) {
 		h.workRunFailure(w, r, "list computers", err)
 		return
 	}
-	rows, err := h.Queries.ListWorkRuns(r.Context(), db.ListWorkRunsParams{WorkspaceID: member.WorkspaceID, UserID: member.UserID})
+	hidden, ok := h.requestHiddenProjects(w, r, uuidToString(member.WorkspaceID))
+	if !ok {
+		return
+	}
+	rows, err := h.Queries.ListWorkRuns(r.Context(), db.ListWorkRunsParams{HiddenProjectIds: hidden.Param(), WorkspaceID: member.WorkspaceID, UserID: member.UserID})
 	if err != nil {
 		h.workRunFailure(w, r, "list runs", err)
 		return
@@ -369,7 +373,7 @@ func (h *Handler) loadWorkRun(w http.ResponseWriter, r *http.Request) (db.WorkRu
 	if !ok {
 		return db.WorkRun{}, false
 	}
-	id, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "runId"), "run id")
+	id, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "workRunId"), "run id")
 	if !ok {
 		return db.WorkRun{}, false
 	}
@@ -382,6 +386,19 @@ func (h *Handler) loadWorkRun(w http.ResponseWriter, r *http.Request) (db.WorkRu
 		h.workRunFailure(w, r, "load", err)
 		return db.WorkRun{}, false
 	}
+	hidden, ok := h.requestHiddenProjects(w, r, uuidToString(member.WorkspaceID))
+	if !ok {
+		return db.WorkRun{}, false
+	}
+	_, code, err := h.visibleWorkPullRequest(r.Context(), member.WorkspaceID, run.PullRequestID, hidden)
+	if err != nil {
+		h.workRunFailure(w, r, "check project access", err)
+		return db.WorkRun{}, false
+	}
+	if code != "" {
+		writeError(w, http.StatusNotFound, "result not found")
+		return db.WorkRun{}, false
+	}
 	return run, true
 }
 
@@ -392,7 +409,7 @@ type startWorkRunRequest struct {
 	ScriptsHash string `json:"scripts_hash"`
 }
 
-// StartWorkRun (POST /api/work/runs/{runId}/start) is the caller's yes to the
+// StartWorkRun (POST /api/work/runs/{workRunId}/start) is the caller's yes to the
 // commands they were shown, or to their own version of them.
 func (h *Handler) StartWorkRun(w http.ResponseWriter, r *http.Request) {
 	run, ok := h.loadWorkRun(w, r)
@@ -451,7 +468,7 @@ func (h *Handler) startWorkRun(ctx context.Context, run db.WorkRun, payload work
 	return nil
 }
 
-// StopWorkRun (POST /api/work/runs/{runId}/stop).
+// StopWorkRun (POST /api/work/runs/{workRunId}/stop).
 func (h *Handler) StopWorkRun(w http.ResponseWriter, r *http.Request) {
 	run, ok := h.loadWorkRun(w, r)
 	if !ok {
@@ -467,7 +484,7 @@ func (h *Handler) StopWorkRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"id": uuidToString(run.ID)})
 }
 
-// ShareWorkRun (POST /api/work/runs/{runId}/share) asks for a link that opens
+// ShareWorkRun (POST /api/work/runs/{workRunId}/share) asks for a link that opens
 // the result on another device of the caller, inside their Tailscale network.
 func (h *Handler) ShareWorkRun(w http.ResponseWriter, r *http.Request) { h.askWorkRun(w, r, "share") }
 
@@ -505,7 +522,7 @@ func workRunCommandResponse(cmd db.WorkRunCommand, now time.Time) WorkRunCommand
 	return resp
 }
 
-// GetWorkRunCommand (GET /api/work/runs/{runId}/commands/{commandId}).
+// GetWorkRunCommand (GET /api/work/runs/{workRunId}/commands/{commandId}).
 func (h *Handler) GetWorkRunCommand(w http.ResponseWriter, r *http.Request) {
 	run, ok := h.loadWorkRun(w, r)
 	if !ok {
@@ -528,7 +545,7 @@ func (h *Handler) GetWorkRunCommand(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, workRunCommandResponse(cmd, time.Now()))
 }
 
-// GetWorkRunPicture (GET /api/work/runs/{runId}/picture) returns the image the
+// GetWorkRunPicture (GET /api/work/runs/{workRunId}/picture) returns the image the
 // card shows, taken on the caller's computer.
 func (h *Handler) GetWorkRunPicture(w http.ResponseWriter, r *http.Request) {
 	run, ok := h.loadWorkRun(w, r)
@@ -723,11 +740,16 @@ func (h *Handler) startAgreedWorkRun(ctx context.Context, run db.WorkRun, script
 	consent, err := h.Queries.GetWorkRunConsent(ctx, db.GetWorkRunConsentParams{
 		WorkspaceID: run.WorkspaceID, UserID: run.UserID, DaemonID: run.DaemonID, RepoUrl: run.RepoUrl,
 	})
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && (scriptsHash == "" || consent.ScriptsHash != scriptsHash) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	// A later approval in another tab cannot authorize an earlier checkout
+	// that is still waiting for its own answer.
+	if scriptsHash == "" || consent.ScriptsHash != scriptsHash || !consent.AgreedAt.Time.Before(run.CreatedAt.Time) {
+		return nil
 	}
 	return h.startWorkRun(ctx, run, workRunPayload{Install: consent.Install, Start: consent.Start, ScriptsHash: scriptsHash})
 }

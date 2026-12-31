@@ -456,6 +456,14 @@ func (q *Queries) ListOwnComputers(ctx context.Context, arg ListOwnComputersPara
 
 const listWorkRuns = `-- name: ListWorkRuns :many
 
+WITH RECURSIVE inside(root_id, pull_request_id) AS (
+    SELECT wr.pull_request_id, wr.pull_request_id FROM work_run wr
+    WHERE wr.workspace_id = $1 AND wr.user_id = $2
+    UNION
+    SELECT inside.root_id, src.pull_request_id FROM inside
+    JOIN shared_pull_request s ON s.workspace_id = $1 AND s.pull_request_id = inside.pull_request_id
+    JOIN shared_pull_request_source src ON src.workspace_id = s.workspace_id AND src.shared_id = s.id
+)
 SELECT r.id, r.pull_request_id, r.runtime_id, r.daemon_id, r.repo_url, r.branch, r.head_sha,
        r.status, r.reason, r.detail, r.plan, r.url, r.picture_at, r.expires_at, r.created_at, r.updated_at,
        COALESCE(rt.status = 'online', false)::bool AS computer_online,
@@ -465,13 +473,21 @@ FROM work_run r
 LEFT JOIN github_pull_request pr ON pr.id = r.pull_request_id AND pr.workspace_id = r.workspace_id
 LEFT JOIN agent_runtime rt ON rt.id = r.runtime_id AND rt.workspace_id = r.workspace_id
 WHERE r.workspace_id = $1 AND r.user_id = $2
+  AND pr.id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM inside
+    JOIN issue_pull_request ipr ON ipr.pull_request_id = inside.pull_request_id
+    JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = r.workspace_id
+    WHERE inside.root_id = r.pull_request_id AND (i.project_id IS NULL OR $3::uuid[] IS NULL
+       OR NOT (i.project_id = ANY($3::uuid[])))
+  )
 ORDER BY r.created_at DESC
 LIMIT 100
 `
 
 type ListWorkRunsParams struct {
-	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	UserID      pgtype.UUID `json:"user_id"`
+	WorkspaceID      pgtype.UUID   `json:"workspace_id"`
+	UserID           pgtype.UUID   `json:"user_id"`
+	HiddenProjectIds []pgtype.UUID `json:"hidden_project_ids"`
 }
 
 type ListWorkRunsRow struct {
@@ -500,7 +516,7 @@ type ListWorkRunsRow struct {
 // a person's request reaches names user_id: a result is theirs alone.
 // Without the picture itself, which has a route of its own.
 func (q *Queries) ListWorkRuns(ctx context.Context, arg ListWorkRunsParams) ([]ListWorkRunsRow, error) {
-	rows, err := q.db.Query(ctx, listWorkRuns, arg.WorkspaceID, arg.UserID)
+	rows, err := q.db.Query(ctx, listWorkRuns, arg.WorkspaceID, arg.UserID, arg.HiddenProjectIds)
 	if err != nil {
 		return nil, err
 	}
