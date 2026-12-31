@@ -60,6 +60,18 @@ describe("shared pull requests", () => {
   });
 });
 
+describe("clashes", () => {
+  it("claims no more than it can read", async () => {
+    answer({ clashes: [{ pull_request_ids: ["a", "b"], kind: "function", files: [{ path: "a.ts" }, {}] }, { pull_request_ids: ["a"], kind: "lines" }] });
+    expect(await client().listWorkClashes()).toMatchObject({
+      clashes: [{ kind: "file", files: [{ path: "a.ts", kind: "file", line: 0 }] }],
+      unchecked: 0,
+    });
+    answer("<html>");
+    expect(await client().listWorkClashes()).toEqual({ clashes: [], unchecked: 0 });
+  });
+});
+
 describe("workUntouched", () => {
   it("is sure only when the server said so", () => {
     expect(workUntouched(new ApiError("x", 403, "Forbidden"))).toBe(true);

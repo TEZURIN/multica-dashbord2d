@@ -5,4 +5,6 @@ export * from "./card-state";
 export * from "./phrase";
 export * from "./releases";
 export * from "./shared";
+export * from "./clashes";
+export * from "./proposals";
 export { useWorkTreeStore } from "./store";

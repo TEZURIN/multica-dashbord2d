@@ -132,6 +132,8 @@ type Manager struct {
 	// Secondary rate limits are scoped to the installation whose token incurred
 	// them. One customer must never pause every other installation.
 	rateUntil map[int64]time.Time
+	// What pull requests change and how they relate, by head commit (changes.go).
+	changes map[string]any
 
 	ctx     context.Context
 	started bool
@@ -171,6 +173,7 @@ func NewManager(client *Client, queries *db.Queries, pool TxBeginner, onApplied 
 		attempts:       map[address]int{},
 		chaseTimers:    map[address]*time.Timer{},
 		rateUntil:      map[int64]time.Time{},
+		changes:        map[string]any{},
 	}
 }
 

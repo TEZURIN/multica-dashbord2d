@@ -88,6 +88,7 @@ import type {
   IssuePullRequestSummariesResponse,
   WorkMergePreview,
   WorkReleases,
+  WorkClashes,
   WorkShared,
   InboxItem,
   SnoozedInboxIssue,
@@ -762,6 +763,24 @@ export const WorkSharedListSchema = z.object({
 }).loose();
 
 export const EMPTY_WORK_SHARED_LIST: { shared: WorkShared[] } = { shared: [] };
+
+const WorkClashKindSchema = z.enum(["lines", "file"]).catch("file");
+
+export const WorkClashesSchema = z.object({
+  clashes: lenientArray(z.object({
+    pull_request_ids: z.array(z.string()).length(2),
+    kind: WorkClashKindSchema,
+    files: lenientArray(z.object({
+      path: z.string(),
+      kind: WorkClashKindSchema,
+      line: z.number().optional().default(0),
+    }).loose()),
+    file_count: z.number().optional().default(0),
+  }).loose()),
+  unchecked: z.number().optional().default(0),
+}).loose();
+
+export const EMPTY_WORK_CLASHES: WorkClashes = { clashes: [], unchecked: 0 };
 
 export const WorkSharedCreatedSchema = z.object({ id: z.string(), number: z.number() }).loose();
 

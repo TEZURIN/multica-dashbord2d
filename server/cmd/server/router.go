@@ -2557,6 +2557,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 			r.Route("/api/work", func(r chi.Router) {
 				r.Get("/releases", h.ListWorkReleases)
 				r.Get("/shared", h.ListWorkShared)
+				r.Get("/clashes", h.ListWorkClashes)
 				r.Group(func(r chi.Router) {
 					r.Use(handler.RequireHumanActor)
 					r.Post("/releases", h.CreateWorkRelease)

@@ -194,3 +194,30 @@ test("combines by pulling a line, and shows a shared pull request", async ({ pag
   await page.keyboard.press("Escape");
   await expect(shared).toHaveCount(1);
 });
+
+test("starts a proposed sub-issue only when a person accepts it", async ({ page }) => {
+  const stamp = Date.now();
+  const parent = await api.createIssue(`Large task ${stamp}`);
+  const parts = [];
+  for (const name of ["First part", "Second part", "Third part"]) {
+    const part = await api.createIssue(`${name} ${stamp}`, { parent_issue_id: parent.id, status: "backlog" });
+    await api.setIssueMetadata(part.id, "proposal", true);
+    parts.push(part);
+  }
+  const slug = await loginAsDefault(page);
+  await page.goto(`/${slug}/work`, { waitUntil: "domcontentloaded" });
+
+  const at = (id: string) => page.locator(`[data-work-card="${id}"]`);
+  const [first, second, third] = parts.map((part) => part.id) as [string, string, string];
+  await expect(at(third)).toBeVisible();
+  await settled(at(third));
+  await expect(at(first)).toContainText("Proposal");
+  await at(first).getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(at(first)).toHaveCount(0);
+  await expect.poll(async () => (await api.getIssue(first)).status).toBe("cancelled");
+  expect((await api.getIssue(second)).status).toBe("backlog");
+
+  await at(parent.id).getByRole("button", { name: "Accept all: 2" }).click();
+  for (const id of [second, third]) await expect.poll(async () => (await api.getIssue(id)).status).toBe("todo");
+  await expect(at(second)).not.toContainText("Proposal");
+});

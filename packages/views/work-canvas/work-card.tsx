@@ -206,6 +206,14 @@ export interface WorkCardProps {
   /** Its own pull requests and those of its sub-issues can become one. */
   canAssemble: boolean;
   onAssemble: (id: string) => void;
+  /** Asks an agent to propose sub-issues. */
+  onSplit: (id: string) => void;
+  /** Proposed sub-issues nobody has decided on yet. */
+  proposals: number;
+  /** Accepts or removes a proposed card, or accepts every proposal below one. */
+  onDecide: (id: string, accept: boolean) => void;
+  /** A decision on this card is on its way. */
+  deciding: boolean;
 }
 
 export const WorkCard = memo(function WorkCard({
@@ -224,6 +232,10 @@ export const WorkCard = memo(function WorkCard({
   onTakeOut,
   canAssemble,
   onAssemble,
+  onSplit,
+  proposals,
+  onDecide,
+  deciding,
 }: WorkCardProps) {
   const { t } = useT("work");
   const label = useStateLabel();
@@ -236,6 +248,7 @@ export const WorkCard = memo(function WorkCard({
   const canMerge =
     (state.kind === "ready_to_merge" || state.kind === "ready_for_review") && !node.shared && openPullRequests(node).length > 0;
   const canTakeOut = state.kind === "merged" && node.inNext.length > 0;
+  const canSplit = !node.finished && !node.proposed && proposals === 0;
   const canResume = !!state.run && (state.kind === "stopped" || state.kind === "run_failed");
 
   return (
@@ -248,6 +261,7 @@ export const WorkCard = memo(function WorkCard({
       className={cn(
         "group/card absolute top-0 left-0 flex w-60 cursor-pointer flex-col gap-1 rounded-lg border border-foreground/20 bg-card px-3 pt-2 text-card-foreground select-none hover:border-(--work-line)",
         far && "justify-center gap-2 pt-0",
+        node.proposed && "border-dashed border-muted-foreground",
         attention && "border-(--work-tone) ring-4 ring-(--work-tone)/20",
         selected && "outline-2 outline-offset-4 outline-foreground",
       )}
@@ -297,7 +311,7 @@ export const WorkCard = memo(function WorkCard({
         ) : state.kind === "working" && state.run ? (
           <RunActivity run={state.run} closeUp={closeUp} />
         ) : (
-          <span className="truncate">{label(state.kind)}</span>
+          <span className="truncate">{node.proposed ? t(($) => $.propose.state) : label(state.kind)}</span>
         )}
       </div>
       {!far && !collapsed && (
@@ -305,8 +319,22 @@ export const WorkCard = memo(function WorkCard({
           <div className="truncate text-label text-muted-foreground">
             <LastMessage node={node} />
           </div>
-          {(canStop || canResume || canHandOver || canMerge || canTakeOut || canAssemble) && (
+          {node.proposed ? (
             <div data-work-control="" className="relative z-1 mt-auto flex w-fit gap-1.5 pb-2">
+              <Button size="xs" disabled={deciding} onClick={() => onDecide(issue.id, true)}>
+                {t(($) => $.propose.accept)}
+              </Button>
+              <Button size="xs" variant="outline" disabled={deciding} onClick={() => onDecide(issue.id, false)}>
+                {t(($) => $.propose.remove)}
+              </Button>
+            </div>
+          ) : (canStop || canResume || canHandOver || canMerge || canTakeOut || canAssemble || canSplit || proposals > 0) && (
+            <div data-work-control="" className="relative z-1 mt-auto flex w-fit gap-1.5 pb-2">
+              {proposals > 0 && (
+                <Button size="xs" variant={state.kind === "ready_to_merge" ? "outline" : "default"} disabled={deciding} onClick={() => onDecide(issue.id, true)}>
+                  {t(($) => $.propose.accept_all, { count: proposals })}
+                </Button>
+              )}
               {canHandOver && <GiveToAgentButton node={node} />}
               {canMerge && (
                 <Button size="xs" variant={state.kind === "ready_to_merge" ? "default" : "outline"} onClick={() => onMerge(issue.id)}>
@@ -316,6 +344,11 @@ export const WorkCard = memo(function WorkCard({
               {canAssemble && (
                 <Button size="xs" variant="outline" onClick={() => onAssemble(issue.id)}>
                   {t(($) => $.shared.assemble)}
+                </Button>
+              )}
+              {canSplit && (
+                <Button size="xs" variant="outline" onClick={() => onSplit(issue.id)}>
+                  {t(($) => $.shared.split)}
                 </Button>
               )}
               {canTakeOut && (
@@ -329,7 +362,7 @@ export const WorkCard = memo(function WorkCard({
           )}
         </>
       )}
-      {!node.finished && <PullPort title={t(($) => $.card.pull)} label={t(($) => $.card.pull_for, { task: issue.title })} />}
+      {!node.finished && !node.proposed && <PullPort title={t(($) => $.card.pull)} label={t(($) => $.card.pull_for, { task: issue.title })} />}
     </div>
   );
 });

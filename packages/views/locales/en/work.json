@@ -225,5 +225,30 @@
       "failed": "That did not work. Nothing was changed.",
       "unclear": "It is not clear whether that worked. Look at the tree before you try again."
     }
+  },
+  "clash": {
+    "lines": "Same lines: {{file}}",
+    "file": "Same file: {{file}}",
+    "title_lines": "{{first}} and {{second}} change the same lines",
+    "title_file": "{{first}} and {{second}} change the same file",
+    "about_lines": "If {{second}} is merged second, it will probably conflict and need an update first.",
+    "about_file": "Git may still be able to merge both. If it cannot, {{second}} needs an update first.",
+    "at_line": "Around line {{line}}",
+    "lines_unknown": "Only the file is known to be the same, not the lines.",
+    "more": "More files: {{count}}",
+    "merge_first": "Merge {{first}} first",
+    "unchecked": "Not checked for overlaps: {{count}}"
+  },
+  "propose": {
+    "state": "Proposal",
+    "accept": "Accept",
+    "remove": "Remove",
+    "accept_all": "Accept all: {{count}}",
+    "title": "Split {{issue}} into sub-issues?",
+    "about": "An agent proposes sub-issues on the tree. None of them starts before you accept it.",
+    "submit": "Ask the agent",
+    "asked": "The agent is preparing a proposal",
+    "failed": "That did not work for: {{names}}",
+    "request": "Propose how to split this issue into sub-issues that can each be done and reviewed on their own. Only propose them:\n\n- Create each one with this issue as its parent, the status `backlog` and nobody assigned.\n- Then mark it with `multica issue metadata set <issue> --key {{key}} --value true`.\n- Do not start any of them. A person accepts or removes each one on the Work page."
   }
 }

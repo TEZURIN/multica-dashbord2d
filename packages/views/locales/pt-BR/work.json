@@ -225,5 +225,30 @@
       "failed": "Não funcionou. Nada foi alterado.",
       "unclear": "Não está claro se funcionou. Veja a árvore antes de tentar de novo."
     }
+  },
+  "clash": {
+    "lines": "Mesmas linhas: {{file}}",
+    "file": "Mesmo arquivo: {{file}}",
+    "title_lines": "{{first}} e {{second}} alteram as mesmas linhas",
+    "title_file": "{{first}} e {{second}} alteram o mesmo arquivo",
+    "about_lines": "Se {{second}} for mesclada depois, provavelmente entrará em conflito e precisará ser atualizada antes.",
+    "about_file": "Talvez o Git consiga mesclar as duas. Se não conseguir, {{second}} precisará ser atualizada antes.",
+    "at_line": "Perto da linha {{line}}",
+    "lines_unknown": "Só se sabe que o arquivo é o mesmo, não as linhas.",
+    "more": "Mais arquivos: {{count}}",
+    "merge_first": "Mesclar {{first}} primeiro",
+    "unchecked": "Sobreposição não verificada: {{count}}"
+  },
+  "propose": {
+    "state": "Proposta",
+    "accept": "Aceitar",
+    "remove": "Remover",
+    "accept_all": "Aceitar todas: {{count}}",
+    "title": "Dividir {{issue}} em subtarefas?",
+    "about": "Um agente propõe subtarefas na árvore. Nenhuma começa antes de você aceitar.",
+    "submit": "Pedir ao agente",
+    "asked": "O agente está preparando uma proposta",
+    "failed": "Não funcionou para: {{names}}",
+    "request": "Proponha como dividir esta tarefa em subtarefas que possam ser feitas e revisadas separadamente. Apenas proponha:\n\n- Crie cada uma com esta tarefa como principal, o status `backlog` e ninguém atribuído.\n- Depois marque-a com `multica issue metadata set <issue> --key {{key}} --value true`.\n- Não inicie nenhuma. Uma pessoa aceita ou remove cada uma na página Trabalho."
   }
 }

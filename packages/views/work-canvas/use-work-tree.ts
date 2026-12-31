@@ -23,13 +23,17 @@ import type {
 import {
   addedLines,
   changedLines,
+  clashesOfCards,
+  isProposal,
   lastMessage,
   openSharedOf,
   waitsForViewer,
   workCardState,
+  workClashesOptions,
   workReleasesOptions,
   workSharedOptions,
   workSharedState,
+  type CardClash,
   type WorkCardState,
 } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
@@ -62,6 +66,8 @@ export interface WorkNode {
   pullRequests: readonly IssuePullRequestSummary[];
   /** All its open pull requests are in a shared one, which is what moves on. */
   shared: boolean;
+  /** An agent proposed it as a part of its parent; a person has yet to accept it. */
+  proposed: boolean;
   /** Its merged work that the next release will hold. */
   inNext: readonly WorkReleaseItem[];
   /** The last comment; undefined until the card has been looked at up close. */
@@ -160,6 +166,7 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
   // A server without shared pull requests answers 404: nothing can be combined there.
   const { data: sharedList } = useQuery({ ...workSharedOptions(wsId), enabled: role !== "guest" });
   const sharedOf = useMemo(() => openSharedOf(sharedList ?? EMPTY), [sharedList]);
+  const { data: compared } = useQuery({ ...workClashesOptions(wsId), enabled: role !== "guest" });
 
   /** Pull requests that are out; an issue whose merged ones all are has left the tree. */
   const released = useMemo(
@@ -262,6 +269,7 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
           state.kind === "checks_failed" ? [...new Set((details ?? []).flatMap((pr) => pr.failed_check_names ?? []))] : EMPTY,
         pullRequests: summary,
         shared,
+        proposed: isProposal(issue),
         inNext: inNext.get(issue.id) ?? EMPTY,
         last: lastMessage(timeline),
         read: timeline !== undefined,
@@ -306,6 +314,16 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
     }));
   }, [sharedList, sharedOf, nodes]);
 
+  const clashes = useMemo((): CardClash[] => {
+    const cards = new Map<string, string[]>();
+    for (const { issue, pullRequests } of nodes) {
+      for (const pr of openPullRequests({ pullRequests })) cards.set(pr.id, [...(cards.get(pr.id) ?? EMPTY), issue.id]);
+    }
+    // A shared one may be linked to an issue too, but it has a card of its own.
+    for (const { shared: one } of shared) cards.set(one.pull_request.id, [one.id]);
+    return clashesOfCards(compared?.clashes ?? EMPTY, cards);
+  }, [nodes, shared, compared]);
+
   const { refetch: refetchOpen } = open;
   const { refetch: refetchFinished } = finished;
   const { retry: retryStatuses } = catalog;
@@ -320,6 +338,9 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
   return {
     nodes,
     shared,
+    clashes,
+    /** Open pull requests nobody could compare, so nothing is known about them. */
+    unchecked: compared?.unchecked ?? 0,
     /** The outermost open shared pull request of a pull request; undefined where nothing can be combined. */
     sharedOf: sharedList && sharedOf,
     /** Undefined until read, and on a server that keeps no releases. */

@@ -12,10 +12,12 @@ import { isImeComposing } from "@multica/core/utils";
 import {
   MAX_SHARED_SOURCES,
   TREE_ZOOM_STEP,
+  mergeFirst,
   planCombine,
   resolveContainers,
   useChangeWorkShared,
   useWorkTreeStore,
+  type CardClash,
   type CombinePart,
 } from "@multica/core/work-tree";
 import { useActorName } from "@multica/core/workspace/hooks";
@@ -31,10 +33,12 @@ import { useSuppressChatFab } from "../chat/floating-chat-visibility";
 import { useT } from "../i18n";
 import { PageHeader } from "../layout/page-header";
 import { AppLink, useNavigation } from "../navigation";
+import { ClashDialog } from "./clash";
 import { CommandBar, SubTaskForm } from "./create-work";
 import { MergeDialog, type MergeTarget } from "./merge-dialog";
 import { NextReleaseDialog, PastReleasesDialog, TakeOutDialog } from "./release-dialogs";
 import { CombineDialog, SplitSharedDialog, useSharedProblem } from "./shared-dialogs";
+import { SplitWorkDialog, useDecideProposals } from "./split-work";
 import { TreeStage } from "./tree-stage";
 import { openPullRequests, useWorkTree, type SharedNode, type WorkNode } from "./use-work-tree";
 import { CLOSE_UP_LIMIT, WorkCanvas, type PullEnd } from "./work-canvas";
@@ -47,6 +51,8 @@ type WorkDialog =
   | { kind: "merge"; target: MergeTarget }
   | { kind: "combine"; parts: readonly CombinePart[] }
   | { kind: "split"; node: SharedNode }
+  | { kind: "split-work"; node: WorkNode }
+  | { kind: "clash"; clash: CardClash }
   | { kind: "next" }
   | { kind: "past" }
   | { kind: "take-out"; item: WorkReleaseItem };
@@ -84,7 +90,7 @@ function WorkTreePage() {
       return added.length > 0 ? [...current, ...added] : current;
     });
   }, []);
-  const { nodes, shared, sharedOf, releases, total, hidden, isLoading, isError, retry } = useWorkTree(closeUp, seen);
+  const { nodes, shared, clashes, unchecked, sharedOf, releases, total, hidden, isLoading, isError, retry } = useWorkTree(closeUp, seen);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.issue.id, node])), [nodes]);
   const sharedById = useMemo(() => new Map(shared.map((node) => [node.shared.id, node])), [shared]);
 
@@ -204,7 +210,7 @@ function WorkTreePage() {
   const closeDialog = () => setDialog(null);
   const takeOut = (item: WorkReleaseItem) => setDialog({ kind: "take-out", item });
   const askMerge = useCallback(
-    (id: string) => {
+    (id: string, pullRequestId?: string) => {
       const one = sharedById.get(id);
       if (one) {
         // Someone who holds one of its issues can mend it.
@@ -222,11 +228,12 @@ function WorkTreePage() {
         return;
       }
       const node = byId.get(id);
-      const [pullRequest, ...others] = node ? openPullRequests(node) : [];
+      const own = node ? openPullRequests(node) : [];
+      const pullRequest = own.find((pr) => pr.id === pullRequestId) ?? own[0];
       if (!node || !pullRequest) return;
       setDialog({
         kind: "merge",
-        target: { pullRequest, issueId: node.issue.id, agentId: node.agentIds[0], others: others.length },
+        target: { pullRequest, issueId: node.issue.id, agentId: node.agentIds[0], others: own.length - 1 },
       });
     },
     [byId, sharedById],
@@ -308,6 +315,58 @@ function WorkTreePage() {
     },
     [sharedById],
   );
+
+  // ---- Two cards that change the same place.
+  const askClash = (id: string) => {
+    const clash = clashes.find((one) => one.id === id);
+    if (clash) setDialog({ kind: "clash", clash });
+  };
+  const clashDialog = ({ sides, ...clash }: CardClash) => {
+    const [a, b] = sides.map((side) => {
+      const one = sharedById.get(side.cardId);
+      const pr = one?.shared.pull_request;
+      return {
+        ...side,
+        name: nameOf(side.cardId),
+        ready: (one ?? byId.get(side.cardId))?.state.kind === "ready_to_merge",
+        changed: pr ? (pr.additions ?? 0) + (pr.deletions ?? 0) : (byId.get(side.cardId)?.changed ?? null),
+        parts: partsOf(side.cardId).filter((part) => part.id === side.pullRequestId),
+      };
+    });
+    if (!a || !b) return null;
+    const first = mergeFirst(a, b);
+    const { parts, problem } = planCombine(a.parts, b.parts);
+    return (
+      <ClashDialog
+        clash={clash}
+        first={first.name}
+        second={(first === a ? b : a).name}
+        onMergeFirst={() => askMerge(first.cardId, first.pullRequestId)}
+        onCombine={sharedOf && !problem ? () => setDialog({ kind: "combine", parts }) : undefined}
+        onClose={closeDialog}
+      />
+    );
+  };
+
+  // ---- Splitting a task: an agent proposes, a person accepts.
+  const askSplitWork = useCallback(
+    (id: string) => {
+      const node = byId.get(id);
+      if (node) setDialog({ kind: "split-work", node });
+    },
+    [byId],
+  );
+  const decideProposals = useDecideProposals();
+  const [deciding, setDeciding] = useState<ReadonlySet<string>>(() => new Set());
+  const decide = async (id: string, accept: boolean) => {
+    const node = byId.get(id);
+    const meant = node?.proposed ? [node] : nodes.filter((other) => other.proposed && other.issue.parent_issue_id === id);
+    const ids = [id, ...meant.map(({ issue }) => issue.id)];
+    setDeciding((current) => new Set([...current, ...ids]));
+    await decideProposals(meant, accept);
+    setDeciding((current) => new Set([...current].filter((other) => !ids.includes(other))));
+  };
+
   const updateShared = useChangeWorkShared(wsId);
   const explainShared = useSharedProblem();
   const bringIn = (id: string) => {
@@ -360,6 +419,9 @@ function WorkTreePage() {
         <WorkCanvas
           nodes={nodes}
           shared={shared}
+          clashes={clashes}
+          nameOf={nameOf}
+          onClash={askClash}
           updatingShared={updateShared.isPending ? (updateShared.variables?.id ?? null) : null}
           releases={releases}
           stage={stage}
@@ -375,6 +437,9 @@ function WorkTreePage() {
           toCard={toCard}
           assemblable={assemblable}
           onAssemble={assemble}
+          onSplit={askSplitWork}
+          onDecide={(id, accept) => void decide(id, accept)}
+          deciding={deciding}
           onSplitShared={askSplit}
           onUpdateShared={bringIn}
           onNextRelease={() => setDialog({ kind: "next" })}
@@ -400,6 +465,7 @@ function WorkTreePage() {
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
           {nodes.length === 0 && <Note>{t(($) => $.page.empty)}</Note>}
           {hidden > 0 && <Note>{t(($) => $.page.partial, { shown: total - hidden, total })}</Note>}
+          {unchecked > 0 && <Note>{t(($) => $.clash.unchecked, { count: unchecked })}</Note>}
           <CommandBar onCreated={onCreated} />
         </div>
       </>
@@ -488,6 +554,8 @@ function WorkTreePage() {
       {dialog?.kind === "merge" && <MergeDialog key={dialog.target.pullRequest.id} target={dialog.target} onClose={closeDialog} />}
       {dialog?.kind === "combine" && <CombineDialog parts={dialog.parts} onCombined={setArriving} onClose={closeDialog} />}
       {dialog?.kind === "split" && <SplitSharedDialog node={dialog.node} onClose={closeDialog} />}
+      {dialog?.kind === "split-work" && <SplitWorkDialog node={dialog.node} onClose={closeDialog} />}
+      {dialog?.kind === "clash" && clashDialog(dialog.clash)}
       {dialog?.kind === "next" && releases && (
         <NextReleaseDialog releases={releases} onTakeOut={takeOut} onClose={closeDialog} />
       )}

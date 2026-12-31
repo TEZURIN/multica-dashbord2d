@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
     listTasksByIssue: vi.fn(),
     listWorkReleases: vi.fn(),
     listWorkShared: vi.fn(),
+    listWorkClashes: vi.fn(),
   },
 }));
 
@@ -76,6 +77,7 @@ beforeEach(() => {
   for (const method of Object.values(h.api)) method.mockReset().mockResolvedValue([]);
   h.api.listIssuePullRequestSummaries.mockResolvedValue({ pull_requests: [] });
   h.api.listWorkShared.mockResolvedValue([]);
+  h.api.listWorkClashes.mockResolvedValue({ clashes: [], unchecked: 0 });
   h.api.listWorkReleases.mockResolvedValue({
     releases: [],
     next: { items: [], hidden_count: 0, suggested_name: "1.0" },
@@ -157,5 +159,18 @@ describe("useWorkTree", () => {
     expect([...outer!.issueIds]).toEqual(["i1", "i3", "gone"]);
     expect(result.current.nodes.find((node) => node.issue.id === "i1")!.shared).toBe(true);
     expect(result.current.sharedOf!.get("pr-11")!.id).toBe("s21");
+  });
+
+  it("draws a clash between the cards the pull requests are on", async () => {
+    const pull = (number: number, issueId: string) => ({ issue_id: issueId, id: `pr-${number}`, provider: "github", number, state: "open" });
+    h.api.listIssuePullRequestSummaries.mockResolvedValue({ pull_requests: [pull(11, "i5"), pull(20, "i3")] });
+    h.api.listWorkShared.mockResolvedValue([
+      { id: "s20", pull_request: { id: "pr-20", number: 20, state: "open" }, base: "main", sources: [{ pull_request_id: "pr-12", number: 12, title: "", state: "open", html_url: "", outdated: false, issue_ids: ["i3"] }], hidden_count: 0 },
+    ]);
+    h.api.listWorkClashes.mockResolvedValue({ clashes: [{ pull_request_ids: ["pr-11", "pr-20"], kind: "lines", files: [], file_count: 1 }], unchecked: 2 });
+    const result = render();
+    // The shared one stands for itself, also when an issue is linked to it.
+    await waitFor(() => expect(result.current.clashes.map(({ sides }) => sides.map((side) => side.cardId))).toEqual([["i5", "s20"]]));
+    expect(result.current.unchecked).toBe(2);
   });
 });
