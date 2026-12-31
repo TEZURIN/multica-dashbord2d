@@ -6,9 +6,14 @@
  * the closest card that contains them all (or at the top level when none
  * does). Joins are what lets several branches end in one shared card.
  *
+ * Many top-level branches wrap into bands. A corridor on the release axis then
+ * stays free of cards in every band, so the lines of the lower bands, and those
+ * from the upper bands to the next release, have a way through.
+ *
  * Coordinates are world units with x = 0 on the release axis and y = 0 at the
  * top of the root.
  */
+import { LineObstacles, routeAround, type LinePoint } from "./lines";
 
 export interface TreeCardInput {
   id: string;
@@ -36,6 +41,10 @@ export interface TreeMetrics {
   gapY: number;
   /** Top-level branches wrap onto another band past this width. */
   maxRowWidth: number;
+  /** Space between two bands, where many lines turn at once. */
+  bandGap: number;
+  /** Width of the corridor on the release axis, once there are several bands. */
+  corridor: number;
 }
 
 export const WORK_TREE_METRICS: TreeMetrics = {
@@ -46,6 +55,8 @@ export const WORK_TREE_METRICS: TreeMetrics = {
   gapX: 34,
   gapY: 100,
   maxRowWidth: 3300,
+  bandGap: 150,
+  corridor: 180,
 };
 
 export interface TreeLayoutInput {
@@ -68,6 +79,19 @@ export interface PlacedCard {
   ancestors: readonly string[];
   /** Every card hanging in it at any depth, in input order. */
   descendants: readonly string[];
+  /** The visible card that joins this one, if any. */
+  joinedBy: string | null;
+  lines: CardLines;
+}
+
+/** What a card's lines pass through between their two ends. */
+export interface CardLines {
+  /** From its parent card or the last release. Unused by a card with sources. */
+  branch: readonly LinePoint[];
+  /** Down to the next release. */
+  release: readonly LinePoint[];
+  /** Down to the card it is a source of, when `joinedBy` names one. */
+  join: readonly LinePoint[];
 }
 
 export interface TreeBounds {
@@ -88,6 +112,33 @@ export interface TreeLayout {
 
 const EMPTY_FOLDED: ReadonlySet<string> = new Set();
 const EMPTY_OFFSETS: Readonly<Record<string, TreeOffset>> = {};
+
+const NO_LINES: CardLines = { branch: [], release: [], join: [] };
+/** Lines to the next release share the middle of the corridor. */
+const RELEASE_LANE = 6;
+
+/**
+ * A lane in the corridor for each branch that starts below the first band.
+ * Whoever leaves the corridor first, or goes furthest out, runs on its outside,
+ * so no two of them cross on the way.
+ */
+function branchLanes(
+  branches: readonly { id: string; x: number; band: number }[],
+  corridor: number,
+): Map<string, number> {
+  const lanes = new Map<string, number>();
+  const outer = corridor / 2 - 14;
+  const inner = RELEASE_LANE * 2;
+  for (const side of [-1, 1]) {
+    const own = branches
+      .filter((branch) => (side < 0 ? branch.x < 0 : branch.x >= 0))
+      .sort((a, b) => a.band - b.band || Math.abs(b.x) - Math.abs(a.x));
+    for (const [index, { id }] of own.entries()) {
+      lanes.set(id, side * (outer - ((outer - inner) * index) / Math.max(1, own.length - 1)));
+    }
+  }
+  return lanes;
+}
 
 /** One entry of a row: a card, below the row of entries it joins when it is a join. */
 interface RowEntry {
@@ -260,21 +311,58 @@ export function layoutWorkTree({
     return children.length > 0 ? placeRow(children, centerX, bottom + gapY) : bottom;
   };
 
-  let bandTop = metrics.rootHeight + gapY;
-  let band: RowEntry[] = [];
-  let bandWidth = -gapX;
-  const placeBand = () => {
-    if (band.length > 0) bandTop = placeRow(band, 0, bandTop) + gapY;
-    band = [];
-    bandWidth = -gapX;
-  };
-  for (const entry of rowOf(null)) {
+  const top = rowOf(null);
+  const bands: { entries: RowEntry[]; width: number; top: number; bottom: number }[] = [];
+  for (const entry of top) {
     const width = widthOf(entry) + gapX;
-    if (band.length > 0 && bandWidth + width > metrics.maxRowWidth) placeBand();
-    band.push(entry);
-    bandWidth += width;
+    const band = bands.at(-1);
+    if (band && band.width + width <= metrics.maxRowWidth) {
+      band.entries.push(entry);
+      band.width += width;
+    } else {
+      // The corridor is part of every band's width, so wrapping never depends on itself.
+      bands.push({ entries: [entry], width: metrics.corridor + width, top: 0, bottom: 0 });
+    }
   }
-  placeBand();
+  /** The band each top-level card is in. */
+  const bandOf = new Map<string, number>();
+  let bandTop = metrics.rootHeight + gapY;
+  for (const [index, band] of bands.entries()) {
+    band.top = bandTop;
+    if (bands.length === 1) {
+      band.bottom = placeRow(band.entries, 0, bandTop);
+    } else {
+      // Halves of about the same width on both sides of the corridor.
+      let split = 0;
+      let left = 0;
+      const total = band.width - metrics.corridor;
+      while (split < band.entries.length && left + (widthOf(band.entries[split]!) + gapX) / 2 <= total / 2) {
+        left += widthOf(band.entries[split]!) + gapX;
+        split += 1;
+      }
+      const halves = [band.entries.slice(0, split), band.entries.slice(split)] as const;
+      band.bottom = bandTop;
+      for (const [side, half] of halves.entries()) {
+        if (half.length === 0) continue;
+        const middle = (metrics.corridor + rowWidth(half)) / 2;
+        band.bottom = Math.max(band.bottom, placeRow(half, side === 0 ? -middle : middle, bandTop));
+      }
+    }
+    const mark = (entry: RowEntry) => {
+      bandOf.set(entry.id, index);
+      entry.parts.forEach(mark);
+    };
+    band.entries.forEach(mark);
+    bandTop = band.bottom + metrics.bandGap;
+  }
+
+  const isShown = (id: string) => foldedInto.get(id) === null;
+  const joinedBy = new Map<string, string>();
+  for (const card of shown) {
+    for (const source of card.sourceIds ?? []) {
+      if (source !== card.id && byId.has(source) && isShown(source)) joinedBy.set(source, card.id);
+    }
+  }
 
   const placedCards = new Map<string, PlacedCard>();
   const place = (id: string, at: TreeOffset) =>
@@ -286,6 +374,8 @@ export function layoutWorkTree({
       foldedInto: foldedInto.get(id)!,
       ancestors: ancestors.get(id)!,
       descendants: descendants.get(id)!,
+      joinedBy: joinedBy.get(id) ?? null,
+      lines: NO_LINES,
     });
   for (const card of shown) {
     const at = { ...positions.get(card.id)! };
@@ -311,5 +401,67 @@ export function layoutWorkTree({
   }
   const nextReleaseY = bounds.bottom + gapY;
   bounds.bottom = nextReleaseY + metrics.rootHeight;
+
+  // ---- Lines. The tidy tree has a free way for each of them; dragged cards
+  // and cards between a source and its join may need a detour.
+  const crowded = joinedBy.size > 0 || Object.keys(offsets).some((id) => foldedInto.has(id));
+  const obstacles = new LineObstacles(
+    visible.map((id) => {
+      const { x, y, height } = placedCards.get(id)!;
+      return { id, x, y, height, width: cardWidth };
+    }),
+  );
+  const middleOf = (id: string) => placedCards.get(id)!.x + cardWidth / 2;
+  const bandOfCard = (id: string) => bandOf.get(ancestors.get(id)!.at(-1) ?? id) ?? 0;
+  const lanes = branchLanes(visible.filter((id) => ancestors.get(id)!.length === 0 && bandOfCard(id) > 0).map((id) => ({
+    id,
+    x: middleOf(id),
+    band: bandOfCard(id),
+  })), metrics.corridor);
+  const lowest = bands.at(-1)?.bottom ?? 0;
+  /** Points a dragged card left behind on the wrong side of an end are dropped. */
+  const between = (from: LinePoint, to: LinePoint, points: LinePoint[]) =>
+    points.filter((point) => point.y > from.y + 1 && point.y < to.y - 1);
+
+  for (const id of visible) {
+    const card = placedCards.get(id)!;
+    const band = bandOfCard(id);
+    const x = middleOf(id);
+    const parent = card.ancestors[0];
+    const start: LinePoint = parent
+      ? { x: middleOf(parent), y: placedCards.get(parent)!.y + placedCards.get(parent)!.height }
+      : { x: 0, y: metrics.rootHeight };
+    const head: LinePoint = { x, y: card.y };
+    const foot: LinePoint = { x, y: card.y + card.height };
+    const end: LinePoint = { x: 0, y: nextReleaseY };
+    const lane = lanes.get(id);
+
+    let branch: readonly LinePoint[] =
+      lane === undefined
+        ? []
+        : between(start, head, [
+            { x: lane, y: bands[0]!.top },
+            { x: lane, y: bands[band]!.top - metrics.bandGap },
+          ]);
+    if (crowded) branch = routeAround(start, head, branch, obstacles, new Set(parent ? [id, parent] : [id]));
+
+    let release: readonly LinePoint[] = [];
+    let join: readonly LinePoint[] = [];
+    const target = card.joinedBy ? placedCards.get(card.joinedBy)! : null;
+    if (target) {
+      join = routeAround(foot, { x: target.x + cardWidth / 2, y: target.y }, [], obstacles, new Set([id, target.id]));
+    } else {
+      const down: LinePoint[] = [{ x, y: bands[band]!.bottom }];
+      if (band < bands.length - 1) {
+        const turned = bands[band]!.bottom + metrics.bandGap;
+        const side = x < 0 ? -RELEASE_LANE : RELEASE_LANE;
+        down.push({ x: side, y: turned }, { x: side, y: lowest });
+      }
+      release = between(foot, end, down);
+      // A merged card with sub-issues still has a line of its own, past them.
+      if (crowded || card.descendants.some(isShown)) release = routeAround(foot, end, release, obstacles, new Set([id]));
+    }
+    placedCards.set(id, { ...card, lines: { branch, release, join } });
+  }
   return { cards: placedCards, visible, nextReleaseY, bounds };
 }

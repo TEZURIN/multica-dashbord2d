@@ -21,7 +21,7 @@ import {
 } from "@multica/core/work-tree";
 import { cn } from "@multica/ui/lib/utils";
 import { useT } from "../i18n";
-import { WorkCard, lineColor } from "./work-card";
+import { AlertBadge, WorkCard, lineColor } from "./work-card";
 import type { StageCard, TreeStage } from "./tree-stage";
 import type { WorkNode } from "./use-work-tree";
 
@@ -306,6 +306,7 @@ export function WorkCanvas({
     else clickTimer.current = setTimeout(() => onOpen(id, false), DOUBLE_CLICK_MS);
   };
 
+  const openBeside = useCallback((id: string) => onOpen(id, false), [onOpen]);
   const onFocus = useCallback((id: string) => stage.reveal(id), [stage]);
   const merged = nodes.filter((node) => node.state.kind === "merged").length;
 
@@ -386,6 +387,12 @@ export function WorkCanvas({
             />
           );
         })}
+        {nodes.map(
+          (node) =>
+            node.state.tone === "bad" && (
+              <AlertBadge key={node.issue.id} node={node} stage={stage} onOpen={openBeside} />
+            ),
+        )}
       </div>
       {children}
     </div>

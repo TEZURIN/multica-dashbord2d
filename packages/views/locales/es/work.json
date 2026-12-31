@@ -57,7 +57,14 @@
     "resume": "Reanudar",
     "try_again": "Reintentar",
     "pull": "Arrastra a un espacio vacío para añadir una subtarea",
-    "pull_for": "Añadir una subtarea a {{task}}"
+    "pull_for": "Añadir una subtarea a {{task}}",
+    "give_to_agent": "Pasar al agente",
+    "repair_run": "La ejecución falló. Reintentar",
+    "repair_checks": "Las comprobaciones fallaron. Pasar al agente",
+    "repair_checks_named": "Las comprobaciones fallaron en el pull request de esta tarea: {{checks}}. Busca la causa, corrígela y sube el cambio.",
+    "repair_checks_request": "Las comprobaciones fallaron en el pull request de esta tarea. Busca la causa, corrígela y sube el cambio.",
+    "repair_open": "Algo falló. Abrir el chat",
+    "ask_failed": "No se pudo escribir al agente"
   },
   "create": {
     "placeholder": "¿Qué hay que hacer? Puedes poner varias cosas",

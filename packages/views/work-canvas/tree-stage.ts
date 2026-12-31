@@ -4,6 +4,8 @@ import {
   centerOnCard,
   MIN_OPEN_ZOOM,
   fitTree,
+  lineLength,
+  linePath,
   zoomAt,
   type TreeCamera,
   type TreeLayout,
@@ -37,10 +39,13 @@ interface Body extends Point {
   /** 0 to 1: how much of the parent line and of the release line is drawn. */
   grown: number;
   joined: number;
+  /** What its lines pass through right now, on the way to where the layout wants them. */
+  branch: readonly Point[];
+  release: readonly Point[];
 }
 
 /** Elements one card owns on the stage. */
-type CardPart = "card" | "branch" | "release" | "spark";
+type CardPart = "card" | "branch" | "release" | "spark" | "alert";
 type StagePart = "viewport" | "world" | "next" | "pull" | "popover";
 
 const EASE_CARDS = 7;
@@ -50,10 +55,9 @@ const GROW_SECONDS = 0.8;
 export const BOTTOM_INSET = 84;
 const GRID = 26;
 
-const curve = (a: Point, b: Point) => {
-  const bend = Math.max(24, Math.abs(b.y - a.y) / 2);
-  return `M${a.x} ${a.y}C${a.x} ${a.y + bend} ${b.x} ${b.y - bend} ${b.x} ${b.y}`;
-};
+/** Dash and gap of the lines that only point at the next release, in world units. */
+const LOOSE_DASH = 5;
+const LOOSE_GAP = 9;
 const smooth = (value: number) => value * value * (3 - 2 * value);
 
 /**
@@ -124,7 +128,7 @@ export class TreeStage {
     for (const id of this.bodies.keys()) {
       if (present.has(id)) continue;
       this.bodies.delete(id);
-      for (const part of ["card", "branch", "release", "spark"]) this.refs.delete(`${part}:${id}`);
+      for (const part of ["card", "branch", "release", "spark", "alert"]) this.refs.delete(`${part}:${id}`);
     }
     for (const card of cards) {
       if (this.bodies.has(card.id)) continue;
@@ -146,6 +150,8 @@ export class TreeStage {
         width: card.lineWidth,
         grown: first ? 1 : 0,
         joined: first && card.joins ? 1 : 0,
+        branch: place.lines.branch,
+        release: place.lines.release,
       });
     }
     if (first) this.nextY = layout.nextReleaseY;
@@ -305,6 +311,12 @@ export class TreeStage {
       return next;
     };
 
+    /** A line keeps its shape while it moves; one that turns differently changes at once. */
+    const bend = (from: readonly Point[], to: readonly Point[], rate: number): readonly Point[] =>
+      from === to || from.length !== to.length
+        ? to
+        : from.map((point, i) => ({ x: ease(point.x, to[i]!.x, 0.3, rate), y: ease(point.y, to[i]!.y, 0.3, rate) }));
+
     this.nextY = ease(this.nextY, layout.nextReleaseY, 0.3);
     const next = this.part("next");
     if (next) next.style.transform = `translate(${-M.cardWidth / 2}px, ${this.nextY}px)`;
@@ -324,6 +336,10 @@ export class TreeStage {
       body.width = ease(body.width, card.lineWidth, 0.02);
       body.grown = advance(body.grown, 1);
       body.joined = advance(body.joined, card.joins ? 1 : 0);
+      // Under the pointer the cards do not ease either.
+      const lineRate = this.held === null ? k : 1;
+      body.branch = bend(body.branch, place.lines.branch, lineRate);
+      body.release = bend(body.release, place.lines.release, lineRate);
     }
     for (const card of this.cards) this.draw(card, layout);
     this.drawPull();
@@ -352,12 +368,24 @@ export class TreeStage {
       : { x: 0, y: M.rootHeight };
     const branch = this.part("branch", card.id);
     if (branch) {
-      branch.setAttribute("d", curve(source, top));
+      branch.setAttribute("d", linePath([source, ...body.branch, top]));
       branch.setAttribute("stroke-width", String(body.width));
       branch.setAttribute("opacity", String(gone ? 0 : body.opacity * (card.faint ? 0.35 : 1)));
       const broken = body.gap > 0.02 && body.grown === 1;
       branch.setAttribute("stroke-dasharray", broken ? `${0.5 - 0.17 * body.gap} ${0.34 * body.gap} 1` : "1 1");
       branch.setAttribute("stroke-dashoffset", String(broken ? 0 : 1 - smooth(body.grown)));
+    }
+    const alert = this.part("alert", card.id) as HTMLElement | undefined;
+    if (alert) {
+      // The gap is in the middle of the line, and the badge sits in the gap.
+      const line = branch as SVGPathElement | undefined;
+      const middle = line?.getPointAtLength?.(line.getTotalLength() / 2) ?? {
+        x: (source.x + top.x) / 2,
+        y: (source.y + top.y) / 2,
+      };
+      alert.style.transform = `translate(${middle.x}px, ${middle.y}px) translate(-50%, -50%) scale(${body.gap})`;
+      alert.style.visibility = gone || body.gap < 0.02 ? "hidden" : "";
+      alert.style.opacity = String(body.opacity);
     }
     const spark = this.part("spark", card.id);
     if (spark) spark.setAttribute("opacity", String(body.grown === 1 && !gone ? body.opacity : 0));
@@ -368,9 +396,11 @@ export class TreeStage {
       const merged = card.joins === "merged";
       release.setAttribute("opacity", String(shown ? body.opacity * (merged ? 1 : 0.22 * body.joined) : 0));
       if (shown) {
-        release.setAttribute("d", curve({ x: top.x, y: body.y + body.height }, { x: 0, y: this.nextY }));
+        const points = [{ x: top.x, y: body.y + body.height }, ...body.release, { x: 0, y: this.nextY }];
+        release.setAttribute("d", linePath(points));
+        const length = Math.max(1, lineLength(points));
         release.setAttribute("stroke-width", String(merged ? body.width : 2));
-        release.setAttribute("stroke-dasharray", merged ? "1 1" : "0.006 0.012");
+        release.setAttribute("stroke-dasharray", merged ? "1 1" : `${LOOSE_DASH / length} ${LOOSE_GAP / length}`);
         release.setAttribute("stroke-dashoffset", String(merged ? 1 - smooth(body.joined) : 0));
       }
     }
@@ -382,7 +412,7 @@ export class TreeStage {
     const from = this.pull && this.bodies.get(this.pull.from);
     line.setAttribute("opacity", from ? "1" : "0");
     if (from && this.pull) {
-      line.setAttribute("d", curve({ x: from.x + M.cardWidth / 2, y: from.y + from.height }, this.pull.to));
+      line.setAttribute("d", linePath([{ x: from.x + M.cardWidth / 2, y: from.y + from.height }, this.pull.to]));
     }
   }
 

@@ -25,7 +25,7 @@ const h = vi.hoisted(() => {
       return () => void listeners.delete(listener);
     },
   };
-  return { nav, tree: { nodes: [] as unknown[], hidden: 0 }, create: vi.fn(), cancel: vi.fn(), retry: vi.fn() };
+  return { nav, tree: { nodes: [] as unknown[], hidden: 0 }, create: vi.fn(), cancel: vi.fn(), retry: vi.fn(), comment: vi.fn() };
 });
 
 vi.mock("../navigation", () => ({
@@ -70,6 +70,10 @@ vi.mock("@multica/core/issues/mutations", async (importOriginal) => ({
   useCreateIssue: () => ({ mutateAsync: h.create }),
   useCancelIssueRun: () => ({ mutateAsync: h.cancel, isPending: false }),
   useRetryIssueRun: () => ({ mutateAsync: h.retry, isPending: false }),
+  useCreateComment: (issueId: string) => ({
+    mutateAsync: (body: { content: string }) => h.comment(issueId, body.content),
+    isPending: false,
+  }),
 }));
 vi.mock("@multica/core/workspace/hooks", () => ({
   useActorName: () => ({ getActorName: (_type: string, id: string) => (id === "agent-1" ? "Ada" : "Bo") }),
@@ -125,6 +129,8 @@ const node = (number: number, patch: Partial<WorkNode> = {}, fields: Partial<Iss
   finished: false,
   agentIds: ["agent-1"],
   changed: null,
+  added: null,
+  failedChecks: [],
   read: false,
   ...patch,
 });
@@ -279,6 +285,47 @@ describe("stopping a run", () => {
     fireEvent.click(within(card(1)).getByRole("button", { name: "Resume" }));
     expect(h.retry).toHaveBeenCalledWith("t1");
     await waitFor(() => expect(refresh).toHaveBeenCalledWith({ queryKey: agentTaskSnapshotKeys.list("ws-1") }));
+  });
+});
+
+describe("a broken line", () => {
+  const badge = (name: string) => screen.getByRole("button", { name });
+
+  it("offers to try a failed run again", async () => {
+    h.retry.mockReset().mockResolvedValue(undefined);
+    const run = { id: "t9", issue_id: "i1", agent_id: "agent-1", status: "failed" } as AgentTask;
+    h.tree.nodes = [node(1, { state: { kind: "run_failed", tone: "bad", run } }), node(3)];
+    await renderPage();
+    expect(document.querySelectorAll("[data-work-alert]")).toHaveLength(1);
+    fireEvent.click(badge("MUL-1: The run failed. Try again"));
+    expect(h.retry).toHaveBeenCalledWith("t9");
+    expect(h.nav.path).toBe("/acme/work");
+  });
+
+  it("hands failed checks to the agent by name", async () => {
+    h.comment.mockReset().mockResolvedValue({ id: "c1" });
+    h.tree.nodes = [node(1, { state: { kind: "checks_failed", tone: "bad" }, failedChecks: ["unit", "lint"] })];
+    await renderPage();
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Give to the agent" }));
+    expect(h.comment).toHaveBeenCalledTimes(1);
+    const [issueId, text] = h.comment.mock.calls[0]!;
+    expect(issueId).toBe("i1");
+    expect(text).toMatch(/^\[@Ada\]\(mention:\/\/agent\/agent-1\) .*unit, lint/);
+  });
+
+  it("opens the chat when there is nobody to hand it to", async () => {
+    h.tree.nodes = [node(1, { state: { kind: "checks_failed", tone: "bad" }, agentIds: [] }, { assignee_id: null, assignee_type: null })];
+    await renderPage();
+    expect(within(card(1)).queryByRole("button", { name: "Give to the agent" })).toBeNull();
+    fireEvent.click(badge("MUL-1: Something failed. Open the chat"));
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-1");
+  });
+
+  it("shows the added lines beside the number", async () => {
+    h.tree.nodes = [node(1, { added: 214 }), node(3)];
+    await renderPage();
+    expect(within(card(1)).getByText("MUL-1 · +214")).toBeInTheDocument();
+    expect(within(card(3)).getByText("MUL-3")).toBeInTheDocument();
   });
 });
 

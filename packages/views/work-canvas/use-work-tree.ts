@@ -11,6 +11,7 @@ import { issueUnreadOptions } from "@multica/core/issues/unread";
 import { useCurrentMember } from "@multica/core/permissions";
 import type { AgentTask, InboxItem, Issue, IssueStatusCategory, IssueTableQuerySpec, TimelineEntry } from "@multica/core/types";
 import {
+  addedLines,
   changedLines,
   lastMessage,
   waitsForViewer,
@@ -39,6 +40,10 @@ export interface WorkNode {
   agentIds: string[];
   /** Added plus removed lines of its pull requests, when known. */
   changed: number | null;
+  /** The added ones alone, when known. */
+  added: number | null;
+  /** Names of the checks that fail on its open pull requests. */
+  failedChecks: readonly string[];
   /** The last comment; undefined until the card has been looked at up close. */
   last?: TimelineEntry;
   /** Its comments have been read, so no `last` means there are none. */
@@ -192,6 +197,9 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
         finished: category === "done" || category === "closed",
         agentIds: [...agentIds],
         changed: changedLines(details),
+        added: addedLines(details),
+        failedChecks:
+          state.kind === "checks_failed" ? [...new Set((details ?? []).flatMap((pr) => pr.failed_check_names ?? []))] : EMPTY,
         last: lastMessage(timeline),
         read: timeline !== undefined,
       };

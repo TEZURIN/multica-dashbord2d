@@ -57,7 +57,14 @@
     "resume": "继续",
     "try_again": "重试",
     "pull": "拖到空白处以添加子任务",
-    "pull_for": "为\"{{task}}\"添加子任务"
+    "pull_for": "为\"{{task}}\"添加子任务",
+    "give_to_agent": "交给智能体",
+    "repair_run": "运行失败，重试",
+    "repair_checks": "检查未通过，交给智能体",
+    "repair_checks_named": "此任务的 PR 检查未通过：{{checks}}。请找出原因、修复并推送。",
+    "repair_checks_request": "此任务的 PR 检查未通过。请找出原因、修复并推送。",
+    "repair_open": "出错了，打开对话",
+    "ask_failed": "无法向智能体发送消息"
   },
   "create": {
     "placeholder": "要做什么？可以一次写几件事",

@@ -57,7 +57,14 @@
     "resume": "재개",
     "try_again": "다시 시도",
     "pull": "빈 곳으로 끌어 하위 태스크 추가",
-    "pull_for": "{{task}}에 하위 태스크 추가"
+    "pull_for": "{{task}}에 하위 태스크 추가",
+    "give_to_agent": "에이전트에게 맡기기",
+    "repair_run": "실행에 실패했습니다. 다시 시도",
+    "repair_checks": "검사에 실패했습니다. 에이전트에게 맡기기",
+    "repair_checks_named": "이 태스크의 풀 리퀘스트에서 검사가 실패했습니다: {{checks}}. 원인을 찾아 고친 뒤 푸시해 주세요.",
+    "repair_checks_request": "이 태스크의 풀 리퀘스트에서 검사가 실패했습니다. 원인을 찾아 고친 뒤 푸시해 주세요.",
+    "repair_open": "실패했습니다. 채팅 열기",
+    "ask_failed": "에이전트에게 메시지를 보내지 못했습니다"
   },
   "create": {
     "placeholder": "무엇을 할까요? 여러 가지를 한 번에 적어도 됩니다",
