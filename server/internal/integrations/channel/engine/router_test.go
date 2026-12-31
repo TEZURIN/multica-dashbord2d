@@ -1271,16 +1271,27 @@ func TestRouter_HeldRunTellsTheSenderWhereToVerify(t *testing.T) {
 	if err := h.router.Handle(context.Background(), p2pMessage(t)); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
+	// The flush answers before fireArmed returns. The message's own ingested
+	// result is delivered on the side, in either order; adapters stay silent on it.
 	timers.fireArmed()
-	if !waitFor(time.Second, func() bool { return len(h.replier.calls()) > 0 }) {
-		t.Fatal("the sender was not told")
+	h.router.replyWg.Wait()
+	var notices []Result
+	ingested := 0
+	for _, r := range h.replier.calls() {
+		if r.Outcome == OutcomeIngested && !r.IssueID.Valid {
+			ingested++
+			continue
+		}
+		notices = append(notices, r)
 	}
-	replies := h.replier.calls()
-	if len(replies) != 1 || replies[0].Outcome != OutcomeNeedsVerification {
-		t.Fatalf("replies = %+v, want one needs_verification", replies)
+	if ingested != 1 {
+		t.Fatalf("ingested results = %d, want 1", ingested)
 	}
-	if !strings.Contains(replies[0].VerifyURL, "https://app.example/") || !strings.Contains(replies[0].VerifyURL, "/chat?session=") {
-		t.Fatalf("verify URL = %q", replies[0].VerifyURL)
+	if len(notices) != 1 || notices[0].Outcome != OutcomeNeedsVerification {
+		t.Fatalf("notices = %+v, want one needs_verification", notices)
+	}
+	if !strings.Contains(notices[0].VerifyURL, "https://app.example/") || !strings.Contains(notices[0].VerifyURL, "/chat?session=") {
+		t.Fatalf("verify URL = %q", notices[0].VerifyURL)
 	}
 }
 
