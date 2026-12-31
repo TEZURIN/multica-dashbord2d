@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@multica/core/api";
-import type { Agent, AgentTask, Issue, WorkMergePreview, WorkReleaseItem, WorkReleases } from "@multica/core/types";
+import type { Agent, AgentTask, Issue, WorkMergePreview, WorkShared, WorkReleaseItem, WorkReleases } from "@multica/core/types";
 import { agentTaskSnapshotKeys } from "@multica/core/agents";
 import { useWorkTreeStore } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
@@ -28,8 +28,8 @@ const h = vi.hoisted(() => {
   };
   return {
     nav,
-    tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown },
-    api: { getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn() },
+    tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown },
+    api: { getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -115,6 +115,8 @@ vi.mock("./use-work-tree", async (importOriginal) => ({
   useWorkTree: () => ({
     nodes: h.tree.nodes,
     releases: h.tree.releases,
+    shared: h.tree.shared,
+    sharedOf: h.tree.sharedOf,
     total: h.tree.nodes.length + h.tree.hidden,
     hidden: h.tree.hidden,
     isLoading: false,
@@ -148,6 +150,7 @@ const node = (number: number, patch: Partial<WorkNode> = {}, fields: Partial<Iss
   failedChecks: [],
   pullRequests: [],
   inNext: [],
+  shared: false,
   read: false,
   ...patch,
 });
@@ -175,7 +178,7 @@ async function renderPage() {
 
 beforeEach(() => {
   h.nav.path = "/acme/work";
-  h.tree = { nodes: [node(1), node(2, {}, { parent_issue_id: "i1" }), node(3)], hidden: 0, releases: undefined };
+  h.tree = { nodes: [node(1), node(2, {}, { parent_issue_id: "i1" }), node(3)], hidden: 0, releases: undefined, shared: [], sharedOf: undefined };
   for (const method of Object.values(h.api)) method.mockReset();
   h.create.mockReset();
   h.create.mockImplementation(async (data: { title: string }) => issue(90, { title: data.title }));
@@ -271,7 +274,7 @@ describe("the tree", () => {
   });
 
   it("invents no release, and says when issues are left out", async () => {
-    h.tree = { nodes: [node(1, { finished: true, state: { kind: "merged", tone: "ok" } })], hidden: 12, releases: undefined };
+    h.tree = { nodes: [node(1, { finished: true, state: { kind: "merged", tone: "ok" } })], hidden: 12, releases: undefined, shared: [], sharedOf: undefined };
     await renderPage();
     expect(screen.getByText("Releases are not loaded")).toBeInTheDocument();
     expect(screen.getByText("Merged: 1")).toBeInTheDocument();
@@ -618,5 +621,111 @@ describe("pulling a line to the next release", () => {
     await renderPage();
     expect(await pullToNext()).toBe("MUL-1 has no open pull request to merge");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("shared pull requests", () => {
+  const sharedNode = (patch: Partial<WorkShared> = {}, state: object = { kind: "ready_to_merge", tone: "ok" }) => ({
+    shared: {
+      id: "s-20",
+      pull_request: { ...summary(20, 0), id: "pr-20", additions: 40 },
+      base: "main",
+      sources: [7, 8].map((n) => ({ pull_request_id: `pr-${n}`, number: n, title: "", state: "open", html_url: "", outdated: false, issue_ids: [`i${n - 6}`] })),
+      hidden_count: 1,
+      ...patch,
+    },
+    state,
+    cardIds: ["i1", "i2"],
+    names: ["Task 1", "Task 2"],
+    issueIds: new Set(["i1", "i2"]),
+    inside: false,
+  });
+  const pullOnto = async (from: HTMLElement, onto: HTMLElement) => {
+    document.elementFromPoint = () => onto;
+    const port = from.querySelector<HTMLElement>("[data-work-port]")!;
+    fireEvent.pointerDown(port, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(port, { pointerId: 1, clientX: 60, clientY: 90 });
+    const text = document.querySelector("[data-slot=work-canvas] > [role=status]")?.textContent ?? null;
+    fireEvent.pointerUp(port, { pointerId: 1, clientX: 60, clientY: 90 });
+    return text;
+  };
+  const sharedCard = () => document.querySelector<HTMLElement>("[data-work-shared]")!;
+  afterEach(() => void Reflect.deleteProperty(document, "elementFromPoint"));
+  beforeEach(() => {
+    h.tree.sharedOf = new Map();
+    h.tree.nodes = [node(1, { pullRequests: [summary(7, 1)] }), node(2, { pullRequests: [summary(8, 2)] }), node(3)];
+  });
+
+  it("combines two cards after saying what will happen", async () => {
+    h.api.combineWork.mockResolvedValue({ id: "s-20", number: 20 });
+    await renderPage();
+    expect(await pullOnto(card(1), card(2))).toBe("Let go to combine MUL-1 and MUL-2 into one shared PR");
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("their branches are not changed");
+    expect(within(dialog).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["#7 Change 7", "#8 Change 8"]);
+    expect(h.api.combineWork).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Combine" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(h.api.combineWork).toHaveBeenCalledExactlyOnceWith(["pr-7", "pr-8"]);
+  });
+
+  it("says why a card takes no line, and adds no sub-issue there", async () => {
+    await renderPage();
+    expect(await pullOnto(card(1), card(3))).toBe("MUL-3 has no open pull request to combine");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("names the pull request that conflicts", async () => {
+    h.api.combineWork.mockRejectedValue(refusal("conflict", { details: ["#8"] }));
+    await renderPage();
+    await pullOnto(card(1), card(2));
+    fireEvent.click(await screen.findByRole("button", { name: "Combine" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("#8 conflicts with the others");
+  });
+
+  it("shows what is inside, and merges or splits it only as a whole", async () => {
+    const shared = sharedNode();
+    h.tree.shared = [shared];
+    h.tree.sharedOf = new Map([["pr-7", shared.shared], ["pr-8", shared.shared]]);
+    h.tree.nodes = [
+      node(1, { pullRequests: [summary(7, 1)], shared: true, state: { kind: "ready_to_merge", tone: "ok" } }),
+      node(2, { pullRequests: [summary(8, 2)], shared: true }),
+      node(3, { pullRequests: [summary(9, 3)] }),
+    ];
+    h.api.getWorkMerge.mockResolvedValue(preview({ blockers: [{ code: "outdated", details: ["#7"] }] }));
+    h.api.changeWorkShared.mockResolvedValue(undefined);
+    await renderPage();
+    expect(sharedCard()).toHaveTextContent("Inside: Task 1, Task 2 · you cannot see: 1");
+    expect(within(card(1)).queryByRole("button", { name: "Merge" })).toBeNull();
+
+    // A line from a card inside stands for the whole.
+    expect(await pullOnto(card(1), card(2))).toBe("They are already in one shared PR");
+    await pullOnto(card(1), card(3));
+    expect((await screen.findAllByRole("listitem")).map((item) => item.textContent)).toEqual(["#9 Change 9", "#20 Change 20"]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(within(sharedCard()).getByRole("button", { name: "Merge" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/New commits are missing in it: #7/)).toBeVisible();
+    expect(h.api.getWorkMerge).toHaveBeenCalledWith("pr-20");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Bring in new commits" }));
+    await waitFor(() => expect(h.api.changeWorkShared).toHaveBeenCalledWith("s-20", "update"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(within(sharedCard()).getByRole("button", { name: "Split" }));
+    const split = await screen.findByRole("dialog");
+    expect(split).toHaveTextContent("no commit is lost");
+    fireEvent.click(within(split).getByRole("button", { name: "Split" }));
+    await waitFor(() => expect(h.api.changeWorkShared).toHaveBeenLastCalledWith("s-20", "split"));
+  });
+
+  it("assembles a task with its sub-issues", async () => {
+    const child = node(2, { pullRequests: [summary(8, 2)] });
+    child.issue.parent_issue_id = "i1";
+    h.tree.nodes = [node(1, { pullRequests: [summary(7, 1)] }), child, node(3)];
+    await renderPage();
+    expect(within(card(3)).queryByRole("button", { name: "Assemble" })).toBeNull();
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Assemble" }));
+    expect((await screen.findAllByRole("listitem")).map((item) => item.textContent)).toEqual(["#7 Change 7", "#8 Change 8"]);
   });
 });

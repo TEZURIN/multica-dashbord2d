@@ -145,3 +145,52 @@ test("says why a pull request cannot be merged, and releases what is merged", as
   await last.click();
   await expect(dialog.getByRole("link", { name: new RegExp(`#${shipped.number}`) })).toBeVisible();
 });
+
+test("combines by pulling a line, and shows a shared pull request", async ({ page }) => {
+  const stamp = Date.now();
+  const first = await api.createIssue(`First half ${stamp}`, { status: "in_review" });
+  const second = await api.createIssue(`Second half ${stamp}`, { status: "in_review" });
+  const pulls = [
+    await api.seedPullRequest(first.id, `First change ${stamp}`, "open"),
+    await api.seedPullRequest(second.id, `Second change ${stamp}`, "open"),
+  ];
+  const slug = await loginAsDefault(page);
+  await page.goto(`/${slug}/work`, { waitUntil: "domcontentloaded" });
+
+  const card = page.locator(`[data-work-card="${first.id}"]`);
+  const other = page.locator(`[data-work-card="${second.id}"]`);
+  const shared = page.locator("[data-work-shared]");
+  await expect(other).toBeVisible();
+  await expect(shared).toHaveCount(0);
+  await settled(other);
+  const port = await center(card.getByRole("button", { name: `Add a sub-issue to ${first.title}` }));
+  const target = await center(other);
+  await page.mouse.move(port.x, port.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 6 });
+  await page.mouse.up();
+
+  // It names what it combines. No GitHub App covers the repository, so nothing is made.
+  const dialog = page.getByRole("dialog");
+  for (const pull of pulls) await expect(dialog).toContainText(`#${pull.number}`);
+  await dialog.getByRole("button", { name: "Combine", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("The GitHub App of this workspace does not cover e2e-example/app");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(shared).toHaveCount(0);
+
+  const made = await api.seedSharedPullRequest(pulls, `Combine ${stamp}`);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(shared).toContainText(`Shared PR #${made.number}`);
+  await expect(shared).toContainText(first.title);
+  await expect(shared).toContainText(second.title);
+  // Its parts are merged with it, not on their own.
+  await expect(card.getByRole("button", { name: "Merge", exact: true })).toHaveCount(0);
+  await settled(shared);
+  await shared.getByRole("button", { name: "Split", exact: true }).click();
+  await expect(dialog).toContainText(`#${made.number}`);
+  await dialog.getByRole("button", { name: "Split", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("The GitHub App of this workspace does not cover e2e-example/app");
+  await page.keyboard.press("Escape");
+  await expect(shared).toHaveCount(1);
+});

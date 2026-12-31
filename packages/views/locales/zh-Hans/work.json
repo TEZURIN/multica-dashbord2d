@@ -74,7 +74,7 @@
     "stop_note": "智能体会停止。之后可以在卡片上继续。",
     "resume": "继续",
     "try_again": "重试",
-    "pull": "拖到空白处以添加子任务",
+    "pull": "拖到空白处以添加子任务，或拖到另一张卡片以组合它们",
     "pull_for": "为\"{{task}}\"添加子任务",
     "give_to_agent": "交给智能体",
     "repair_run": "运行失败，重试",
@@ -164,6 +164,10 @@
     "changes_requested": "{{names}} 要求修改。",
     "behind": "分支落后于 {{base}}，需要先更新。",
     "rules": "尚未满足仓库规则，例如缺少批准。",
+    "in_shared": "它属于共享 PR {{names}}。请合并那个 PR，或先将其拆分。",
+    "outdated": "其中缺少新提交：{{names}}。请先带入。",
+    "sources_not_ready": "已关闭或重新变为草稿：{{names}}。请拆分，或先打开它们。",
+    "needs_merge_commit": "共享 PR 需要使用合并提交，而此仓库不允许。",
     "unknown": "GitHub 仍在判断能否合并，请稍后再试。"
   },
   "undo": {
@@ -176,5 +180,50 @@
     "already": "{{issue}} 已在处理此事，且仍未完成。",
     "no_agent": "没有可以交付的智能体。",
     "submit": "准备撤销"
+  },
+  "shared": {
+    "title": "共享 PR #{{number}}",
+    "count": "已组合：{{count}}",
+    "inside": "包含：{{names}}",
+    "hidden": "你看不到的：{{count}}",
+    "state": {
+      "merged": "已合并",
+      "checks_failed": "检查未通过",
+      "conflict": "有冲突",
+      "outdated": "缺少新提交",
+      "checks_running": "检查运行中",
+      "ready_to_merge": "可以合并",
+      "ready_for_review": "打开"
+    },
+    "update": "带入新提交",
+    "split": "拆分",
+    "assemble": "组合",
+    "pull": "拖到另一张卡片或下次发布",
+    "pull_for": "连接 {{title}}",
+    "drop": "松开即可将 {{from}} 和 {{onto}} 组合为一个共享 PR",
+    "drop_nothing": "{{name}} 没有可组合的 PR",
+    "drop_together": "它们已在同一个共享 PR 中",
+    "combine_title": "组合为一个共享 PR？",
+    "combine_about": "GitHub 会在 {{repo}} 中新建一个分支和一个包含这些内容的 PR。原来的 PR 保持打开，分支也不会改变。之后可以再拆分。",
+    "combine": "组合",
+    "combining": "正在组合",
+    "combined": "共享 PR #{{number}} 已就绪",
+    "split_title": "拆分共享 PR #{{number}}？",
+    "split_about": "它会被关闭。其中的 PR 保持原样，它的分支也会留在 GitHub 上，不会丢失任何提交。",
+    "split_done": "共享 PR #{{number}} 已拆分",
+    "ask": "这与共享 PR {{url}} 有关，它把此任务的 PR 和其他 PR 组合在一起。请在此任务的 PR 分支上修改。",
+    "problem": {
+      "conflict": "{{names}} 与其他 PR 冲突，没有保留任何内容。",
+      "in_shared": "已在共享 PR 中：{{names}}",
+      "busy": "其中一个正在组合，请稍后再试。",
+      "not_open": "只能组合打开且不是草稿的 PR：{{names}}",
+      "fork": "无法组合来自 fork 的 PR：{{names}}",
+      "different_base": "它们的目标分支不同，无法组合。",
+      "repository": "它们在不同的仓库中，无法组合。",
+      "provider": "只能组合 GitHub 上的 PR。",
+      "over_limit": "最多可以组合 {{max}} 个 PR。",
+      "failed": "操作未成功，没有任何改动。",
+      "unclear": "无法确认是否成功。请先查看树状图，再决定是否重试。"
+    }
   }
 }

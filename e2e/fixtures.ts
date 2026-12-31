@@ -487,6 +487,37 @@ export class TestApiClient {
     }
   }
 
+  /** Records a shared pull request made of seeded ones, as combining them on GitHub would. */
+  async seedSharedPullRequest(sources: readonly { id: string }[], title: string): Promise<{ id: string; number: number }> {
+    const client = new pg.Client(DATABASE_URL);
+    await client.connect();
+    try {
+      const number = 1 + Math.floor(Math.random() * 1_000_000_000);
+      const result = await client.query(
+        `WITH pull AS (
+           INSERT INTO github_pull_request (workspace_id, installation_id, repo_owner, repo_name, pr_number, title, state,
+             html_url, branch, base_ref, pr_created_at, pr_updated_at)
+           VALUES ($1, 0, 'e2e-example', 'app', $2::int, $3, 'open', $4, 'multica/shared/' || $2::int, 'main', now(), now())
+           RETURNING id
+         ), shared AS (
+           INSERT INTO shared_pull_request (workspace_id, id, pull_request_id, created_by)
+           SELECT $1, gen_random_uuid(), pull.id, gen_random_uuid() FROM pull
+           RETURNING id, pull_request_id
+         ), sources AS (
+           INSERT INTO shared_pull_request_source (workspace_id, pull_request_id, shared_id, head_sha)
+           SELECT $1, source, shared.id, '' FROM shared, unnest($5::uuid[]) AS source
+         )
+         SELECT pull_request_id AS id FROM shared`,
+        [this.workspaceId, number, title, `https://github.com/e2e-example/app/pull/${number}`, sources.map((source) => source.id)],
+      );
+      const id = result.rows[0].id as string;
+      this.seededPullRequestIds.push(id);
+      return { id, number };
+    } finally {
+      await client.end();
+    }
+  }
+
   /** Create an agent on a seeded runtime. Nothing picks up its tasks. */
   async createAgent(name: string): Promise<{ id: string; name: string }> {
     const res = await this.authedFetch("/api/agents", {
@@ -598,6 +629,8 @@ export class TestApiClient {
           `DELETE FROM work_release r USING work_release_item i
            WHERE i.workspace_id = r.workspace_id AND i.release_name = r.name AND i.pull_request_id = ANY($1::uuid[])`,
           `DELETE FROM work_release_item WHERE pull_request_id = ANY($1::uuid[])`,
+          `DELETE FROM shared_pull_request_source WHERE pull_request_id = ANY($1::uuid[])`,
+          `DELETE FROM shared_pull_request WHERE pull_request_id = ANY($1::uuid[])`,
           `DELETE FROM issue_pull_request WHERE pull_request_id = ANY($1::uuid[])`,
           `DELETE FROM github_pull_request WHERE id = ANY($1::uuid[])`,
         ]) await client.query(sql, [this.seededPullRequestIds]);

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useWorkspaceId } from "@multica/core/hooks";
 import type { WorkMergeBlocker, WorkMergeMethod, WorkMergePreview } from "@multica/core/types";
-import { useMergeWork, workMergeOptions, workRefusal, workUntouched } from "@multica/core/work-tree";
+import { useChangeWorkShared, useMergeWork, workMergeOptions, workRefusal, workUntouched } from "@multica/core/work-tree";
 import { Button } from "@multica/ui/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@multica/ui/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multica/ui/components/ui/select";
@@ -11,7 +11,7 @@ import { Spinner } from "@multica/ui/components/ui/spinner";
 import { openExternal } from "../platform";
 import { useT } from "../i18n";
 import { useAskAgent } from "./use-repair";
-import { openPullRequests, type WorkNode } from "./use-work-tree";
+import { useSharedProblem } from "./shared-dialogs";
 
 /** Why a pull request cannot be merged, one plain sentence each. */
 function useBlockerText(): (blocker: WorkMergeBlocker, preview: WorkMergePreview) => string {
@@ -47,6 +47,14 @@ function useBlockerText(): (blocker: WorkMergeBlocker, preview: WorkMergePreview
         return t(($) => $.blocked.closed);
       case "draft":
         return t(($) => $.blocked.draft);
+      case "in_shared":
+        return t(($) => $.blocked.in_shared, { names });
+      case "outdated":
+        return t(($) => $.blocked.outdated, { names });
+      case "sources_not_ready":
+        return t(($) => $.blocked.sources_not_ready, { names });
+      case "needs_merge_commit":
+        return t(($) => $.blocked.needs_merge_commit);
       case "rules":
         return t(($) => $.blocked.rules);
       default:
@@ -69,21 +77,32 @@ function useFixRequest(): (blockers: readonly WorkMergeBlocker[], base: string) 
   };
 }
 
+/** The pull request a person wants to merge, and who can mend it. */
+export interface MergeTarget {
+  pullRequest: { id: string; number: number; html_url: string };
+  issueId: string;
+  agentId: string | undefined;
+  /** Other open pull requests of the issue, which stay open. */
+  others: number;
+  /** Set when it is a shared pull request. */
+  sharedId?: string;
+}
+
 /**
  * The confirmation before a merge. It asks GitHub what the pull request looks
  * like now, says what goes where, and merges only what was shown. While
  * something is in the way it says what, and offers no merge.
  */
-export function MergeDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) {
+export function MergeDialog({ target, onClose }: { target: MergeTarget; onClose: () => void }) {
   const { t } = useT("work");
   const wsId = useWorkspaceId();
-  const open = openPullRequests(node);
-  // The dialog stays on the one it opened with, also once that one is merged.
-  const [pullRequest] = useState(() => open[0]);
-  const id = pullRequest?.id ?? "";
+  const { pullRequest, agentId, others, sharedId } = target;
+  const { id } = pullRequest;
   const { data: preview, isError, isFetching, refetch } = useQuery(workMergeOptions(wsId, id));
   const { mutateAsync, isPending } = useMergeWork(wsId, id);
-  const { ask, isPending: isAsking } = useAskAgent(node.issue);
+  const { ask, isPending: isAsking } = useAskAgent({ id: target.issueId });
+  const update = useChangeWorkShared(wsId);
+  const explainShared = useSharedProblem();
   const blockerText = useBlockerText();
   const fixRequest = useFixRequest();
   const [picked, setPicked] = useState<WorkMergeMethod | null>(null);
@@ -94,9 +113,9 @@ export function MergeDialog({ node, onClose }: { node: WorkNode; onClose: () => 
   // A failed question leaves the last answer behind; that one is no longer enough to merge on.
   const ready = !!preview && !isError && blockers.length === 0;
   const method = picked ?? preview?.methods[0] ?? "merge";
-  const request = pr && !isError ? fixRequest(blockers, pr.base) : null;
-  const agentId = node.agentIds[0];
-  const others = open.filter((other) => other.id !== id).length;
+  const fix = pr && !isError ? fixRequest(blockers, pr.base) : null;
+  const request = fix && sharedId ? `${t(($) => $.shared.ask, { url: pullRequest.html_url })}\n\n${fix}` : fix;
+  const outdated = !isError && blockers.some((blocker) => blocker.code === "outdated");
 
   const merge = async () => {
     if (!pr) return;
@@ -118,6 +137,16 @@ export function MergeDialog({ node, onClose }: { node: WorkNode; onClose: () => 
       );
       if (!refusal?.preview) void refetch();
     }
+  };
+
+  const bringIn = async (id: string) => {
+    setProblem(null);
+    try {
+      await update.mutateAsync({ id, action: "update" });
+    } catch (error) {
+      setProblem(explainShared(error, pr ? `${pr.repo_owner}/${pr.repo_name}` : ""));
+    }
+    void refetch();
   };
 
   let body: ReactNode;
@@ -177,7 +206,7 @@ export function MergeDialog({ node, onClose }: { node: WorkNode; onClose: () => 
           <DialogTitle>
             {pr && pr.base
               ? t(($) => $.merge.title, { number: pr.number, base: pr.base })
-              : t(($) => $.merge.title_short, { number: pullRequest?.number ?? "" })}
+              : t(($) => $.merge.title_short, { number: pullRequest.number })}
           </DialogTitle>
           <DialogDescription className="sr-only">{t(($) => $.merge.about)}</DialogDescription>
         </DialogHeader>
@@ -190,14 +219,17 @@ export function MergeDialog({ node, onClose }: { node: WorkNode; onClose: () => 
           )}
         </div>
         <DialogFooter>
-          {(pr?.html_url || pullRequest?.html_url) && (
-            <Button variant="ghost" className="sm:mr-auto" onClick={() => openExternal((pr?.html_url || pullRequest?.html_url)!)}>
-              {t(($) => $.merge.open_pull_request)}
-            </Button>
-          )}
+          <Button variant="ghost" className="sm:mr-auto" onClick={() => openExternal(pullRequest.html_url)}>
+            {t(($) => $.merge.open_pull_request)}
+          </Button>
           <Button variant="outline" disabled={isPending} onClick={onClose}>
             {t(($) => $.create.cancel)}
           </Button>
+          {outdated && sharedId && (
+            <Button disabled={update.isPending} onClick={() => void bringIn(sharedId)}>
+              {t(($) => $.shared.update)}
+            </Button>
+          )}
           {request && agentId && (
             <Button disabled={isAsking} onClick={() => void ask(agentId, request).then((sent) => sent && onClose())}>
               {t(($) => $.card.give_to_agent)}

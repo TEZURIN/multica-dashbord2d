@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { useReducedMotion } from "@multica/core/appearance";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useInboxUnreadCount } from "@multica/core/inbox/queries";
@@ -8,7 +9,15 @@ import { useCanonicalIssue } from "@multica/core/issues/canonical-id";
 import { issueRouteRef, useWorkspacePaths } from "@multica/core/paths";
 import type { Issue, WorkReleaseItem } from "@multica/core/types";
 import { isImeComposing } from "@multica/core/utils";
-import { TREE_ZOOM_STEP, resolveContainers, useWorkTreeStore } from "@multica/core/work-tree";
+import {
+  MAX_SHARED_SOURCES,
+  TREE_ZOOM_STEP,
+  planCombine,
+  resolveContainers,
+  useChangeWorkShared,
+  useWorkTreeStore,
+  type CombinePart,
+} from "@multica/core/work-tree";
 import { useActorName } from "@multica/core/workspace/hooks";
 import { IconButton } from "@multica/ui/components/common/icon-button";
 import { TooltipHint } from "@multica/ui/components/common/tooltip-hint";
@@ -23,10 +32,11 @@ import { useT } from "../i18n";
 import { PageHeader } from "../layout/page-header";
 import { AppLink, useNavigation } from "../navigation";
 import { CommandBar, SubTaskForm } from "./create-work";
-import { MergeDialog } from "./merge-dialog";
+import { MergeDialog, type MergeTarget } from "./merge-dialog";
 import { NextReleaseDialog, PastReleasesDialog, TakeOutDialog } from "./release-dialogs";
+import { CombineDialog, SplitSharedDialog, useSharedProblem } from "./shared-dialogs";
 import { TreeStage } from "./tree-stage";
-import { openPullRequests, useWorkTree, type WorkNode } from "./use-work-tree";
+import { openPullRequests, useWorkTree, type SharedNode, type WorkNode } from "./use-work-tree";
 import { CLOSE_UP_LIMIT, WorkCanvas, type PullEnd } from "./work-canvas";
 import { WorkChat, useEscape } from "./work-chat";
 
@@ -34,7 +44,9 @@ const ANYONE = "anyone";
 
 /** The one dialog over the tree. */
 type WorkDialog =
-  | { kind: "merge"; node: WorkNode }
+  | { kind: "merge"; target: MergeTarget }
+  | { kind: "combine"; parts: readonly CombinePart[] }
+  | { kind: "split"; node: SharedNode }
   | { kind: "next" }
   | { kind: "past" }
   | { kind: "take-out"; item: WorkReleaseItem };
@@ -72,8 +84,9 @@ function WorkTreePage() {
       return added.length > 0 ? [...current, ...added] : current;
     });
   }, []);
-  const { nodes, releases, total, hidden, isLoading, isError, retry } = useWorkTree(closeUp, seen);
+  const { nodes, shared, sharedOf, releases, total, hidden, isLoading, isError, retry } = useWorkTree(closeUp, seen);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.issue.id, node])), [nodes]);
+  const sharedById = useMemo(() => new Map(shared.map((node) => [node.shared.id, node])), [shared]);
 
   // ---- The open task, from the URL.
   const ref = navigation.searchParams.get("issue") ?? "";
@@ -133,10 +146,10 @@ function WorkTreePage() {
   // New tasks are not on the tree until the server lists them.
   const [arriving, setArriving] = useState<string | null>(null);
   useEffect(() => {
-    if (!arriving || !byId.has(arriving)) return;
+    if (!arriving || !(byId.has(arriving) || sharedById.has(arriving))) return;
     setArriving(null);
     show(arriving);
-  }, [arriving, byId, show]);
+  }, [arriving, byId, sharedById, show]);
   const onCreated = (issues: Issue[]) => setArriving(issues.at(-1)?.id ?? null);
 
   // ---- Waiting for me: one after the other, oldest first.
@@ -192,10 +205,31 @@ function WorkTreePage() {
   const takeOut = (item: WorkReleaseItem) => setDialog({ kind: "take-out", item });
   const askMerge = useCallback(
     (id: string) => {
+      const one = sharedById.get(id);
+      if (one) {
+        // Someone who holds one of its issues can mend it.
+        const holder = [...one.issueIds].map((issueId) => byId.get(issueId)).find((node) => node && node.agentIds.length > 0);
+        setDialog({
+          kind: "merge",
+          target: {
+            pullRequest: one.shared.pull_request,
+            issueId: holder?.issue.id ?? "",
+            agentId: holder?.agentIds[0],
+            others: 0,
+            sharedId: id,
+          },
+        });
+        return;
+      }
       const node = byId.get(id);
-      if (node) setDialog({ kind: "merge", node });
+      const [pullRequest, ...others] = node ? openPullRequests(node) : [];
+      if (!node || !pullRequest) return;
+      setDialog({
+        kind: "merge",
+        target: { pullRequest, issueId: node.issue.id, agentId: node.agentIds[0], others: others.length },
+      });
     },
-    [byId],
+    [byId, sharedById],
   );
   const askTakeOut = useCallback(
     (id: string) => {
@@ -204,12 +238,97 @@ function WorkTreePage() {
     },
     [byId],
   );
+
+  // ---- Combining: what a card brings along is its open pull requests, each as
+  // the shared one it is already in.
+  const partsOf = useCallback(
+    (id: string): CombinePart[] => {
+      const one = sharedById.get(id);
+      const own = one ? [one.shared.pull_request] : openPullRequests(byId.get(id) ?? { pullRequests: [] });
+      return own.map((pr) => {
+        const { id: prId, number, title, provider = "github", repo_owner, repo_name } = sharedOf?.get(pr.id)?.pull_request ?? pr;
+        return { id: prId, number, title, provider, repo_owner, repo_name };
+      });
+    },
+    [byId, sharedById, sharedOf],
+  );
+  const nameOf = (id: string) => {
+    const one = sharedById.get(id);
+    return one ? t(($) => $.shared.title, { number: one.shared.pull_request.number }) : (byId.get(id)?.issue.identifier ?? "");
+  };
+  const toCard = (from: string, onto: string): PullEnd | null => {
+    if (!sharedOf) return null;
+    const [mine, theirs] = [partsOf(from), partsOf(onto)];
+    const { parts, problem } = planCombine(mine, theirs);
+    switch (problem) {
+      case undefined:
+        return {
+          text: t(($) => $.shared.drop, { from: nameOf(from), onto: nameOf(onto) }),
+          act: () => setDialog({ kind: "combine", parts }),
+        };
+      case "nothing_open":
+        return { text: t(($) => $.shared.drop_nothing, { name: nameOf(mine.length === 0 ? from : onto) }) };
+      case "together":
+        return { text: t(($) => $.shared.drop_together) };
+      case "provider":
+        return { text: t(($) => $.shared.problem.provider) };
+      case "repository":
+        return { text: t(($) => $.shared.problem.repository) };
+      case "too_many":
+        return { text: t(($) => $.shared.problem.over_limit, { max: MAX_SHARED_SOURCES }) };
+    }
+  };
+  /** A task with its direct sub-issues, where that makes more than one pull request. */
+  const branchParts = useMemo(() => {
+    const branches = new Map<string, CombinePart[]>();
+    if (!sharedOf) return branches;
+    for (const { issue } of nodes) {
+      const parent = issue.parent_issue_id;
+      if (parent && byId.has(parent)) branches.set(parent, [...(branches.get(parent) ?? partsOf(parent)), ...partsOf(issue.id)]);
+    }
+    for (const [id, all] of branches) {
+      const { parts, problem } = planCombine(all, all);
+      if (problem) branches.delete(id);
+      else branches.set(id, parts);
+    }
+    return branches;
+  }, [nodes, byId, partsOf, sharedOf]);
+  const assemblable = useMemo(() => new Set(branchParts.keys()), [branchParts]);
+  const assemble = useCallback(
+    (id: string) => {
+      const parts = branchParts.get(id);
+      if (parts) setDialog({ kind: "combine", parts });
+    },
+    [branchParts],
+  );
+  const askSplit = useCallback(
+    (id: string) => {
+      const node = sharedById.get(id);
+      if (node) setDialog({ kind: "split", node });
+    },
+    [sharedById],
+  );
+  const updateShared = useChangeWorkShared(wsId);
+  const explainShared = useSharedProblem();
+  const bringIn = (id: string) => {
+    const pr = sharedById.get(id)?.shared.pull_request;
+    updateShared
+      .mutateAsync({ id, action: "update" })
+      .catch((error: unknown) => toast.error(explainShared(error, `${pr?.repo_owner}/${pr?.repo_name}`)));
+  };
+
   const toNextRelease = (id: string): PullEnd => {
     const node = byId.get(id);
-    const issue = node?.issue.identifier ?? "";
-    const pr = node && openPullRequests(node)[0];
-    if (pr) return { text: t(($) => $.merge.drop, { issue, number: pr.number }), act: () => askMerge(id) };
+    const issue = nameOf(id);
+    const own = sharedById.get(id)?.shared.pull_request ?? (node && openPullRequests(node)[0]);
+    // What is in a shared pull request goes with it.
+    const whole = own && sharedOf?.get(own.id);
+    const pr = whole?.pull_request ?? own;
+    if (pr) {
+      return { release: true, text: t(($) => $.merge.drop, { issue, number: pr.number }), act: () => askMerge(whole?.id ?? id) };
+    }
     return {
+      release: true,
       text: node?.state.kind === "merged" ? t(($) => $.merge.drop_merged, { issue }) : t(($) => $.merge.drop_nothing, { issue }),
     };
   };
@@ -240,6 +359,8 @@ function WorkTreePage() {
       <>
         <WorkCanvas
           nodes={nodes}
+          shared={shared}
+          updatingShared={updateShared.isPending ? (updateShared.variables?.id ?? null) : null}
           releases={releases}
           stage={stage}
           still={still}
@@ -251,6 +372,11 @@ function WorkTreePage() {
           onPull={setParentId}
           onPullStart={closeForm}
           toNextRelease={toNextRelease}
+          toCard={toCard}
+          assemblable={assemblable}
+          onAssemble={assemble}
+          onSplitShared={askSplit}
+          onUpdateShared={bringIn}
           onNextRelease={() => setDialog({ kind: "next" })}
           onPastReleases={() => setDialog({ kind: "past" })}
           onMerge={askMerge}
@@ -359,7 +485,9 @@ function WorkTreePage() {
           onClose={close}
         />
       )}
-      {dialog?.kind === "merge" && <MergeDialog key={dialog.node.issue.id} node={dialog.node} onClose={closeDialog} />}
+      {dialog?.kind === "merge" && <MergeDialog key={dialog.target.pullRequest.id} target={dialog.target} onClose={closeDialog} />}
+      {dialog?.kind === "combine" && <CombineDialog parts={dialog.parts} onCombined={setArriving} onClose={closeDialog} />}
+      {dialog?.kind === "split" && <SplitSharedDialog node={dialog.node} onClose={closeDialog} />}
       {dialog?.kind === "next" && releases && (
         <NextReleaseDialog releases={releases} onTakeOut={takeOut} onClose={closeDialog} />
       )}

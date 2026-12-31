@@ -74,7 +74,7 @@
     "stop_note": "El agente se detiene. Puedes reanudarlo más tarde desde la tarjeta.",
     "resume": "Reanudar",
     "try_again": "Reintentar",
-    "pull": "Arrastra a un espacio vacío para añadir una subtarea",
+    "pull": "Arrastra a un espacio vacío para añadir una subtarea, o a otra tarjeta para combinarlas",
     "pull_for": "Añadir una subtarea a {{task}}",
     "give_to_agent": "Pasar al agente",
     "repair_run": "La ejecución falló. Reintentar",
@@ -164,6 +164,10 @@
     "changes_requested": "{{names}} pidió cambios.",
     "behind": "La rama va por detrás de {{base}} y primero hay que actualizarla.",
     "rules": "Aún no se cumple una regla del repositorio, por ejemplo, falta una aprobación.",
+    "in_shared": "Forma parte de la pull request compartida {{names}}. Fusiona esa o sepárala primero.",
+    "outdated": "Le faltan commits nuevos: {{names}}. Tráelos primero.",
+    "sources_not_ready": "Cerradas o de nuevo en borrador: {{names}}. Sepárala o ábrelas primero.",
+    "needs_merge_commit": "Una pull request compartida necesita un merge commit y este repositorio no los permite.",
     "unknown": "GitHub todavía está calculando si se puede fusionar. Inténtalo de nuevo en un momento."
   },
   "undo": {
@@ -176,5 +180,50 @@
     "already": "{{issue}} ya hace esto y sigue abierta.",
     "no_agent": "No hay ningún agente al que puedas dárselo.",
     "submit": "Preparar la reversión"
+  },
+  "shared": {
+    "title": "PR compartida #{{number}}",
+    "count": "Combinadas: {{count}}",
+    "inside": "Contiene: {{names}}",
+    "hidden": "no puedes ver: {{count}}",
+    "state": {
+      "merged": "Fusionada",
+      "checks_failed": "Comprobaciones fallidas",
+      "conflict": "Hay conflictos",
+      "outdated": "Faltan commits nuevos",
+      "checks_running": "Comprobaciones en curso",
+      "ready_to_merge": "Lista para fusionar",
+      "ready_for_review": "Abierta"
+    },
+    "update": "Traer los commits nuevos",
+    "split": "Separar",
+    "assemble": "Reunir",
+    "pull": "Arrastra a otra tarjeta o a la próxima versión",
+    "pull_for": "Conectar {{title}}",
+    "drop": "Suelta para combinar {{from}} y {{onto}} en una PR compartida",
+    "drop_nothing": "{{name}} no tiene ninguna pull request abierta que combinar",
+    "drop_together": "Ya están en la misma PR compartida",
+    "combine_title": "¿Combinar en una PR compartida?",
+    "combine_about": "GitHub crea una rama nueva y una pull request con todas ellas en {{repo}}. Siguen abiertas y sus ramas no cambian. Puedes volver a separarla.",
+    "combine": "Combinar",
+    "combining": "Combinando",
+    "combined": "La PR compartida #{{number}} está lista",
+    "split_title": "¿Separar la PR compartida #{{number}}?",
+    "split_about": "Se cierra. Las pull requests que contiene siguen como estaban y su rama se queda en GitHub, así que no se pierde ningún commit.",
+    "split_done": "La PR compartida #{{number}} está separada",
+    "ask": "Se trata de la pull request compartida {{url}}, que reúne la pull request de esta tarea con otras. Haz el cambio en la rama de la pull request de esta tarea.",
+    "problem": {
+      "conflict": "{{names}} entra en conflicto con las demás. No se conservó nada.",
+      "in_shared": "Ya está en una PR compartida: {{names}}",
+      "busy": "Una de ellas se está combinando ahora mismo. Inténtalo de nuevo en un momento.",
+      "not_open": "Solo se pueden combinar pull requests abiertas que no sean borradores: {{names}}",
+      "fork": "No se pueden combinar pull requests de forks: {{names}}",
+      "different_base": "Van a ramas distintas, así que no se pueden combinar.",
+      "repository": "Están en repositorios distintos, así que no se pueden combinar.",
+      "provider": "Solo se pueden combinar pull requests de GitHub.",
+      "over_limit": "Se pueden combinar {{max}} pull requests como máximo.",
+      "failed": "No ha funcionado. No se cambió nada.",
+      "unclear": "No está claro si ha funcionado. Mira el árbol antes de volver a intentarlo."
+    }
   }
 }

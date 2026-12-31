@@ -74,7 +74,7 @@
     "stop_note": "AI 代理會停止。之後可以在卡片上繼續。",
     "resume": "繼續",
     "try_again": "重試",
-    "pull": "拖到空白處以新增子任務",
+    "pull": "拖到空白處以新增子任務，或拖到另一張卡片以組合它們",
     "pull_for": "為「{{task}}」新增子任務",
     "give_to_agent": "交給 AI 代理",
     "repair_run": "執行失敗，重試",
@@ -164,6 +164,10 @@
     "changes_requested": "{{names}} 要求修改。",
     "behind": "分支落後於 {{base}}，需要先更新。",
     "rules": "尚未符合儲存庫規則，例如缺少核准。",
+    "in_shared": "它屬於共享 PR {{names}}。請合併那個 PR，或先將其拆分。",
+    "outdated": "其中缺少新提交：{{names}}。請先帶入。",
+    "sources_not_ready": "已關閉或重新變為草稿：{{names}}。請拆分，或先開啟它們。",
+    "needs_merge_commit": "共享 PR 需要使用合併提交，而此儲存庫不允許。",
     "unknown": "GitHub 仍在判斷能否合併，請稍後再試。"
   },
   "undo": {
@@ -176,5 +180,50 @@
     "already": "{{issue}} 已在處理此事，且仍未完成。",
     "no_agent": "沒有可以交付的 AI 代理。",
     "submit": "準備復原"
+  },
+  "shared": {
+    "title": "共享 PR #{{number}}",
+    "count": "已組合：{{count}}",
+    "inside": "包含：{{names}}",
+    "hidden": "你看不到的：{{count}}",
+    "state": {
+      "merged": "已合併",
+      "checks_failed": "檢查未通過",
+      "conflict": "有衝突",
+      "outdated": "缺少新提交",
+      "checks_running": "檢查執行中",
+      "ready_to_merge": "可以合併",
+      "ready_for_review": "開啟"
+    },
+    "update": "帶入新提交",
+    "split": "拆分",
+    "assemble": "組合",
+    "pull": "拖到另一張卡片或下次發布",
+    "pull_for": "連接 {{title}}",
+    "drop": "放開即可將 {{from}} 和 {{onto}} 組合為一個共享 PR",
+    "drop_nothing": "{{name}} 沒有可組合的 PR",
+    "drop_together": "它們已在同一個共享 PR 中",
+    "combine_title": "組合為一個共享 PR？",
+    "combine_about": "GitHub 會在 {{repo}} 中建立一個新分支和一個包含這些內容的 PR。原來的 PR 保持開啟，分支也不會改變。之後可以再拆分。",
+    "combine": "組合",
+    "combining": "正在組合",
+    "combined": "共享 PR #{{number}} 已就緒",
+    "split_title": "拆分共享 PR #{{number}}？",
+    "split_about": "它會被關閉。其中的 PR 保持原樣，它的分支也會留在 GitHub 上，不會遺失任何提交。",
+    "split_done": "共享 PR #{{number}} 已拆分",
+    "ask": "這與共享 PR {{url}} 有關，它把此任務的 PR 和其他 PR 組合在一起。請在此任務的 PR 分支上修改。",
+    "problem": {
+      "conflict": "{{names}} 與其他 PR 衝突，沒有保留任何內容。",
+      "in_shared": "已在共享 PR 中：{{names}}",
+      "busy": "其中一個正在組合，請稍後再試。",
+      "not_open": "只能組合開啟且不是草稿的 PR：{{names}}",
+      "fork": "無法組合來自 fork 的 PR：{{names}}",
+      "different_base": "它們的目標分支不同，無法組合。",
+      "repository": "它們在不同的儲存庫中，無法組合。",
+      "provider": "只能組合 GitHub 上的 PR。",
+      "over_limit": "最多可以組合 {{max}} 個 PR。",
+      "failed": "操作未成功，沒有任何變動。",
+      "unclear": "無法確認是否成功。請先查看樹狀圖，再決定是否重試。"
+    }
   }
 }

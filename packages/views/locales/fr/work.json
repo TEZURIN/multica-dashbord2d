@@ -74,7 +74,7 @@
     "stop_note": "L'agent s'arrête. Vous pourrez le reprendre plus tard depuis la carte.",
     "resume": "Reprendre",
     "try_again": "Réessayer",
-    "pull": "Tirez vers un espace vide pour ajouter une sous-tâche",
+    "pull": "Tirez vers une zone vide pour ajouter une sous-tâche, ou vers une autre carte pour les réunir",
     "pull_for": "Ajouter une sous-tâche à {{task}}",
     "give_to_agent": "Confier à l'agent",
     "repair_run": "L'exécution a échoué. Réessayer",
@@ -164,6 +164,10 @@
     "changes_requested": "{{names}} a demandé des modifications.",
     "behind": "La branche est en retard sur {{base}} et doit d'abord être mise à jour.",
     "rules": "Une règle du dépôt n'est pas encore respectée, par exemple une approbation manquante.",
+    "in_shared": "Elle fait partie de la pull request partagée {{names}}. Fusionnez celle-ci ou séparez-la d'abord.",
+    "outdated": "De nouveaux commits manquent : {{names}}. Intégrez-les d'abord.",
+    "sources_not_ready": "Fermées ou redevenues brouillons : {{names}}. Séparez-la ou rouvrez-les d'abord.",
+    "needs_merge_commit": "Une pull request partagée exige un commit de fusion, et ce dépôt ne les autorise pas.",
     "unknown": "GitHub détermine encore si elle peut être fusionnée. Réessayez dans un instant."
   },
   "undo": {
@@ -176,5 +180,50 @@
     "already": "{{issue}} s'en charge déjà et est encore ouverte.",
     "no_agent": "Il n'y a aucun agent à qui vous pouvez confier cela.",
     "submit": "Préparer l'annulation"
+  },
+  "shared": {
+    "title": "PR partagée n° {{number}}",
+    "count": "Réunies : {{count}}",
+    "inside": "Contient : {{names}}",
+    "hidden": "invisibles pour vous : {{count}}",
+    "state": {
+      "merged": "Fusionnée",
+      "checks_failed": "Vérifications en échec",
+      "conflict": "Conflits",
+      "outdated": "Nouveaux commits manquants",
+      "checks_running": "Vérifications en cours",
+      "ready_to_merge": "Prête à fusionner",
+      "ready_for_review": "Ouverte"
+    },
+    "update": "Intégrer les nouveaux commits",
+    "split": "Séparer",
+    "assemble": "Assembler",
+    "pull": "Tirez vers une autre carte ou vers la prochaine version",
+    "pull_for": "Relier {{title}}",
+    "drop": "Relâchez pour réunir {{from}} et {{onto}} dans une PR partagée",
+    "drop_nothing": "{{name}} n'a aucune pull request ouverte à réunir",
+    "drop_together": "Elles sont déjà dans la même PR partagée",
+    "combine_title": "Réunir dans une PR partagée ?",
+    "combine_about": "GitHub crée une nouvelle branche et une pull request qui les contient toutes dans {{repo}}. Elles restent ouvertes et leurs branches ne changent pas. Vous pourrez la séparer à nouveau.",
+    "combine": "Réunir",
+    "combining": "Réunion en cours",
+    "combined": "La PR partagée n° {{number}} est prête",
+    "split_title": "Séparer la PR partagée n° {{number}} ?",
+    "split_about": "Elle est fermée. Les pull requests qu'elle contient continuent telles quelles et sa branche reste sur GitHub : aucun commit n'est perdu.",
+    "split_done": "La PR partagée n° {{number}} est séparée",
+    "ask": "Il s'agit de la pull request partagée {{url}}, qui réunit la pull request de cette tâche avec d'autres. Fais la modification sur la branche de la pull request de cette tâche.",
+    "problem": {
+      "conflict": "{{names}} est en conflit avec les autres. Rien n'a été conservé.",
+      "in_shared": "Déjà dans une PR partagée : {{names}}",
+      "busy": "L'une d'elles est justement en cours de réunion. Réessayez dans un instant.",
+      "not_open": "Seules les pull requests ouvertes qui ne sont pas des brouillons peuvent être réunies : {{names}}",
+      "fork": "Les pull requests issues de forks ne peuvent pas être réunies : {{names}}",
+      "different_base": "Elles visent des branches différentes et ne peuvent donc pas être réunies.",
+      "repository": "Elles sont dans des dépôts différents et ne peuvent donc pas être réunies.",
+      "provider": "Seules les pull requests GitHub peuvent être réunies.",
+      "over_limit": "{{max}} pull requests au maximum peuvent être réunies.",
+      "failed": "Cela n'a pas fonctionné. Rien n'a été modifié.",
+      "unclear": "Impossible de savoir si cela a fonctionné. Regardez l'arbre avant de réessayer."
+    }
   }
 }

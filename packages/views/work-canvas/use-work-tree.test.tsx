@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
     listTimeline: vi.fn(),
     listTasksByIssue: vi.fn(),
     listWorkReleases: vi.fn(),
+    listWorkShared: vi.fn(),
   },
 }));
 
@@ -74,6 +75,7 @@ function render(closeUp: string[] = []) {
 beforeEach(() => {
   for (const method of Object.values(h.api)) method.mockReset().mockResolvedValue([]);
   h.api.listIssuePullRequestSummaries.mockResolvedValue({ pull_requests: [] });
+  h.api.listWorkShared.mockResolvedValue([]);
   h.api.listWorkReleases.mockResolvedValue({
     releases: [],
     next: { items: [], hidden_count: 0, suggested_name: "1.0" },
@@ -139,5 +141,21 @@ describe("useWorkTree", () => {
     await waitFor(() => expect(result.current.nodes.map((node) => node.issue.id)).toEqual(["i1", "i3", "i5"]));
     expect(result.current.nodes[2]!.inNext).toHaveLength(1);
     expect(result.current.nodes[0]!.inNext).toHaveLength(0);
+  });
+
+  it("hangs a shared pull request below its cards, also inside another one", async () => {
+    const pull = (number: number, issueId: string) => ({ issue_id: issueId, id: `pr-${number}`, provider: "github", number, state: "open" });
+    const source = (number: number, issue_ids: string[]) => ({ pull_request_id: `pr-${number}`, number, title: "", state: "open", html_url: "", outdated: false, issue_ids });
+    const shared = (number: number, sources: object[]) => ({ id: `s${number}`, pull_request: { id: `pr-${number}`, number, state: "open" }, base: "main", sources, hidden_count: 0 });
+    h.api.listIssuePullRequestSummaries.mockResolvedValue({ pull_requests: [pull(11, "i1"), pull(12, "i3")] });
+    h.api.listWorkShared.mockResolvedValue([shared(20, [source(11, ["i1"]), source(12, ["i3"])]), shared(21, [source(20, []), source(13, ["gone"])])]);
+    const result = render();
+    await waitFor(() => expect(result.current.shared).toHaveLength(2));
+    const [inner, outer] = result.current.shared;
+    expect(inner).toMatchObject({ cardIds: ["i1", "i3"], inside: true });
+    expect(outer).toMatchObject({ cardIds: ["s20"], names: ["#20", "#13"], inside: false });
+    expect([...outer!.issueIds]).toEqual(["i1", "i3", "gone"]);
+    expect(result.current.nodes.find((node) => node.issue.id === "i1")!.shared).toBe(true);
+    expect(result.current.sharedOf!.get("pr-11")!.id).toBe("s21");
   });
 });
