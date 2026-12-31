@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -229,9 +230,19 @@ func (d *devTools) capture(url string, shot Shot) ([]byte, error) {
 // removeAll deletes a scratch folder. Windows lets go of the files of a process
 // a moment after it ended.
 func removeAll(dir string) {
-	for range 20 {
+	for n := range 20 {
 		if os.RemoveAll(dir) == nil {
 			return
+		}
+		if n == 0 {
+			// Some tools leave read-only folders, such as Go's module cache.
+			// WalkDir does not follow links, so only folders in dir change.
+			_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+				if err == nil && d.IsDir() {
+					_ = os.Chmod(path, 0o700)
+				}
+				return nil
+			})
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
