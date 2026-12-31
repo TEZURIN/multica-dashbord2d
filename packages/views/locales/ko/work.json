@@ -322,7 +322,7 @@
       "build_failed": "빌드에 실패했습니다.",
       "building": "빌드 중",
       "built": "빌드됨",
-      "drawing": "이미지를 만드는 중…",
+      "drawing": "이미지를 만드는 중...",
       "open": "창 열기",
       "open_on": "{{computer}}에서 창 열기",
       "elsewhere": "창은 {{computer}}의 화면에 열립니다.",

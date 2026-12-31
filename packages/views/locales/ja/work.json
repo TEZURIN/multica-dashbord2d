@@ -322,7 +322,7 @@
       "build_failed": "ビルドに失敗しました。",
       "building": "ビルド中",
       "built": "ビルド済み",
-      "drawing": "画像を作成中…",
+      "drawing": "画像を作成中...",
       "open": "ウィンドウを開く",
       "open_on": "{{computer}} でウィンドウを開く",
       "elsewhere": "ウィンドウは {{computer}} の画面に開きます。",

@@ -322,7 +322,7 @@
       "build_failed": "La compilación falló.",
       "building": "Compilando",
       "built": "Compilado",
-      "drawing": "Tomando una imagen…",
+      "drawing": "Tomando una imagen...",
       "open": "Abrir la ventana",
       "open_on": "Abrir la ventana en {{computer}}",
       "elsewhere": "La ventana se abre en la pantalla de {{computer}}.",

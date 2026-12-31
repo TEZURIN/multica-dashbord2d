@@ -322,7 +322,7 @@
       "build_failed": "构建失败。",
       "building": "构建中",
       "built": "已构建",
-      "drawing": "正在生成截图…",
+      "drawing": "正在生成截图...",
       "open": "打开窗口",
       "open_on": "在 {{computer}} 上打开窗口",
       "elsewhere": "窗口会在 {{computer}} 的屏幕上打开。",

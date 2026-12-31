@@ -322,7 +322,7 @@
       "build_failed": "La compilation a échoué.",
       "building": "Compilation",
       "built": "Compilé",
-      "drawing": "Création de l’image…",
+      "drawing": "Création de l’image...",
       "open": "Ouvrir la fenêtre",
       "open_on": "Ouvrir la fenêtre sur {{computer}}",
       "elsewhere": "La fenêtre s’ouvre sur l’écran de {{computer}}.",

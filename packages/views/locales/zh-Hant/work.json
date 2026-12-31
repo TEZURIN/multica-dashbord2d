@@ -322,7 +322,7 @@
       "build_failed": "建置失敗。",
       "building": "建置中",
       "built": "已建置",
-      "drawing": "正在產生截圖…",
+      "drawing": "正在產生截圖...",
       "open": "開啟視窗",
       "open_on": "在 {{computer}} 上開啟視窗",
       "elsewhere": "視窗會在 {{computer}} 的螢幕上開啟。",
