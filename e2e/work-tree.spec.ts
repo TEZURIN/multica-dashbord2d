@@ -23,6 +23,18 @@ async function center(locator: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** Cards ease into place; measure only once this one rests. */
+async function settled(locator: Locator) {
+  let last = "";
+  await expect
+    .poll(async () => {
+      const before = last;
+      last = JSON.stringify(await locator.boundingBox());
+      return last === before;
+    }, { intervals: [250] })
+    .toBe(true);
+}
+
 test("creates a task, stops and resumes its run, and pulls out a sub-issue", async ({ page }) => {
   const stamp = Date.now();
   const agent = await api.createAgent(`Tree agent ${stamp}`);
@@ -46,6 +58,7 @@ test("creates a task, stops and resumes its run, and pulls out a sub-issue", asy
   await card.getByRole("button", { name: "Resume", exact: true }).click();
   await expect(card).toHaveAttribute("data-state", "queued");
 
+  await settled(card);
   const port = await center(page.getByRole("button", { name: `Add a sub-issue to ${title}` }));
   await page.mouse.move(port.x, port.y);
   await page.mouse.down();
@@ -75,9 +88,10 @@ test("keeps a dragged branch after a reload and opens its chat", async ({ page }
     const [a, b] = [await center(card), await center(childCard)];
     return { x: Math.round(b.x - a.x), y: Math.round(b.y - a.y) };
   };
+  await settled(childCard);
   const together = await gap();
 
-  const start = await center(card.getByRole("button", { name: parent.title }));
+  const start = await center(card.getByRole("button", { name: parent.title, exact: true }));
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move(start.x + 120, start.y + 40, { steps: 6 });
@@ -88,8 +102,9 @@ test("keeps a dragged branch after a reload and opens its chat", async ({ page }
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByRole("button", { name: "Tidy up" })).toBeVisible();
+  await settled(card);
 
-  await card.getByRole("button", { name: parent.title }).click();
+  await card.getByRole("button", { name: parent.title, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`issue=${parent.identifier}`));
   await expect(page.getByRole("button", { name: "Full screen" })).toBeVisible();
   await page.getByRole("button", { name: "Close the chat" }).click();
