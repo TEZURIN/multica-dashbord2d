@@ -6,7 +6,7 @@ import { useWorkspaceId } from "@multica/core/hooks";
 import type { Issue, IssuePullRequestSummary } from "@multica/core/types";
 import { Button } from "@multica/ui/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@multica/ui/components/ui/dialog";
-import { Input } from "@multica/ui/components/ui/input";
+import { Textarea } from "@multica/ui/components/ui/textarea";
 import { cn } from "@multica/ui/lib/utils";
 import { PointResult } from "./point-result";
 import { useT } from "../i18n";
@@ -64,6 +64,22 @@ const REASONS = [
   "install_failed", "install_timeout", "no_page", "exposed", "memory_limit", "process_limit", "not_here", "expired",
   "daemon_stopped", "stop_pending",
 ] as const;
+
+/** A whole command, however long: nobody should approve a part they cannot see. It stays one line for the shell. */
+function Command({ label, ...props }: { label: string; name: string; defaultValue: string; required?: boolean }) {
+  return <label>{label}<Textarea
+    rows={1}
+    maxLength={2000}
+    spellCheck={false}
+    className="min-h-0 resize-none break-all"
+    onKeyDown={(event) => {
+      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      event.currentTarget.form?.requestSubmit();
+    }}
+    {...props}
+  /></label>;
+}
 
 /** The viewer's own results and computers. One query for the whole tree. */
 export function useResults(open: boolean) {
@@ -146,12 +162,13 @@ export function RunResult({ parent, prs, far, children }: { parent: Issue; prs: 
         {run?.status === "ready" && plan && <form key={run.id + plan.scripts_hash} className="grid gap-3" onSubmit={(event) => {
           event.preventDefault();
           const fields = new FormData(event.currentTarget);
-          action.mutate(() => api.startWorkRun(run.id, { install: String(fields.get("install")), start: String(fields.get("start")), scripts_hash: plan.scripts_hash }));
+          const line = (name: string) => String(fields.get(name)).replace(/\s*[\r\n]+\s*/g, " ");
+          action.mutate(() => api.startWorkRun(run.id, { install: line("install"), start: line("start"), scripts_hash: plan.scripts_hash }));
         }}>
           <p>{t(($) => $.result.warning)}</p>
           {plan.source === "none" && <p>{t(($) => $.result.none)}</p>}
-          <label>{t(($) => $.result.install)}<Input name="install" defaultValue={plan.install} maxLength={2000} /></label>
-          <label>{t(($) => $.result.start)}<Input name="start" defaultValue={plan.start} maxLength={2000} required={plan.source !== "static"} /></label>
+          <Command label={t(($) => $.result.install)} name="install" defaultValue={plan.install} />
+          <Command label={t(($) => $.result.start)} name="start" defaultValue={plan.start} required={plan.source !== "static"} />
           {plan.source === "static" && <p>{t(($) => $.result.static)}</p>}
           {Object.keys(plan.scripts).length > 0 && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(plan.scripts, null, 2)}</pre>}
           <Button type="submit" disabled={action.isPending}>{t(($) => $.result.allow)}</Button>
