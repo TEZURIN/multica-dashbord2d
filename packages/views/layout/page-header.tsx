@@ -69,9 +69,7 @@ export function CollapsedNavTrigger() {
   // rail (>= 901px) that keeps its own SidebarTrigger on screen, so page
   // headers only need a fallback trigger below the compact breakpoint.
   const collapsed = shell
-    ? shell.hasPanel
-      ? sidebar.state === "collapsed"
-      : shell.listCollapsed
+    ? shell.fullPage || (shell.hasPanel ? sidebar.state === "collapsed" : shell.listCollapsed)
     : false;
   const className = v1Enabled
     ? "min-[901px]:hidden"

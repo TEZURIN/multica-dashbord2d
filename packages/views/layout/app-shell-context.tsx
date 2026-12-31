@@ -32,6 +32,12 @@ export const PANEL_SPACES: ReadonlySet<AppSpaceId> = new Set(["work", "team", "a
 const PEEK_OPEN_DELAY_MS = 150;
 const PEEK_CLOSE_DELAY_MS = 200;
 
+/** The Work page: its space's panel stays out of the way until asked for. */
+function isFullPageRoute(pathname: string): boolean {
+  const segments = pathname.split("/").filter(Boolean);
+  return segments.length === 2 && segments[1] === "work";
+}
+
 interface AppShellContextValue {
   space: AppSpaceId | null;
   /** True when the active workspace runs the Multica 1.0 single-sidebar shell. */
@@ -40,6 +46,11 @@ interface AppShellContextValue {
   workspaceV1: boolean;
   /** The current space has a shell panel (collapsible with the sidebar toggle). */
   hasPanel: boolean;
+  /**
+   * The page takes the whole card: its space's panel is not docked but
+   * previews over the page, from the rail or the sidebar toggle.
+   */
+  fullPage: boolean;
   /**
    * Chat and Settings keep their own list column, which collapses with
    * the space panel. Tracked apart from the panel's open state so the md–lg
@@ -114,6 +125,7 @@ export function AppShellProvider({
   // comment deep link is not replayed on every return to the space.
   const [spaceUrls, setSpaceUrls] = useState<Record<string, string>>({});
   const hasPanel = space !== null && PANEL_SPACES.has(space);
+  const fullPage = !v1Enabled && isFullPageRoute(renderedPathname || pathname || "");
   const [listCollapsed, setListCollapsed] = useState(false);
   const [peekSpace, setPeekSpace] = useState<AppSpaceId | null>(null);
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -187,11 +199,16 @@ export function AppShellProvider({
       toggleSidebar?.();
       return;
     }
+    if (fullPage) {
+      clearTimers();
+      setPeekSpace((peeked) => (peeked ? null : space));
+      return;
+    }
     const collapse = usesListColumn ? !listCollapsed : sidebarOpen;
     setSidebarOpen(!collapse);
     setListCollapsed(collapse);
-  }, [v1Enabled, isCompact, listCollapsed, setSidebarOpen, sidebarOpen, toggleSidebar, usesListColumn]);
-  const navCollapsed = !isCompact && (v1Enabled ? !sidebarOpen : usesListColumn ? listCollapsed : !sidebarOpen);
+  }, [v1Enabled, isCompact, fullPage, clearTimers, space, listCollapsed, setSidebarOpen, sidebarOpen, toggleSidebar, usesListColumn]);
+  const navCollapsed = !isCompact && (fullPage || (v1Enabled ? !sidebarOpen : usesListColumn ? listCollapsed : !sidebarOpen));
 
   const value = useMemo<AppShellContextValue>(
     () => ({
@@ -199,6 +216,7 @@ export function AppShellProvider({
       v1Enabled,
       workspaceV1,
       hasPanel,
+      fullPage,
       listCollapsed,
       setListCollapsed,
       toggleNav,
@@ -215,6 +233,7 @@ export function AppShellProvider({
       v1Enabled,
       workspaceV1,
       hasPanel,
+      fullPage,
       listCollapsed,
       toggleNav,
       navCollapsed,

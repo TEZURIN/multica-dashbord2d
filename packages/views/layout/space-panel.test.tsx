@@ -81,6 +81,17 @@ describe("SpacePanel", () => {
     expect(screen.getByTestId("work-panel")).toBeInTheDocument();
   });
 
+  it("leaves the Work page the whole card and previews the panel on request", () => {
+    navigation.pathname = "/acme/work";
+    renderPanel();
+    expect(panel()).toBeNull();
+    act(() => shell!.toggleNav());
+    expect(peek()).not.toBeNull();
+    expect(screen.getByTestId("work-panel")).toBeInTheDocument();
+    // The sidebar other pages dock is left as it was.
+    expect(sidebar!.open).toBe(true);
+  });
+
   it("collapses from a click on its edge and keeps its content out of reach", () => {
     renderPanel();
     fireEvent.click(screen.getByRole("button", { name: "Toggle left sidebar" }));

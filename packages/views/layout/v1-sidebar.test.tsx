@@ -783,7 +783,7 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
     const topNavLinks = Array.from(
       container.querySelectorAll('[data-slot="v1-top-global-nav"] a'),
     ).map((el) => el.textContent?.trim());
-    expect(topNavLinks).toEqual(["Inbox", "Chat", "Docs", "Automation"]);
+    expect(topNavLinks).toEqual(["Inbox", "Work", "Chat", "Docs", "Automation"]);
 
     // Sections inside scroll nav: Agents, Projects, Issues — NO Workbench section anywhere
     const scrollSections = Array.from(container.querySelectorAll("nav section")).map((el) =>
@@ -897,7 +897,7 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
         Array.from(container.querySelectorAll('[data-slot="v1-top-global-nav"] a')).map((el) =>
           el.textContent?.trim(),
         ),
-      ).toEqual(["Inbox", "Chat"]),
+      ).toEqual(["Inbox", "Work", "Chat"]),
     );
 
     // Hide Issues section via switch
@@ -942,7 +942,7 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
         Array.from(container.querySelectorAll('[data-slot="v1-top-global-nav"] a')).map((el) =>
           el.textContent?.trim(),
         ),
-      ).toEqual(["Inbox", "Chat", "Docs", "Automation"]),
+      ).toEqual(["Inbox", "Work", "Chat", "Docs", "Automation"]),
     );
     expect(
       Array.from(container.querySelectorAll("nav section")).map((el) =>
@@ -995,7 +995,7 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
     expect(railHiddenPin.querySelector('[data-slot="v1-rail-section-pinned"]')).toBeNull();
   });
 
-  it("leads with Inbox and Chat, and puts agents & squads first in the bottom toolbar", async () => {
+  it("leads with Inbox, Work and Chat, and puts agents & squads first in the bottom toolbar", async () => {
     const { container, unmount } = renderV1Sidebar();
     await screen.findByText("Multica 1.0");
 
@@ -1004,6 +1004,7 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
     ).map((el) => [el.textContent?.trim(), el.getAttribute("href")]);
     expect(topLinks).toEqual([
       ["Inbox", "/acme/inbox"],
+      ["Work", "/acme/work"],
       ["Chat", "/acme/chat"],
       ["Docs", "/acme/docs"],
       ["Automation", "/acme/autopilots"],
@@ -1035,6 +1036,7 @@ describe("V1Sidebar (Plan 1: dynamic/static separation + independent Issues sect
   });
 
   it.each([
+    ["/acme/work", "Work"],
     ["/acme/chat", "Chat"],
     ["/acme/agents", "Agents & squads"],
     ["/acme/agents/ag-1", "Agents & squads"],
