@@ -65,6 +65,9 @@ const (
 	workComputerReady   = "ready"
 	workComputerOffline = "offline"
 	workComputerUpdate  = "update"
+	// workComputerBlocked: it runs the Multica server, or its owner turned
+	// results off there.
+	workComputerBlocked = "blocked"
 )
 
 type WorkComputer struct {
@@ -164,8 +167,13 @@ func (h *Handler) workComputers(ctx context.Context, member db.Member) ([]WorkCo
 			var meta struct {
 				Capabilities []string `json:"capabilities"`
 			}
-			if json.Unmarshal(row.Metadata, &meta) == nil && slices.Contains(meta.Capabilities, protocol.DaemonCapabilityBranchRunV1) {
-				c.State = workComputerReady
+			if json.Unmarshal(row.Metadata, &meta) == nil {
+				switch {
+				case slices.Contains(meta.Capabilities, protocol.DaemonCapabilityBranchRunOffV1):
+					c.State = workComputerBlocked
+				case slices.Contains(meta.Capabilities, protocol.DaemonCapabilityBranchRunV1):
+					c.State = workComputerReady
+				}
 			}
 		}
 		// Rows of one computer are neighbours, the online ones first.
@@ -289,6 +297,9 @@ func (h *Handler) OpenWorkRun(w http.ResponseWriter, r *http.Request) {
 		return
 	case workComputerUpdate:
 		writeErrorCode(w, http.StatusConflict, "computer_update", "update Multica on this computer to open results on it")
+		return
+	case workComputerBlocked:
+		writeErrorCode(w, http.StatusConflict, "computer_blocked", "results do not open on this computer")
 		return
 	}
 	if !h.requireMachineGrant(w, r, computer.runtime.ID) {
@@ -475,7 +486,13 @@ func (h *Handler) StopWorkRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !workRunEnded(run.Status) {
-		if err := h.stopWorkRun(r.Context(), run.WorkspaceID, run.ID, run.RuntimeID, "by_person"); err != nil {
+		// An offline computer cannot confirm. It stops the branch when it is
+		// back, or at the time limit, and the person is told that.
+		reason := "by_person"
+		if rt, err := h.Queries.GetAgentRuntime(r.Context(), run.RuntimeID); err != nil || rt.Status != "online" {
+			reason = "stop_pending"
+		}
+		if err := h.stopWorkRun(r.Context(), run.WorkspaceID, run.ID, run.RuntimeID, reason); err != nil {
 			h.workRunFailure(w, r, "stop", err)
 			return
 		}

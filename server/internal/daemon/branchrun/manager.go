@@ -40,18 +40,22 @@ const (
 	ReasonBranchMissing  = "branch_missing"
 	ReasonNoCommand      = "no_command"
 	ReasonScriptsChanged = "scripts_changed"
-	ReasonTooMany        = "too_many"
+	ReasonTooMany        = "full"
 	ReasonStartFailed    = "start_failed"
 	ReasonInstall        = "install_failed"
 	ReasonInstallTimeout = "install_timeout"
 	ReasonExited         = "exited"
 	ReasonNoPage         = "no_page"
-	ReasonExposed        = "exposed"
-	ReasonMemory         = "memory_limit"
-	ReasonProcesses      = "process_limit"
-	ReasonExpired        = "expired"
-	ReasonByPerson       = "by_person"
-	ReasonDaemonStopped  = "daemon_stopped"
+	// ReasonExposed: other devices could have reached a port of the run.
+	ReasonExposed   = "exposed"
+	ReasonMemory    = "memory_limit"
+	ReasonProcesses = "process_limit"
+	ReasonExpired   = "expired"
+	ReasonByPerson  = "by_person"
+	// ReasonNotHere: this computer runs the Multica server, or opening results
+	// was turned off on it.
+	ReasonNotHere       = "not_here"
+	ReasonDaemonStopped = "daemon_stopped"
 )
 
 const (
@@ -137,6 +141,8 @@ type Manager struct {
 	Report    func(State)
 	Tailscale Tailscale
 	Limits    Limits
+	// Browser finds the program that takes the pictures.
+	Browser func() (string, bool)
 
 	dir    string
 	logger *slog.Logger
@@ -149,7 +155,7 @@ type Manager struct {
 
 func NewManager(dir string, logger *slog.Logger) *Manager {
 	return &Manager{
-		Tailscale: tailscaleCLI{}, Limits: DefaultLimits, Report: func(State) {},
+		Tailscale: tailscaleCLI{}, Limits: DefaultLimits, Browser: findBrowser, Report: func(State) {},
 		dir: dir, logger: logger, runs: map[string]*run{},
 	}
 }
@@ -549,7 +555,7 @@ func (m *Manager) serve(ctx context.Context, r *run, commands Commands) error {
 				return err
 			}
 			if exposed(port) {
-				return failure{reason: ReasonExposed}
+				return exposedFailure(port)
 			}
 		}
 	}
@@ -604,7 +610,7 @@ func (m *Manager) awaitPage(ctx context.Context, t *tree, port int, out *os.File
 		case <-tick.C:
 		}
 		if exposed(port) {
-			return failure{reason: ReasonExposed}
+			return exposedFailure(port)
 		}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://localhost:%d/", port), nil)
 		req.Header.Set("Accept", "text/html,*/*")
@@ -644,13 +650,21 @@ func (m *Manager) check(t *tree, out *os.File) error {
 	case memory > m.Limits.Memory:
 		return failure{reason: ReasonMemory}
 	}
+	// A branch may start more than the page, such as an API beside it.
+	if port := t.openPort(); port != 0 {
+		return exposedFailure(port)
+	}
 	return nil
+}
+
+func exposedFailure(port int) failure {
+	return failure{reason: ReasonExposed, detail: fmt.Sprintf("port %d", port)}
 }
 
 // picture takes the image the card shows. Without one the card says so; a run
 // does not fail over it.
 func (m *Manager) picture(ctx context.Context, r *run, url string, expires time.Time) {
-	browser, ok := findBrowser()
+	browser, ok := m.Browser()
 	if !ok {
 		return
 	}

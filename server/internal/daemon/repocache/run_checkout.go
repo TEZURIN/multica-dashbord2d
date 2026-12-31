@@ -13,7 +13,7 @@ var ErrCommitMissing = errors.New("commit not found in the repository")
 
 // CreateRunCheckout checks one commit out into dest, which must not exist, as
 // a clone of its own. Code that runs there can change its git configuration
-// without reaching the cache that agents check out from.
+// or its object files without reaching the cache that agents check out from.
 func (c *Cache) CreateRunCheckout(ctx context.Context, workspaceID, repoURL, commit, dest string) error {
 	if !fullObjectID.MatchString(commit) {
 		return ErrCommitMissing
@@ -45,6 +45,6 @@ func (c *Cache) CreateRunCheckout(ctx context.Context, workspaceID, repoURL, com
 	if _, err := os.Lstat(dest); !os.IsNotExist(err) {
 		return fmt.Errorf("%w: %s", ErrCheckoutPathTaken, dest)
 	}
-	_, err = createIsolatedCheckoutContext(ctx, barePath, repoURL, dest, "multica-result", commit, commit, "", nil)
+	_, err = createIsolatedCheckoutContext(ctx, barePath, repoURL, dest, "multica-result", commit, commit, "", nil, true)
 	return err
 }

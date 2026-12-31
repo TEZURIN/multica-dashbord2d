@@ -69,6 +69,8 @@ type branchRunClient interface {
 type branchRunService struct {
 	manager *branchrun.Manager
 	client  branchRunClient
+	// allowed is asked again for every result: a server can move here later.
+	allowed func(context.Context) bool
 	logger  *slog.Logger
 
 	mu        sync.Mutex
@@ -90,7 +92,7 @@ func (d *Daemon) newBranchRunService(client branchRunClient) *branchRunService {
 	}
 	s := &branchRunService{
 		manager: branchrun.NewManager(filepath.Join(d.cfg.WorkspacesRoot, ".branch-runs", "v1"), d.logger),
-		client:  client, logger: d.logger,
+		client:  client, allowed: d.branchRunsAllowed, logger: d.logger,
 		recovered: make(chan struct{}), reports: make(chan branchrun.State, 64), last: map[string]branchrun.State{},
 		claiming: map[string]bool{}, claimAgain: map[string]bool{},
 	}
@@ -272,10 +274,16 @@ func (s *branchRunService) carryOut(ctx context.Context, runtimeID string, cmd B
 	switch cmd.Action {
 	case "prepare":
 		// How it goes is reported on the run; the command is only the request.
-		go s.manager.Prepare(ctx, branchrun.Request{
-			RunID: cmd.RunID, Owner: runtimeID, WorkspaceID: cmd.WorkspaceID, RepoURL: cmd.RepoURL,
-			Branch: cmd.Branch, Commit: cmd.Commit, AppOrigin: cmd.AppOrigin,
-		})
+		go func() {
+			if !s.allowed(ctx) {
+				s.reports <- branchrun.State{RunID: cmd.RunID, Owner: runtimeID, Status: branchrun.StatusFailed, Reason: branchrun.ReasonNotHere}
+				return
+			}
+			s.manager.Prepare(ctx, branchrun.Request{
+				RunID: cmd.RunID, Owner: runtimeID, WorkspaceID: cmd.WorkspaceID, RepoURL: cmd.RepoURL,
+				Branch: cmd.Branch, Commit: cmd.Commit, AppOrigin: cmd.AppOrigin,
+			})
+		}()
 		return "", nil
 	case "start":
 		return "", s.manager.Start(ctx, cmd.RunID, branchrun.Commands{Install: cmd.Install, Start: cmd.Start, ScriptsHash: cmd.ScriptsHash})

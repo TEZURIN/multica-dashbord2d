@@ -253,6 +253,7 @@
   },
   "result": {
     "open": "Ouvrir",
+    "open_for": "Ouvrir le résultat de {{task}}",
     "idle": "Non démarré",
     "phone": "Obtenir un lien Tailscale à usage unique",
     "unshare": "Couper l’accès mobile",
@@ -271,7 +272,8 @@
     "computer": {
       "ready": "Préparer la branche",
       "offline": "Hors ligne",
-      "update": "Mettre à jour Multica"
+      "update": "Mettre à jour Multica",
+      "blocked": "Indisponible ici"
     },
     "states": {
       "preparing": "Préparation",
@@ -284,6 +286,27 @@
       "unreachable": "Ordinateur hors ligne",
       "unanswered": "Sans réponse",
       "unknown": "Inconnu"
+    },
+    "none": "Aucune commande de démarrage trouvée. Saisissez-en une, sinon cette branche ne peut pas être affichée.",
+    "reasons": {
+      "branch_missing": "Ce commit n’est pas dans le dépôt. La branche a peut-être été supprimée ou se trouve dans un fork.",
+      "checkout_failed": "Cet ordinateur n’a pas pu récupérer la branche. Vérifiez son accès Git au dépôt.",
+      "no_command": "Aucune commande de démarrage n’a été indiquée : cette branche ne peut pas être affichée.",
+      "invalid_plan": "Le projet contient trop de scripts pour tous les montrer avant l’approbation : rien n’a été exécuté.",
+      "scripts_changed": "Les scripts du projet ont changé depuis que vous les avez vus. Préparez de nouveau la branche.",
+      "full": "Trois résultats sont déjà ouverts sur cet ordinateur. Arrêtez-en un d’abord.",
+      "start_failed": "La commande de démarrage n’a pas pu s’exécuter.",
+      "exited": "La commande de démarrage s’est terminée.",
+      "install_failed": "La commande d’installation a échoué.",
+      "install_timeout": "L’installation a duré plus de 15 minutes.",
+      "no_page": "La branche a démarré mais n’a affiché aucune page en 5 minutes. Elle doit utiliser le port indiqué dans PORT.",
+      "exposed": "Arrêté, car d’autres appareils pouvaient y accéder. Faites-le écouter uniquement sur 127.0.0.1.",
+      "memory_limit": "Arrêté, car il utilisait trop de mémoire.",
+      "process_limit": "Arrêté, car il a lancé trop de processus.",
+      "not_here": "Les résultats ne s’ouvrent pas sur l’ordinateur qui héberge le serveur Multica, ni là où cela a été désactivé.",
+      "expired": "Le temps est écoulé. Une branche sans réponse se ferme après 30 minutes, une branche en cours après 2 heures.",
+      "daemon_stopped": "Multica a été fermé sur cet ordinateur.",
+      "stop_pending": "Cet ordinateur est hors ligne. Il arrêtera la branche à son retour, ou quand le temps sera écoulé."
     }
   },
   "point": {
