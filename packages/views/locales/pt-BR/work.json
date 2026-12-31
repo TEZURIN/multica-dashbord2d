@@ -253,6 +253,7 @@
   },
   "result": {
     "open": "Abrir",
+    "open_for": "Abrir o resultado de {{task}}",
     "idle": "Não iniciado",
     "phone": "Gerar link de uso único do Tailscale",
     "unshare": "Desativar acesso pelo celular",
@@ -271,7 +272,8 @@
     "computer": {
       "ready": "Preparar branch",
       "offline": "Offline",
-      "update": "Atualizar Multica"
+      "update": "Atualizar Multica",
+      "blocked": "Indisponível aqui"
     },
     "states": {
       "preparing": "Preparando",
@@ -284,6 +286,27 @@
       "unreachable": "Computador offline",
       "unanswered": "Sem resposta",
       "unknown": "Desconhecido"
+    },
+    "none": "Nenhum comando de início foi encontrado. Informe um; sem ele, esta branch não pode ser exibida.",
+    "reasons": {
+      "branch_missing": "Este commit não está no repositório. A branch pode ter sido excluída ou estar em um fork.",
+      "checkout_failed": "Este computador não conseguiu obter a branch. Confira o acesso dele ao repositório pelo Git.",
+      "no_command": "Nenhum comando de início foi informado, então esta branch não pode ser exibida.",
+      "invalid_plan": "O projeto tem scripts demais para mostrar todos antes da aprovação, então nada foi executado.",
+      "scripts_changed": "Os scripts do projeto mudaram depois que você os viu. Prepare a branch de novo.",
+      "full": "Já há três resultados abertos neste computador. Pare um primeiro.",
+      "start_failed": "Não foi possível executar o comando de início.",
+      "exited": "O comando de início terminou.",
+      "install_failed": "O comando de instalação falhou.",
+      "install_timeout": "A instalação levou mais de 15 minutos.",
+      "no_page": "A branch iniciou, mas não mostrou nenhuma página em 5 minutos. Ela precisa usar a porta em PORT.",
+      "exposed": "Parado porque outros dispositivos podiam acessar. Faça com que escute somente em 127.0.0.1.",
+      "memory_limit": "Parado porque usou memória demais.",
+      "process_limit": "Parado porque iniciou processos demais.",
+      "not_here": "Os resultados não abrem no computador que executa o servidor do Multica nem onde isso foi desativado.",
+      "expired": "O tempo acabou. Uma branch sem resposta fecha após 30 minutos; uma em execução, após 2 horas.",
+      "daemon_stopped": "O Multica foi fechado nesse computador.",
+      "stop_pending": "Esse computador está offline. Ele vai parar a branch quando voltar ou quando o tempo acabar."
     }
   }
 }

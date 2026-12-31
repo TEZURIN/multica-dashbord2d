@@ -253,6 +253,7 @@
   },
   "result": {
     "open": "Open",
+    "open_for": "Open the result of {{task}}",
     "idle": "Not started",
     "phone": "Get a one-time Tailscale link",
     "unshare": "Turn off phone access",
@@ -271,7 +272,8 @@
     "computer": {
       "ready": "Prepare branch",
       "offline": "Offline",
-      "update": "Update Multica"
+      "update": "Update Multica",
+      "blocked": "Not available here"
     },
     "states": {
       "preparing": "Preparing",
@@ -284,6 +286,27 @@
       "unreachable": "Computer offline",
       "unanswered": "No response",
       "unknown": "Unknown"
+    },
+    "none": "No start command was found. Enter one, otherwise this branch cannot be shown.",
+    "reasons": {
+      "branch_missing": "This commit is not in the repository. The branch may have been deleted, or it lives in a fork.",
+      "checkout_failed": "This computer could not get the branch. Check its Git access to the repository.",
+      "no_command": "No start command was given, so this branch cannot be shown.",
+      "invalid_plan": "The project has too many scripts to show them all for approval, so nothing ran.",
+      "scripts_changed": "The project scripts changed after you saw them. Prepare the branch again.",
+      "full": "Three results are already open on this computer. Stop one first.",
+      "start_failed": "The start command could not run.",
+      "exited": "The start command ended.",
+      "install_failed": "The install command failed.",
+      "install_timeout": "Installing took longer than 15 minutes.",
+      "no_page": "The branch started but showed no page within 5 minutes. It has to use the port in PORT.",
+      "exposed": "Stopped, because other devices could reach it. Make it listen on 127.0.0.1 only.",
+      "memory_limit": "Stopped, because it used too much memory.",
+      "process_limit": "Stopped, because it started too many processes.",
+      "not_here": "Results do not open on the computer that runs the Multica server, or where this was turned off.",
+      "expired": "Time is up. An unanswered branch closes after 30 minutes, a running one after 2 hours.",
+      "daemon_stopped": "Multica was closed on that computer.",
+      "stop_pending": "That computer is offline. It stops the branch when it is back, or when the time is up."
     }
   }
 }

@@ -316,14 +316,20 @@ export const WorkCard = memo(function WorkCard({
           <span className="truncate">{node.proposed ? t(($) => $.propose.state) : label(state.kind)}</span>
         )}
       </div>
+      {!collapsed && openPRs.length > 0 && (
+        <RunResult title={issue.title} prs={openPRs} far={far}>
+          <span className="min-w-0 truncate">
+            <LastMessage node={node} />
+          </span>
+        </RunResult>
+      )}
       {!far && !collapsed && (
         <>
-          <div className="flex min-w-0 items-center gap-1.5">
-            {openPRs.length > 0 && <RunResult prs={openPRs} />}
+          {openPRs.length === 0 && (
             <div className="truncate text-label text-muted-foreground">
               <LastMessage node={node} />
             </div>
-          </div>
+          )}
           {node.proposed ? (
             <div data-work-control="" className="relative z-1 mt-auto flex w-fit gap-1.5 pb-2">
               <Button size="xs" disabled={deciding} onClick={() => onDecide(issue.id, true)}>

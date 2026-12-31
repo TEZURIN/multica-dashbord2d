@@ -253,6 +253,7 @@
   },
   "result": {
     "open": "開啟",
+    "open_for": "開啟 {{task}} 的結果",
     "idle": "尚未啟動",
     "phone": "取得一次性 Tailscale 連結",
     "unshare": "關閉手機存取",
@@ -271,7 +272,8 @@
     "computer": {
       "ready": "準備分支",
       "offline": "離線",
-      "update": "更新 Multica"
+      "update": "更新 Multica",
+      "blocked": "此處無法使用"
     },
     "states": {
       "preparing": "準備中",
@@ -284,6 +286,27 @@
       "unreachable": "電腦離線",
       "unanswered": "未回應",
       "unknown": "未知"
+    },
+    "none": "找不到啟動命令。請輸入一個，否則無法顯示此分支。",
+    "reasons": {
+      "branch_missing": "儲存庫中沒有此提交。分支可能已刪除，或位於複刻儲存庫中。",
+      "checkout_failed": "這台電腦無法取得該分支。請檢查它對儲存庫的 Git 存取權限。",
+      "no_command": "沒有啟動命令，因此無法顯示此分支。",
+      "invalid_plan": "專案指令碼過多，無法在核准前全部顯示，因此未執行任何內容。",
+      "scripts_changed": "你檢視之後專案指令碼有所變更。請重新準備分支。",
+      "full": "這台電腦上已開啟三個結果。請先停止一個。",
+      "start_failed": "無法執行啟動命令。",
+      "exited": "啟動命令已結束。",
+      "install_failed": "安裝命令失敗。",
+      "install_timeout": "安裝超過了 15 分鐘。",
+      "no_page": "分支已啟動，但 5 分鐘內沒有顯示頁面。它必須使用 PORT 中的連接埠。",
+      "exposed": "已停止，因為其他裝置可以存取它。請讓它只監聽 127.0.0.1。",
+      "memory_limit": "已停止，因為占用過多記憶體。",
+      "process_limit": "已停止，因為啟動的處理程序過多。",
+      "not_here": "在執行 Multica 伺服器的電腦上，或已關閉此功能的電腦上，無法開啟結果。",
+      "expired": "時間已到。未答覆的分支會在 30 分鐘後關閉，執行中的分支會在 2 小時後關閉。",
+      "daemon_stopped": "那台電腦上的 Multica 已關閉。",
+      "stop_pending": "那台電腦處於離線狀態。它會在恢復連線或時間到時停止該分支。"
     }
   }
 }

@@ -6741,7 +6741,7 @@ export const WorkRunsSchema = z.object({
   computers: lenientArray(z.object({
     id: z.string().min(1),
     name: z.string(),
-    state: z.enum(["ready", "offline", "update"]).catch("update"),
+    state: z.enum(["ready", "offline", "update", "blocked"]).catch("update"),
   }).loose()),
   runs: lenientArray(z.object({
     id: z.string().min(1),
