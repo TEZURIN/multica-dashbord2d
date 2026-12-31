@@ -596,6 +596,12 @@ export class TestApiClient {
     return await res.json() as {id: string; status: string; description: string | null; description_revision?: number};
   }
 
+  /** What `multica issue metadata set` sends. */
+  async setIssueMetadata(id: string, key: string, value: string | number | boolean) {
+    const res = await this.authedFetch(`/api/issues/${id}/metadata/${key}`, { method: "PUT", body: JSON.stringify({ value }) });
+    if (!res.ok) throw new Error(`set issue metadata: ${res.status}`);
+  }
+
   /** The local edit `multica issue edit-description` sends. */
   async editIssueDescription(id: string, oldText: string, newText: string) {
     const res = await this.authedFetch(`/api/issues/${id}/description/edits`, {

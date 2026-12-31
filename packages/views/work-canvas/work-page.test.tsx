@@ -28,11 +28,12 @@ const h = vi.hoisted(() => {
   };
   return {
     nav,
-    tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown },
+    tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0 },
     api: { getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
+    update: vi.fn(),
     comment: vi.fn(),
   };
 });
@@ -81,6 +82,7 @@ vi.mock("@multica/core/issues/canonical-id", async (importOriginal) => ({
 vi.mock("@multica/core/issues/mutations", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@multica/core/issues/mutations")>()),
   useCreateIssue: () => ({ mutateAsync: h.create }),
+  useUpdateIssue: () => ({ mutateAsync: h.update }),
   useCancelIssueRun: () => ({ mutateAsync: h.cancel, isPending: false }),
   useRetryIssueRun: () => ({ mutateAsync: h.retry, isPending: false }),
   useCreateComment: (issueId: string) => ({
@@ -117,6 +119,8 @@ vi.mock("./use-work-tree", async (importOriginal) => ({
     releases: h.tree.releases,
     shared: h.tree.shared,
     sharedOf: h.tree.sharedOf,
+    clashes: h.tree.clashes,
+    unchecked: h.tree.unchecked,
     total: h.tree.nodes.length + h.tree.hidden,
     hidden: h.tree.hidden,
     isLoading: false,
@@ -151,6 +155,7 @@ const node = (number: number, patch: Partial<WorkNode> = {}, fields: Partial<Iss
   pullRequests: [],
   inNext: [],
   shared: false,
+  proposed: false,
   read: false,
   ...patch,
 });
@@ -178,9 +183,11 @@ async function renderPage() {
 
 beforeEach(() => {
   h.nav.path = "/acme/work";
-  h.tree = { nodes: [node(1), node(2, {}, { parent_issue_id: "i1" }), node(3)], hidden: 0, releases: undefined, shared: [], sharedOf: undefined };
+  h.tree = { nodes: [node(1), node(2, {}, { parent_issue_id: "i1" }), node(3)], hidden: 0, releases: undefined, shared: [], sharedOf: undefined, clashes: [], unchecked: 0 };
   for (const method of Object.values(h.api)) method.mockReset();
   h.create.mockReset();
+  h.comment.mockReset();
+  h.update.mockReset();
   h.create.mockImplementation(async (data: { title: string }) => issue(90, { title: data.title }));
   useWorkTreeStore.setState({ folded: [], offsets: {}, agentId: null });
   // A canvas large enough to show the small test tree at full size.
@@ -274,7 +281,7 @@ describe("the tree", () => {
   });
 
   it("invents no release, and says when issues are left out", async () => {
-    h.tree = { nodes: [node(1, { finished: true, state: { kind: "merged", tone: "ok" } })], hidden: 12, releases: undefined, shared: [], sharedOf: undefined };
+    h.tree = { nodes: [node(1, { finished: true, state: { kind: "merged", tone: "ok" } })], hidden: 12, releases: undefined, shared: [], sharedOf: undefined, clashes: [], unchecked: 0 };
     await renderPage();
     expect(screen.getByText("Releases are not loaded")).toBeInTheDocument();
     expect(screen.getByText("Merged: 1")).toBeInTheDocument();
@@ -727,5 +734,100 @@ describe("shared pull requests", () => {
     expect(within(card(3)).queryByRole("button", { name: "Assemble" })).toBeNull();
     fireEvent.click(within(card(1)).getByRole("button", { name: "Assemble" }));
     expect((await screen.findAllByRole("listitem")).map((item) => item.textContent)).toEqual(["#7 Change 7", "#8 Change 8"]);
+  });
+});
+
+describe("clashes", () => {
+  const clash = (patch: object = {}) => ({
+    id: "i1:i2",
+    kind: "lines",
+    files: [{ path: "src/editor/theme.ts", kind: "lines", line: 40 }, { path: "logo.png", kind: "file", line: 0 }],
+    file_count: 3,
+    sides: [{ cardId: "i1", pullRequestId: "pr-7" }, { cardId: "i2", pullRequestId: "pr-9" }],
+    ...patch,
+  });
+  const label = () => document.querySelector<HTMLElement>("[data-work-clash]")!;
+  beforeEach(() => {
+    h.tree.sharedOf = new Map();
+    h.tree.clashes = [clash()];
+    h.tree.nodes = [
+      node(1, { pullRequests: [summary(7, 1)], changed: 900 }),
+      node(2, { pullRequests: [summary(8, 2), summary(9, 2)], changed: 20 }),
+      node(3),
+    ];
+  });
+
+  it("names the place, and merges the smaller one first", async () => {
+    h.api.getWorkMerge.mockResolvedValue(preview());
+    await renderPage();
+    expect(label()).toHaveTextContent("Same lines: theme.ts +2");
+    fireEvent.click(label());
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("MUL-2 and MUL-1 change the same lines");
+    expect(within(dialog).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "src/editor/theme.tsAround line 40",
+      "logo.pngOnly the file is known to be the same, not the lines.",
+      "More files: 1",
+    ]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Merge MUL-2 first" }));
+    // The pull request that is meant, not the oldest of that issue.
+    await waitFor(() => expect(h.api.getWorkMerge).toHaveBeenCalledWith("pr-9"));
+    expect(h.api.mergeWork).not.toHaveBeenCalled();
+  });
+
+  it("combines just the two that overlap", async () => {
+    h.tree.clashes = [clash({ kind: "file", file_count: 1 })];
+    await renderPage();
+    expect(label()).toHaveTextContent("Same file: theme.ts");
+    fireEvent.click(label());
+    fireEvent.click(await screen.findByRole("button", { name: "Combine" }));
+    await waitFor(() => expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["#7 Change 7", "#9 Change 9"]));
+  });
+
+  it("shows no line inside a folded branch, and says what was not checked", async () => {
+    h.tree.nodes = [node(1, { pullRequests: [summary(7, 1)] }), node(2, { pullRequests: [summary(9, 2)] }, { parent_issue_id: "i1" })];
+    h.tree.unchecked = 4;
+    useWorkTreeStore.setState({ folded: ["i1"] });
+    await renderPage();
+    expect(label()).not.toBeVisible();
+    expect(screen.getByText("Not checked for overlaps: 4")).toBeVisible();
+  });
+});
+
+describe("splitting a task", () => {
+  it("asks an agent for a proposal only after a confirmation", async () => {
+    h.comment.mockResolvedValue({});
+    await renderPage();
+    fireEvent.click(within(card(3)).getByRole("button", { name: "Split" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("None of them starts before you accept it.");
+    expect(h.comment).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ask the agent" }));
+    await waitFor(() => expect(h.comment).toHaveBeenCalledOnce());
+    expect(h.comment.mock.calls[0]).toEqual(["i3", expect.stringContaining("--key proposal --value true")]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("starts or removes proposals when a person decides", async () => {
+    const proposed = (number: number, fields = {}) =>
+      node(number, { proposed: true }, { parent_issue_id: "i1", assignee_id: null, assignee_type: null, creator_type: "agent", creator_id: "agent-1", ...fields });
+    h.tree.nodes = [node(1), proposed(2), proposed(3, { assignee_type: "member", assignee_id: "me" }), proposed(4)];
+    h.update.mockImplementation(async ({ id }: { id: string }) => {
+      if (id === "i2") throw new Error("no");
+    });
+    await renderPage();
+    expect(within(card(1)).queryByRole("button", { name: "Split" })).toBeNull();
+    expect(card(4).querySelector("[data-work-port]")).toBeNull();
+    fireEvent.click(within(card(4)).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(h.update).toHaveBeenCalledExactlyOnceWith({ id: "i4", status: "cancelled" }));
+
+    h.update.mockClear();
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Accept all: 3" }));
+    await waitFor(() => expect(h.update).toHaveBeenCalledTimes(3));
+    expect(h.update.mock.calls.slice(0, 2).map(([input]) => input)).toEqual([
+      { id: "i2", status: "todo", assignee_type: "agent", assignee_id: "agent-1" },
+      { id: "i3", status: "todo" },
+    ]);
+    await waitFor(() => expect(within(card(1)).getByRole("button", { name: "Accept all: 3" })).toBeEnabled());
   });
 });

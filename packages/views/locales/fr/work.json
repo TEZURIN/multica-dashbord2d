@@ -225,5 +225,30 @@
       "failed": "Cela n'a pas fonctionné. Rien n'a été modifié.",
       "unclear": "Impossible de savoir si cela a fonctionné. Regardez l'arbre avant de réessayer."
     }
+  },
+  "clash": {
+    "lines": "Mêmes lignes : {{file}}",
+    "file": "Même fichier : {{file}}",
+    "title_lines": "{{first}} et {{second}} modifient les mêmes lignes",
+    "title_file": "{{first}} et {{second}} modifient le même fichier",
+    "about_lines": "Si {{second}} est fusionnée en second, elle sera probablement en conflit et devra d'abord être mise à jour.",
+    "about_file": "Git pourra peut-être fusionner les deux. Sinon, {{second}} devra d'abord être mise à jour.",
+    "at_line": "Vers la ligne {{line}}",
+    "lines_unknown": "On sait seulement que le fichier est le même, pas les lignes.",
+    "more": "Autres fichiers : {{count}}",
+    "merge_first": "Fusionner d'abord {{first}}",
+    "unchecked": "Chevauchements non vérifiés : {{count}}"
+  },
+  "propose": {
+    "state": "Proposition",
+    "accept": "Accepter",
+    "remove": "Supprimer",
+    "accept_all": "Tout accepter : {{count}}",
+    "title": "Diviser {{issue}} en sous-tâches ?",
+    "about": "Un agent propose des sous-tâches dans l'arbre. Aucune ne démarre avant que vous l'acceptiez.",
+    "submit": "Demander à l'agent",
+    "asked": "L'agent prépare une proposition",
+    "failed": "Cela n'a pas fonctionné pour : {{names}}",
+    "request": "Propose comment diviser cette tâche en sous-tâches qui peuvent chacune être faites et revues séparément. Contente-toi de les proposer :\n\n- Crée chacune avec cette tâche comme parente, le statut `backlog` et personne d'assigné.\n- Marque-la ensuite avec `multica issue metadata set <issue> --key {{key}} --value true`.\n- N'en démarre aucune. Une personne accepte ou supprime chacune sur la page Travail."
   }
 }

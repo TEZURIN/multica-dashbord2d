@@ -29,6 +29,12 @@ export interface StageCard {
   joins: "solid" | "loose" | null;
 }
 
+/** A dotted line between two cards, beside the lines of the tree. */
+export interface StageClash {
+  id: string;
+  cards: readonly [string, string];
+}
+
 interface Point {
   x: number;
   y: number;
@@ -50,6 +56,7 @@ interface Body extends Point {
 
 /** Elements one card owns on the stage. */
 type CardPart = "card" | "branch" | "release" | "spark" | "alert";
+type ClashPart = "clash" | "clash-label";
 type StagePart = "viewport" | "world" | "next" | "pull" | "popover";
 
 const EASE_CARDS = 7;
@@ -66,6 +73,28 @@ const LOOSE_GAP = 9;
 const downLine = ({ joinedBy, lines }: PlacedCard) => (joinedBy ? lines.join : lines.release);
 const smooth = (value: number) => value * value * (3 - 2 * value);
 
+/** Labels on the tree are not drawn smaller than this. */
+const LABEL_ZOOM = 0.8;
+
+/**
+ * The curve between two cards: under both when they stand side by side, else
+ * from the side of the lower one up to the higher one.
+ */
+function clashCurve(a: Body, b: Body): [Point, Point, Point] {
+  const [low, high] = a.y > b.y ? [a, b] : [b, a];
+  const right = low.x < high.x;
+  const at = (x: number, y: number) => ({ x, y });
+  const under = high.y + high.height;
+  if (low.y - high.y < 90) {
+    const from = at(low.x + M.cardWidth * (right ? 0.72 : 0.28), low.y + low.height);
+    const to = at(high.x + M.cardWidth * (right ? 0.28 : 0.72), under);
+    return [from, at((from.x + to.x) / 2, Math.max(from.y, to.y) + 60), to];
+  }
+  const from = at(low.x + (right ? M.cardWidth : 0), low.y + low.height * 0.45);
+  const to = at(high.x + M.cardWidth * (right ? 0.3 : 0.7), under);
+  return [from, at(to.x + (right ? 30 : -30), Math.max(from.y, to.y + 46)), to];
+}
+
 /**
  * Moves the tree: every card, line and the camera ease towards where the
  * layout says they belong. It writes styles straight to the elements, so a
@@ -81,6 +110,7 @@ export class TreeStage {
   private cameraTarget: TreeCamera | null = null;
   private layout: TreeLayout | null = null;
   private cards: readonly StageCard[] = [];
+  private clashes: readonly StageClash[] = [];
   private bodies = new Map<string, Body>();
   private spawns = new Map<string, Point>();
   private parts = new Map<string, HTMLElement | SVGElement>();
@@ -95,7 +125,7 @@ export class TreeStage {
 
   /** A stable ref callback for one element of the stage. */
   ref(part: StagePart): (element: HTMLElement | SVGElement | null) => void;
-  ref(part: CardPart, id: string): (element: HTMLElement | SVGElement | null) => void;
+  ref(part: CardPart | ClashPart, id: string): (element: HTMLElement | SVGElement | null) => void;
   ref(part: string, id = "") {
     const key = `${part}:${id}`;
     let ref = this.refs.get(key);
@@ -111,7 +141,7 @@ export class TreeStage {
     return ref;
   }
 
-  private part(part: CardPart | StagePart, id = "") {
+  private part(part: CardPart | ClashPart | StagePart, id = "") {
     return this.parts.get(`${part}:${id}`);
   }
 
@@ -126,8 +156,13 @@ export class TreeStage {
   }
 
   /** New places and looks. The first tree appears in place; later cards grow. */
-  update(layout: TreeLayout, cards: readonly StageCard[]) {
+  update(layout: TreeLayout, cards: readonly StageCard[], clashes: readonly StageClash[] = []) {
     const first = this.layout === null;
+    for (const { id } of this.clashes) {
+      if (clashes.some((clash) => clash.id === id)) continue;
+      for (const part of ["clash", "clash-label"]) this.refs.delete(`${part}:${id}`);
+    }
+    this.clashes = clashes;
     this.layout = layout;
     this.cards = cards;
     const present = new Set(cards.map((card) => card.id));
@@ -279,6 +314,7 @@ export class TreeStage {
       viewport.style.backgroundPosition = `${x}px ${y}px`;
     }
     this.placePopover();
+    this.drawClashes();
     this.onCamera?.();
     return this.cameraTarget !== null;
   }
@@ -348,6 +384,7 @@ export class TreeStage {
       body.release = bend(body.release, downLine(place), lineRate);
     }
     for (const card of this.cards) this.draw(card, layout);
+    this.drawClashes();
     this.drawPull();
     return moving;
   }
@@ -411,6 +448,32 @@ export class TreeStage {
         release.setAttribute("stroke-width", String(solid ? body.width : 2));
         release.setAttribute("stroke-dasharray", solid ? "1 1" : `${LOOSE_DASH / length} ${LOOSE_GAP / length}`);
         release.setAttribute("stroke-dashoffset", String(solid ? 1 - smooth(body.joined) : 0));
+      }
+    }
+  }
+
+  private drawClashes() {
+    const { layout } = this;
+    if (!layout) return;
+    for (const { id, cards } of this.clashes) {
+      const path = this.part("clash", id);
+      const label = this.part("clash-label", id) as HTMLElement | undefined;
+      // A folded card is drawn by the one it is folded into.
+      const [a, b] = cards.map((card) => this.bodies.get(layout.cards.get(card)?.foldedInto ?? card));
+      const opacity = a && b && a !== b ? Math.min(a.opacity, b.opacity) : 0;
+      path?.setAttribute("opacity", String(opacity));
+      if (label) {
+        label.style.opacity = String(opacity);
+        label.style.visibility = opacity < 0.02 ? "hidden" : "";
+      }
+      if (!a || !b || a === b) continue;
+      const [from, bend, to] = clashCurve(a, b);
+      path?.setAttribute("d", `M${from.x} ${from.y}Q${bend.x} ${bend.y} ${to.x} ${to.y}`);
+      if (label) {
+        // On the middle of the curve, and still readable from afar.
+        const at = { x: (from.x + 2 * bend.x + to.x) / 4, y: (from.y + 2 * bend.y + to.y) / 4 };
+        const scale = Math.max(1, LABEL_ZOOM / this.camera.zoom);
+        label.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%) scale(${scale})`;
       }
     }
   }

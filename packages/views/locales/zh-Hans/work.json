@@ -225,5 +225,30 @@
       "failed": "操作未成功，没有任何改动。",
       "unclear": "无法确认是否成功。请先查看树状图，再决定是否重试。"
     }
+  },
+  "clash": {
+    "lines": "相同的行：{{file}}",
+    "file": "相同的文件：{{file}}",
+    "title_lines": "{{first}} 和 {{second}} 修改了相同的行",
+    "title_file": "{{first}} 和 {{second}} 修改了同一个文件",
+    "about_lines": "如果后合并 {{second}}，它很可能会有冲突，需要先更新。",
+    "about_file": "Git 也许能合并两者。如果不能，需要先更新 {{second}}。",
+    "at_line": "第 {{line}} 行附近",
+    "lines_unknown": "只知道文件相同，不知道行是否相同。",
+    "more": "其他文件：{{count}}",
+    "merge_first": "先合并 {{first}}",
+    "unchecked": "未检查是否重叠：{{count}}"
+  },
+  "propose": {
+    "state": "提议",
+    "accept": "接受",
+    "remove": "移除",
+    "accept_all": "全部接受：{{count}}",
+    "title": "将 {{issue}} 拆分为子任务？",
+    "about": "智能体会在树状图上提出子任务。在你接受之前，不会开始任何一个。",
+    "submit": "让智能体提议",
+    "asked": "智能体正在准备提议",
+    "failed": "以下操作未成功：{{names}}",
+    "request": "请提议如何把此任务拆分为可以各自完成和审查的子任务。只做提议：\n\n- 创建每个子任务时，以此任务为父任务，状态为 `backlog`，不分配负责人。\n- 然后用 `multica issue metadata set <issue> --key {{key}} --value true` 标记它。\n- 不要开始任何一个。由人在工作页面上逐个接受或移除。"
   }
 }

@@ -19,12 +19,14 @@ import {
   layoutWorkTree,
   lineWidth,
   useWorkTreeStore,
+  type CardClash,
   type TreeOffset,
 } from "@multica/core/work-tree";
 import { buttonVariants } from "@multica/ui/components/ui/button";
 import { cn } from "@multica/ui/lib/utils";
 import { useT } from "../i18n";
 import { useReleaseLabel } from "./release-dialogs";
+import { ClashLabel } from "./clash";
 import { AlertBadge, WorkCard, lineColor } from "./work-card";
 import type { StageCard, TreeStage } from "./tree-stage";
 import { SharedCard } from "./shared-card";
@@ -60,6 +62,10 @@ export interface PullEnd {
 export interface WorkCanvasProps {
   nodes: readonly WorkNode[];
   shared: readonly SharedNode[];
+  clashes: readonly CardClash[];
+  /** What a card is called in a sentence. */
+  nameOf: (id: string) => string;
+  onClash: (id: string) => void;
   /** The shared card being updated, if any. */
   updatingShared: string | null;
   releases: WorkReleases | undefined;
@@ -82,6 +88,10 @@ export interface WorkCanvasProps {
   /** Cards whose branch can become one shared pull request. */
   assemblable: ReadonlySet<string>;
   onAssemble: (id: string) => void;
+  onSplit: (id: string) => void;
+  onDecide: (id: string, accept: boolean) => void;
+  /** Cards whose proposals are being accepted or removed. */
+  deciding: ReadonlySet<string>;
   onSplitShared: (id: string) => void;
   onUpdateShared: (id: string) => void;
   onNextRelease: () => void;
@@ -94,6 +104,9 @@ export interface WorkCanvasProps {
 export function WorkCanvas({
   nodes,
   shared,
+  clashes,
+  nameOf,
+  onClash,
   updatingShared,
   releases,
   stage,
@@ -109,6 +122,9 @@ export function WorkCanvas({
   toCard,
   assemblable,
   onAssemble,
+  onSplit,
+  onDecide,
+  deciding,
   onSplitShared,
   onUpdateShared,
   onNextRelease,
@@ -153,6 +169,18 @@ export function WorkCanvas({
   const layout = useMemo(() => layoutWorkTree({ cards, folded, offsets }), [cards, folded, offsets]);
 
   const waiting = useMemo(() => new Set(nodes.filter((node) => node.waits).map((node) => node.issue.id)), [nodes]);
+  const proposals = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { issue, proposed } of nodes) {
+      const parent = issue.parent_issue_id;
+      if (proposed && parent) counts.set(parent, (counts.get(parent) ?? 0) + 1);
+    }
+    return counts;
+  }, [nodes]);
+  const stageClashes = useMemo(
+    () => clashes.map(({ id, sides: [a, b] }) => ({ id, cards: [a.cardId, b.cardId] as const })),
+    [clashes],
+  );
   const sharedCards = useMemo(() => new Set(shared.map((node) => node.shared.id)), [shared]);
   const matching = useMemo(() => new Set(nodes.filter(matches).map((node) => node.issue.id)), [nodes, matches]);
   const stageCards = useMemo(
@@ -235,12 +263,12 @@ export function WorkCanvas({
   useEffect(() => () => stage.destroy(), [stage]);
   const placed = useRef(false);
   useLayoutEffect(() => {
-    stage.update(layout, stageCards);
+    stage.update(layout, stageCards, stageClashes);
     if (!placed.current) {
       placed.current = true;
       stage.open();
     }
-  }, [stage, layout, stageCards]);
+  }, [stage, layout, stageCards, stageClashes]);
   useEffect(lookSoon, [layout, lookSoon]);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -482,6 +510,15 @@ export function WorkCanvas({
               className="stroke-(--work-line)"
             />
           ))}
+          {clashes.map(({ id, kind }) => (
+            <path
+              key={id}
+              ref={stage.ref("clash", id)}
+              strokeWidth={2.5}
+              strokeDasharray="1 7"
+              className={kind === "lines" ? "stroke-destructive" : "stroke-muted-foreground"}
+            />
+          ))}
           <path ref={stage.ref("pull")} className="stroke-foreground" strokeWidth={3} strokeDasharray="6 8" />
         </svg>
         <ReleaseNode
@@ -529,6 +566,10 @@ export function WorkCanvas({
               onTakeOut={onTakeOut}
               canAssemble={assemblable.has(id)}
               onAssemble={onAssemble}
+              onSplit={onSplit}
+              proposals={proposals.get(id) ?? 0}
+              onDecide={onDecide}
+              deciding={deciding.has(id)}
             />
           );
         })}
@@ -546,6 +587,21 @@ export function WorkCanvas({
             updating={updatingShared === node.shared.id}
           />
         ))}
+        {clashes.map((clash) => {
+          const [a, b] = clash.sides;
+          const [from, to] = [a, b].map(({ cardId }) => layout.cards.get(cardId)?.foldedInto ?? cardId);
+          return (
+            <ClashLabel
+              key={clash.id}
+              id={clash.id}
+              clash={clash}
+              names={[nameOf(a.cardId), nameOf(b.cardId)]}
+              stage={stage}
+              hidden={from === to}
+              onOpen={onClash}
+            />
+          );
+        })}
         {nodes.map(
           (node) =>
             node.state.tone === "bad" && (
