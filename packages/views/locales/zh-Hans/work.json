@@ -250,5 +250,63 @@
     "asked": "智能体正在准备提议",
     "failed": "以下操作未成功：{{names}}",
     "request": "请提议如何把此任务拆分为可以各自完成和审查的子任务。只做提议：\n\n- 创建每个子任务时，以此任务为父任务，状态为 `backlog`，不分配负责人。\n- 然后用 `multica issue metadata set <issue> --key {{key}} --value true` 标记它。\n- 不要开始任何一个。由人在工作页面上逐个接受或移除。"
+  },
+  "result": {
+    "open": "打开",
+    "open_for": "打开 {{task}} 的结果",
+    "idle": "尚未启动",
+    "phone": "获取一次性 Tailscale 链接",
+    "unshare": "关闭手机访问",
+    "visit": "在此设备上打开",
+    "network": "请在两台设备上登录同一个 Tailscale 账号。",
+    "error": "请检查分支和电脑后重试。",
+    "old": "分支有新更改。",
+    "offline": "请在电脑上启动 Multica 并将守护进程连接到此工作区。",
+    "warning": "只运行可信代码。代码可以读取文件和访问网络。再次点击时，这台电脑会沿用这些命令，直到项目脚本发生变化。",
+    "install": "安装命令",
+    "start": "启动命令",
+    "static": "静态站点请将两个命令都留空。",
+    "allow": "允许并运行",
+    "local": "在这台电脑的浏览器中打开",
+    "stop": "停止运行",
+    "computer": {
+      "ready": "准备分支",
+      "offline": "离线",
+      "update": "更新 Multica",
+      "blocked": "此处不可用"
+    },
+    "states": {
+      "preparing": "准备中",
+      "ready": "等待批准",
+      "installing": "安装中",
+      "starting": "启动中",
+      "running": "运行中",
+      "stopped": "已停止",
+      "failed": "失败",
+      "unreachable": "电脑离线",
+      "unanswered": "无响应",
+      "unknown": "未知"
+    },
+    "none": "未找到启动命令。请输入一个，否则无法显示此分支。",
+    "reasons": {
+      "branch_missing": "仓库中没有此提交。分支可能已被删除，或位于复刻仓库中。",
+      "checkout_failed": "这台电脑无法获取该分支。请检查它对仓库的 Git 访问权限。",
+      "no_command": "没有启动命令，因此无法显示此分支。",
+      "invalid_plan": "项目脚本过多，无法在批准前全部显示，因此未运行任何内容。",
+      "scripts_changed": "你查看之后项目脚本发生了变化。请重新准备分支。",
+      "full": "这台电脑上已打开三个结果。请先停止一个。",
+      "start_failed": "无法运行启动命令。",
+      "exited": "启动命令已结束。",
+      "install_failed": "安装命令失败。",
+      "install_timeout": "安装超过了 15 分钟。",
+      "no_page": "分支已启动，但 5 分钟内没有显示页面。它必须使用 PORT 中的端口。",
+      "exposed": "已停止，因为其他设备可以访问它。请让它只监听 127.0.0.1。",
+      "memory_limit": "已停止，因为占用内存过多。",
+      "process_limit": "已停止，因为启动的进程过多。",
+      "not_here": "在运行 Multica 服务器的电脑上，或已关闭此功能的电脑上，无法打开结果。",
+      "expired": "时间已到。未答复的分支会在 30 分钟后关闭，运行中的分支会在 2 小时后关闭。",
+      "daemon_stopped": "那台电脑上的 Multica 已关闭。",
+      "stop_pending": "那台电脑处于离线状态。它会在恢复连接或时间到时停止该分支。"
+    }
   }
 }

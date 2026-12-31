@@ -250,5 +250,63 @@
     "asked": "O agente está preparando uma proposta",
     "failed": "Não funcionou para: {{names}}",
     "request": "Proponha como dividir esta tarefa em subtarefas que possam ser feitas e revisadas separadamente. Apenas proponha:\n\n- Crie cada uma com esta tarefa como principal, o status `backlog` e ninguém atribuído.\n- Depois marque-a com `multica issue metadata set <issue> --key {{key}} --value true`.\n- Não inicie nenhuma. Uma pessoa aceita ou remove cada uma na página Trabalho."
+  },
+  "result": {
+    "open": "Abrir",
+    "open_for": "Abrir o resultado de {{task}}",
+    "idle": "Não iniciado",
+    "phone": "Gerar link de uso único do Tailscale",
+    "unshare": "Desativar acesso pelo celular",
+    "visit": "Abrir neste dispositivo",
+    "network": "Entre na mesma conta do Tailscale nos dois dispositivos.",
+    "error": "Confira a branch e o computador e tente novamente.",
+    "old": "A branch tem novas alterações.",
+    "offline": "Inicie o Multica no computador e conecte o daemon a este espaço.",
+    "warning": "Execute apenas código confiável. Ele pode ler arquivos e usar a rede. Os próximos cliques reutilizarão estes comandos neste computador até que os scripts mudem.",
+    "install": "Comando de instalação",
+    "start": "Comando de início",
+    "static": "Deixe os campos vazios para um site estático.",
+    "allow": "Autorizar e executar",
+    "local": "Abrir no navegador deste computador",
+    "stop": "Parar resultado",
+    "computer": {
+      "ready": "Preparar branch",
+      "offline": "Offline",
+      "update": "Atualizar Multica",
+      "blocked": "Indisponível aqui"
+    },
+    "states": {
+      "preparing": "Preparando",
+      "ready": "Aguardando aprovação",
+      "installing": "Instalando",
+      "starting": "Iniciando",
+      "running": "Em execução",
+      "stopped": "Parado",
+      "failed": "Falha",
+      "unreachable": "Computador offline",
+      "unanswered": "Sem resposta",
+      "unknown": "Desconhecido"
+    },
+    "none": "Nenhum comando de início foi encontrado. Informe um; sem ele, esta branch não pode ser exibida.",
+    "reasons": {
+      "branch_missing": "Este commit não está no repositório. A branch pode ter sido excluída ou estar em um fork.",
+      "checkout_failed": "Este computador não conseguiu obter a branch. Confira o acesso dele ao repositório pelo Git.",
+      "no_command": "Nenhum comando de início foi informado, então esta branch não pode ser exibida.",
+      "invalid_plan": "O projeto tem scripts demais para mostrar todos antes da aprovação, então nada foi executado.",
+      "scripts_changed": "Os scripts do projeto mudaram depois que você os viu. Prepare a branch de novo.",
+      "full": "Já há três resultados abertos neste computador. Pare um primeiro.",
+      "start_failed": "Não foi possível executar o comando de início.",
+      "exited": "O comando de início terminou.",
+      "install_failed": "O comando de instalação falhou.",
+      "install_timeout": "A instalação levou mais de 15 minutos.",
+      "no_page": "A branch iniciou, mas não mostrou nenhuma página em 5 minutos. Ela precisa usar a porta em PORT.",
+      "exposed": "Parado porque outros dispositivos podiam acessar. Faça com que escute somente em 127.0.0.1.",
+      "memory_limit": "Parado porque usou memória demais.",
+      "process_limit": "Parado porque iniciou processos demais.",
+      "not_here": "Os resultados não abrem no computador que executa o servidor do Multica nem onde isso foi desativado.",
+      "expired": "O tempo acabou. Uma branch sem resposta fecha após 30 minutos; uma em execução, após 2 horas.",
+      "daemon_stopped": "O Multica foi fechado nesse computador.",
+      "stop_pending": "Esse computador está offline. Ele vai parar a branch quando voltar ou quando o tempo acabar."
+    }
   }
 }

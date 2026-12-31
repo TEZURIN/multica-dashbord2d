@@ -698,6 +698,10 @@ import {
   WorkReleasesSchema,
   WorkSharedCreatedSchema,
   WorkClashesSchema,
+  WorkRunsSchema,
+  WorkRunCommandSchema,
+  type WorkRuns,
+  type WorkRunCommand,
   WorkSharedListSchema,
   ResourceLabelsResponseSchema,
   EMPTY_LABEL,
@@ -7409,6 +7413,40 @@ export class ApiClient {
   async listWorkShared(): Promise<WorkShared[]> {
     const raw = await this.fetch<unknown>("/api/work/shared");
     return parseWithFallback(raw, WorkSharedListSchema, EMPTY_WORK_SHARED_LIST, { endpoint: "GET /api/work/shared" }).shared as WorkShared[];
+  }
+
+  async listWorkRuns() {
+    const raw = await this.fetch<unknown>("/api/work/runs");
+    return parseWithFallback<WorkRuns>(raw, WorkRunsSchema, { runs: [], computers: [] }, { endpoint: "GET /api/work/runs" });
+  }
+
+  async prepareWorkRun(pullRequestId: string, computerId: string) {
+    await this.fetch<unknown>("/api/work/runs", {
+      method: "POST",
+      body: JSON.stringify({ pull_request_id: pullRequestId, computer_id: computerId }),
+    });
+  }
+
+  async startWorkRun(id: string, commands: { start: string; install: string; scripts_hash: string }) {
+    await this.fetch<unknown>(`/api/work/runs/${encodeURIComponent(id)}/start`, {
+      method: "POST", body: JSON.stringify(commands),
+    });
+  }
+
+  async stopWorkRun(id: string) {
+    await this.fetch<unknown>(`/api/work/runs/${encodeURIComponent(id)}/stop`, { method: "POST" });
+  }
+
+  async workRunPicture(id: string, signal: AbortSignal) {
+    const res = await this.fetchRaw(`/api/work/runs/${encodeURIComponent(id)}/picture`, { signal });
+    return res.blob();
+  }
+
+  async workRunCommand(id: string, request: "share" | "unshare" | { commandId: string }) {
+    const action = typeof request === "string" ? request : `commands/${encodeURIComponent(request.commandId)}`;
+    const method = typeof request === "string" ? "POST" : "GET";
+    const raw = await this.fetch<unknown>(`/api/work/runs/${encodeURIComponent(id)}/${action}`, { method });
+    return parseWithFallback<WorkRunCommand | null>(raw, WorkRunCommandSchema.nullable(), null, { endpoint: "work run command" });
   }
 
   /** Open pull requests that change the same place. */

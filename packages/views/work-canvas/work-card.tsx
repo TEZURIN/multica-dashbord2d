@@ -17,6 +17,7 @@ import { formatCompactClock } from "../issues/components/issue-agent-header-chip
 import { TerminateTaskConfirmDialog } from "../issues/components/terminate-task-confirm-dialog";
 import type { TreeStage } from "./tree-stage";
 import { useRefreshRuns, useRepair } from "./use-repair";
+import { RunResult } from "./run-result";
 import { openPullRequests, type WorkNode } from "./use-work-tree";
 
 /** Hues that cannot be taken for the red of a failure or the amber of a question. */
@@ -245,8 +246,9 @@ export const WorkCard = memo(function WorkCard({
   const tone = collapsed && waiting > 0 && !node.waits ? "ask" : state.tone;
   const canStop = !!state.run && (state.kind === "working" || state.kind === "queued" || state.kind === "held");
   const canHandOver = state.kind === "checks_failed" && node.agentIds.length > 0;
+  const openPRs = openPullRequests(node);
   const canMerge =
-    (state.kind === "ready_to_merge" || state.kind === "ready_for_review") && !node.shared && openPullRequests(node).length > 0;
+    (state.kind === "ready_to_merge" || state.kind === "ready_for_review") && !node.shared && openPRs.length > 0;
   const canTakeOut = state.kind === "merged" && node.inNext.length > 0;
   const canSplit = !node.finished && !node.proposed && proposals === 0;
   const canResume = !!state.run && (state.kind === "stopped" || state.kind === "run_failed");
@@ -314,11 +316,20 @@ export const WorkCard = memo(function WorkCard({
           <span className="truncate">{node.proposed ? t(($) => $.propose.state) : label(state.kind)}</span>
         )}
       </div>
+      {!collapsed && openPRs.length > 0 && (
+        <RunResult title={issue.title} prs={openPRs} far={far}>
+          <span className="min-w-0 truncate">
+            <LastMessage node={node} />
+          </span>
+        </RunResult>
+      )}
       {!far && !collapsed && (
         <>
-          <div className="truncate text-label text-muted-foreground">
-            <LastMessage node={node} />
-          </div>
+          {openPRs.length === 0 && (
+            <div className="truncate text-label text-muted-foreground">
+              <LastMessage node={node} />
+            </div>
+          )}
           {node.proposed ? (
             <div data-work-control="" className="relative z-1 mt-auto flex w-fit gap-1.5 pb-2">
               <Button size="xs" disabled={deciding} onClick={() => onDecide(issue.id, true)}>

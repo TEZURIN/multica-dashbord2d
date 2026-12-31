@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/multica-ai/multica/server/internal/daemon/localenv"
@@ -99,6 +100,8 @@ func isRuntimeNotFoundError(err error) bool {
 
 // Client handles HTTP communication with the Multica server daemon API.
 type Client struct {
+	// branchRunsOff: this daemon opens no results, see branchRunsAllowed.
+	branchRunsOff   atomic.Bool
 	restartInstance func() *protocol.RestartInstance
 	baseURL         string
 	token           string
@@ -196,7 +199,16 @@ func (c *Client) setIdentityHeaders(req *http.Request) {
 	if c.os != "" {
 		req.Header.Set("X-Client-OS", c.os)
 	}
-	req.Header.Set("X-Client-Capabilities", daemonHTTPClientCapabilities())
+	req.Header.Set("X-Client-Capabilities", c.capabilities(daemonHTTPClientCapabilities()))
+}
+
+// capabilities tells the server when this daemon opens no results on purpose,
+// which an update would not change.
+func (c *Client) capabilities(all string) string {
+	if c.branchRunsOff.Load() {
+		return strings.Replace(all, protocol.DaemonCapabilityBranchRunV1, protocol.DaemonCapabilityBranchRunOffV1, 1)
+	}
+	return all
 }
 
 // daemonClientCapabilities is the X-Client-Capabilities value the daemon
@@ -235,6 +247,7 @@ func daemonCommonCapabilities() []string {
 		protocol.DaemonCapabilityLarkCLIAutoInstallV1,
 		protocol.DaemonCapabilityGithubStarV1,
 		protocol.DaemonCapabilityFirstTurnIssueV1,
+		protocol.DaemonCapabilityBranchRunV1,
 	}
 }
 
@@ -913,6 +926,30 @@ func (c *Client) ClaimEnvironmentCommands(ctx context.Context, runtimeID string)
 
 func (c *Client) ReportEnvironmentCommandResult(ctx context.Context, runtimeID, commandID string, result EnvironmentCommandResult) error {
 	return c.postJSON(ctx, fmt.Sprintf("/api/daemon/runtimes/%s/environment-commands/%s/result", runtimeID, commandID), result, nil)
+}
+
+func (c *Client) ClaimBranchRunCommands(ctx context.Context, runtimeID string) ([]BranchRunCommand, error) {
+	var resp struct {
+		Commands []BranchRunCommand `json:"commands"`
+	}
+	if err := c.postJSON(ctx, fmt.Sprintf("/api/daemon/runtimes/%s/branch-run-commands/claim", runtimeID), map[string]any{}, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Commands, nil
+}
+
+func (c *Client) ReportBranchRunCommand(ctx context.Context, runtimeID, commandID string, result BranchRunCommandResult) error {
+	return c.postJSON(ctx, fmt.Sprintf("/api/daemon/runtimes/%s/branch-run-commands/%s/result", runtimeID, commandID), result, nil)
+}
+
+// ReportBranchRun says how a run stands. ended means the server no longer
+// keeps it, so it should not go on here either.
+func (c *Client) ReportBranchRun(ctx context.Context, runtimeID, runID string, report BranchRunReport) (ended bool, err error) {
+	var resp struct {
+		Ended bool `json:"ended"`
+	}
+	err = c.postJSON(ctx, fmt.Sprintf("/api/daemon/runtimes/%s/branch-runs/%s", runtimeID, runID), report, &resp)
+	return resp.Ended, err
 }
 
 func (c *Client) ReportTaskUsageSnapshot(ctx context.Context, taskID string, usage []TaskUsageEntry) error {

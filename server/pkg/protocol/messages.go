@@ -133,6 +133,14 @@ const (
 	// read and comment scan (MUL-11514). The server only reads and renders the
 	// issue for daemons that say so; an older one would drop it unread.
 	DaemonCapabilityFirstTurnIssueV1 = "first-turn-issue-v1"
+	// DaemonCapabilityBranchRunV1 advertises that the daemon can run a branch
+	// for its owner from the Work page and handles PendingWorkKindBranchRun. The
+	// server offers "Open" on no other daemon and asks to update those instead.
+	DaemonCapabilityBranchRunV1 = "branch-run-v1"
+	// DaemonCapabilityBranchRunOffV1 replaces it on a computer that opens no
+	// results on purpose: it runs the Multica server, or its owner turned them
+	// off. The server says so instead of asking for an update.
+	DaemonCapabilityBranchRunOffV1 = "branch-run-off-v1"
 
 	TaskSupplementFailureTurnNotStarted   = "turn_not_started"
 	TaskSupplementFailureProviderRejected = "provider_rejected"
@@ -294,6 +302,9 @@ const (
 	// PendingWorkKindGithubStar asks a personal local daemon to claim and run a
 	// hardcoded multica-ai/multica check or star action via local gh CLI.
 	PendingWorkKindGithubStar = "github_star"
+	// PendingWorkKindBranchRun asks a daemon that supports it to claim what its
+	// owner clicked on the result of a branch.
+	PendingWorkKindBranchRun = "branch_run"
 )
 
 const (

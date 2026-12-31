@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1498,7 +1499,7 @@ func (c *Cache) createOrUpdateIsolatedCheckoutWithSparseContext(ctx context.Cont
 		return nil, fmt.Errorf("stat checkout path: %w", err)
 	}
 
-	actualBranch, err := createIsolatedCheckoutContext(ctx, barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch, sparsePaths)
+	actualBranch, err := createIsolatedCheckoutContext(ctx, barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch, sparsePaths, false)
 	if err != nil {
 		return nil, err
 	}
@@ -1625,14 +1626,17 @@ func localCloneArgs(goos, barePath, checkoutPath string) []string {
 // non-empty carryBranch names a cache branch to import as a local branch of
 // the same name — the branch of the linked worktree this checkout replaces.
 func createIsolatedCheckout(barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch string) (_ string, retErr error) {
-	return createIsolatedCheckoutContext(context.Background(), barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch, nil)
+	return createIsolatedCheckoutContext(context.Background(), barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch, nil, false)
 }
 
-func createIsolatedCheckoutContext(ctx context.Context, barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch string, sparsePaths []string) (_ string, retErr error) {
-	if out, err := runGitCombinedOutputContext(
-		ctx,
-		localCloneArgs(runtime.GOOS, barePath, checkoutPath)...,
-	); err != nil {
+// ownObjects copies the object files on every platform, so nothing written in
+// the checkout can reach the cache through a shared file.
+func createIsolatedCheckoutContext(ctx context.Context, barePath, repoURL, checkoutPath, branchName, baseRef, baseCommit, carryBranch string, sparsePaths []string, ownObjects bool) (_ string, retErr error) {
+	args := localCloneArgs(runtime.GOOS, barePath, checkoutPath)
+	if ownObjects {
+		args = slices.Insert(args, 1, "--no-hardlinks")
+	}
+	if out, err := runGitCombinedOutputContext(ctx, args...); err != nil {
 		// Do not remove checkoutPath here. A different repository with the
 		// same basename could have won the path race after our pre-check; Git
 		// then fails safely, and deleting the path would destroy its checkout.

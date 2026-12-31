@@ -6736,3 +6736,41 @@ export const RecentDesktopClientSchema = z.object({
 export const RecentDesktopClientsResponseSchema = z.object({
   clients: z.array(RecentDesktopClientSchema).default([]),
 }).loose();
+
+export const WorkRunsSchema = z.object({
+  computers: lenientArray(z.object({
+    id: z.string().min(1),
+    name: z.string(),
+    state: z.enum(["ready", "offline", "update", "blocked"]).catch("update"),
+  }).loose()),
+  runs: lenientArray(z.object({
+    id: z.string().min(1),
+    pull_request_id: z.string(),
+    computer_id: z.string(),
+    computer_name: z.string(),
+    branch: z.string(),
+    head_sha: z.string(),
+    outdated: z.boolean().catch(false),
+    status: z.enum(["preparing", "ready", "installing", "starting", "running", "stopped", "failed", "unreachable", "unanswered", "unknown"]).catch("unknown"),
+    reason: z.string().catch(""),
+    detail: z.string().catch(""),
+    url: z.string().regex(/^http:\/\/r[0-9a-f]{32}\.localhost:\d{1,5}\/$/).catch(""),
+    picture_at: z.string().nullish(),
+    plan: z.object({
+      source: z.string(),
+      install: z.string(),
+      start: z.string(),
+      scripts: z.record(z.string(), z.string()),
+      scripts_hash: z.string().min(1),
+    }).loose().nullable().catch(null),
+  }).loose()),
+}).loose();
+
+export type WorkRuns = z.infer<typeof WorkRunsSchema>;
+export const WorkRunCommandSchema = z.object({
+  id: z.string().min(1),
+  status: z.enum(["pending", "succeeded", "failed", "unanswered"]).catch("failed"),
+  error: z.string().catch(""),
+  output: z.string().catch(""),
+}).loose();
+export type WorkRunCommand = z.infer<typeof WorkRunCommandSchema>;

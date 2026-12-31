@@ -250,5 +250,63 @@
     "asked": "El agente está preparando una propuesta",
     "failed": "No ha funcionado con: {{names}}",
     "request": "Propón cómo dividir esta tarea en subtareas que se puedan hacer y revisar por separado. Solo proponlas:\n\n- Crea cada una con esta tarea como principal, el estado `backlog` y sin nadie asignado.\n- Después márcala con `multica issue metadata set <issue> --key {{key}} --value true`.\n- No empieces ninguna. Una persona acepta o quita cada una en la página Trabajo."
+  },
+  "result": {
+    "open": "Abrir",
+    "open_for": "Abrir el resultado de {{task}}",
+    "idle": "Sin iniciar",
+    "phone": "Obtener enlace de un solo uso de Tailscale",
+    "unshare": "Desactivar acceso móvil",
+    "visit": "Abrir en este dispositivo",
+    "network": "Inicia sesión con la misma cuenta de Tailscale en ambos dispositivos.",
+    "error": "Comprueba la rama y el equipo e inténtalo de nuevo.",
+    "old": "La rama tiene cambios nuevos.",
+    "offline": "Inicia Multica en tu equipo y conecta su demonio a este espacio.",
+    "warning": "Ejecuta solo código de confianza. Puede leer archivos y usar la red. Los próximos clics reutilizarán estos comandos en este equipo hasta que cambien los scripts.",
+    "install": "Comando de instalación",
+    "start": "Comando de inicio",
+    "static": "Deja ambos campos vacíos para un sitio estático.",
+    "allow": "Autorizar y ejecutar",
+    "local": "Abrir en el navegador de este equipo",
+    "stop": "Detener resultado",
+    "computer": {
+      "ready": "Preparar rama",
+      "offline": "Sin conexión",
+      "update": "Actualizar Multica",
+      "blocked": "No disponible aquí"
+    },
+    "states": {
+      "preparing": "Preparando",
+      "ready": "Esperando aprobación",
+      "installing": "Instalando",
+      "starting": "Iniciando",
+      "running": "En ejecución",
+      "stopped": "Detenido",
+      "failed": "Error",
+      "unreachable": "Equipo sin conexión",
+      "unanswered": "Sin respuesta",
+      "unknown": "Desconocido"
+    },
+    "none": "No se encontró ningún comando de inicio. Escribe uno; si no, esta rama no se puede mostrar.",
+    "reasons": {
+      "branch_missing": "Este commit no está en el repositorio. Puede que la rama se haya eliminado o esté en un fork.",
+      "checkout_failed": "Este equipo no pudo obtener la rama. Comprueba su acceso de Git al repositorio.",
+      "no_command": "No se indicó ningún comando de inicio, así que esta rama no se puede mostrar.",
+      "invalid_plan": "El proyecto tiene demasiados scripts para mostrarlos todos antes de aprobar, así que no se ejecutó nada.",
+      "scripts_changed": "Los scripts del proyecto cambiaron después de que los vieras. Vuelve a preparar la rama.",
+      "full": "Ya hay tres resultados abiertos en este equipo. Detén uno primero.",
+      "start_failed": "No se pudo ejecutar el comando de inicio.",
+      "exited": "El comando de inicio terminó.",
+      "install_failed": "El comando de instalación falló.",
+      "install_timeout": "La instalación tardó más de 15 minutos.",
+      "no_page": "La rama se inició, pero no mostró ninguna página en 5 minutos. Debe usar el puerto de PORT.",
+      "exposed": "Se detuvo porque otros dispositivos podían acceder. Haz que escuche solo en 127.0.0.1.",
+      "memory_limit": "Se detuvo porque usó demasiada memoria.",
+      "process_limit": "Se detuvo porque inició demasiados procesos.",
+      "not_here": "Los resultados no se abren en el equipo que ejecuta el servidor de Multica ni donde esto se desactivó.",
+      "expired": "Se acabó el tiempo. Una rama sin respuesta se cierra a los 30 minutos; una en ejecución, a las 2 horas.",
+      "daemon_stopped": "Multica se cerró en ese equipo.",
+      "stop_pending": "Ese equipo está sin conexión. Detendrá la rama cuando vuelva o cuando se acabe el tiempo."
+    }
   }
 }
