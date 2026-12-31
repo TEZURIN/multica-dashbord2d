@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@multica/core/api";
-import { useAuthStore } from "@multica/core/auth";
+import { useCurrentMember } from "@multica/core/permissions";
 import { useWorkspaceId } from "@multica/core/hooks";
 import type { IssuePullRequestSummary } from "@multica/core/types";
 import { Button } from "@multica/ui/components/ui/button";
@@ -57,7 +57,7 @@ function Phone({ id }: { id: string }) {
 export function RunResult({ prs }: { prs: IssuePullRequestSummary[] }) {
   const { t } = useT("work");
   const ws = useWorkspaceId();
-  const user = useAuthStore((s) => s.user?.id);
+  const { userId: user } = useCurrentMember(ws);
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [selected, select] = useState("");
@@ -87,7 +87,7 @@ export function RunResult({ prs }: { prs: IssuePullRequestSummary[] }) {
     {run?.status === "running" && run.picture_at && <div className="w-10 shrink-0"><Picture run={run} /></div>}
     <span className="truncate text-label text-muted-foreground">{state}</span>
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto">
+      <DialogContent className="max-h-[85%] overflow-y-auto">
         <DialogHeader><DialogTitle>{pr.repo_owner}/{pr.repo_name} #{pr.number}</DialogTitle></DialogHeader>
         {prs.length > 1 && <div className="flex flex-wrap gap-1">{prs.map((p) =>
           <Button key={p.id} size="xs" variant={p.id === pr.id ? "default" : "outline"} onClick={() => select(p.id)}>#{p.number}</Button>)}</div>}

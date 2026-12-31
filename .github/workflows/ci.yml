@@ -1253,6 +1253,10 @@ jobs:
           ) -join '|'
           go test ./internal/daemon/execenv -v -run $run -count=1 -timeout=10m
 
+      - name: Test branch result isolation and process cleanup
+        working-directory: server
+        run: go test ./internal/daemon/branchrun -v -count=1 -timeout=3m
+
       - name: Test Windows daemon (internal/daemon)
         working-directory: server
         # Local-skill discovery: these fixtures must redirect both the Windows
@@ -1563,6 +1567,10 @@ jobs:
           go-version: "~1.27.4"
           check-latest: true
           cache-dependency-path: server/go.sum
+      - name: Test branch result isolation and process cleanup
+        working-directory: server
+        run: go test ./internal/daemon/branchrun -v -count=1 -timeout=3m
+
       - name: Test macOS process-group drain handling
         shell: bash
         working-directory: server

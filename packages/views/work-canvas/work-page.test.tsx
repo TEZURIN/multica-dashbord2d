@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
   return {
     nav,
     tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0 },
-    api: { getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
+    api: { listWorkRuns: vi.fn(), startWorkRun: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -185,6 +185,7 @@ beforeEach(() => {
   h.nav.path = "/acme/work";
   h.tree = { nodes: [node(1), node(2, {}, { parent_issue_id: "i1" }), node(3)], hidden: 0, releases: undefined, shared: [], sharedOf: undefined, clashes: [], unchecked: 0 };
   for (const method of Object.values(h.api)) method.mockReset();
+  h.api.listWorkRuns.mockResolvedValue({ computers: [], runs: [] });
   h.create.mockReset();
   h.comment.mockReset();
   h.update.mockReset();
@@ -454,6 +455,29 @@ describe("merging", () => {
     fireEvent.click(within(card(1)).getByRole("button", { name: "Merge" }));
     return screen.findByRole("dialog");
   };
+
+  it("shows the computer and commands before running the approved edit", async () => {
+    h.api.listWorkRuns.mockResolvedValue({
+      computers: [],
+      runs: [{
+        id: "run-1", pull_request_id: "pr-7", computer_name: "Studio", head_sha: "head-1", branch: "topic", status: "ready",
+        plan: { source: "package", install: "npm ci", start: "npm run dev", scripts_hash: "current", scripts: { dev: "vite" } },
+      }],
+    });
+    h.api.startWorkRun.mockResolvedValue(undefined);
+    await renderPage();
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Open" }));
+    const dialog = await screen.findByRole("dialog");
+    const start = await within(dialog).findByDisplayValue("npm run dev");
+    expect(dialog).toHaveTextContent("Studio");
+    expect(dialog).toHaveTextContent("vite");
+    expect(h.api.startWorkRun).not.toHaveBeenCalled();
+    fireEvent.change(start, { target: { value: "npm run preview" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and run" }));
+    await waitFor(() => expect(h.api.startWorkRun).toHaveBeenCalledExactlyOnceWith("run-1", {
+      install: "npm ci", start: "npm run preview", scripts_hash: "current",
+    }));
+  });
 
   it("names what goes where and merges only what was shown", async () => {
     const dialog = await ask();
