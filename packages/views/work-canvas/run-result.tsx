@@ -70,7 +70,7 @@ function Command({ label, ...props }: { label: string; name: string; defaultValu
     spellCheck={false}
     className="min-h-0 resize-none break-all"
     onKeyDown={(event) => {
-      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+      if (isImeComposing(event) || event.key !== "Enter") return;
       event.preventDefault();
       event.currentTarget.form?.requestSubmit();
     }}
