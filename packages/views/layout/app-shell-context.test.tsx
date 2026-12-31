@@ -89,6 +89,16 @@ describe("AppShellProvider", () => {
     }
   });
 
+  it("treats only the Work page itself as a full page", () => {
+    for (const [pathname, fullPage] of [["/acme/work", true], ["/acme/issues", false], ["/work/issues", false]] as const) {
+      navigation.pathname = pathname;
+      const { unmount } = renderShell();
+      expect(shell?.fullPage).toBe(fullPage);
+      expect(shell?.hasPanel).toBe(true);
+      unmount();
+    }
+  });
+
   it("opens a peek after the pointer settles and switches instantly once open", () => {
     renderShell();
     act(() => shell!.requestPeek("team"));

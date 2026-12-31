@@ -23,6 +23,7 @@ import {
   FileAudio,
   FileVideo,
   FileQuestion,
+  Network,
   type IconComponent,
 } from "@multica/ui/icons";
 import { resolveRouteIconName, type RouteIconName } from "@multica/core/paths/route-icons";
@@ -59,6 +60,7 @@ export const ROUTE_ICON_COMPONENTS: Record<RouteIconName, IconComponent> = {
   FileAudio,
   FileVideo,
   FileQuestion,
+  Network,
 };
 
 /**

@@ -29,6 +29,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { motion } from "motion/react";
 import {
+  Network,
   ArrowRight,
   BarChart3,
   Bot,
@@ -1198,6 +1199,7 @@ function V1WorkspaceSidebarContent({
   );
 
   const onInbox = isPathWithin(pathname, p.inbox());
+  const onWork = pathname === p.work();
   const onDocs = isPathWithin(pathname, p.docs());
   const onAutomation = isPathWithin(pathname, p.autopilots());
   const onChat = isPathWithin(pathname, p.chat());
@@ -1863,6 +1865,9 @@ function V1WorkspaceSidebarContent({
             </AppLink>
           </li>
           {wsId && !roleLoading && !guest ? (
+            <TopNavRow href={p.work()} icon={Network} label={t(($) => $.nav.work)} active={onWork} />
+          ) : null}
+          {wsId && !roleLoading && !guest ? (
             <TopNavRow
               href={p.chat()}
               icon={MessageSquare}
@@ -2217,6 +2222,7 @@ function V1CollapsedRailContent({
   }
   const unlistedReplies = useHasUnlistedReplies(visibleIds);
   const onInbox = isPathWithin(pathname, p.inbox());
+  const onWork = pathname === p.work();
   const onAllAgents = pathname === p.agents() || pathname === p.squads();
   const onAllProjects = pathname === p.projects();
   const onIssues = isV1IssuesPath(pathname, p);
@@ -2503,6 +2509,18 @@ function V1CollapsedRailContent({
             ) : null}
           </AppLink>
         </TooltipHint>
+        {wsId && !roleLoading && !guest ? (
+          <TooltipHint label={t(($) => $.nav.work)} side="right">
+            <AppLink
+              href={p.work()}
+              aria-label={t(($) => $.nav.work)}
+              aria-current={onWork ? "page" : undefined}
+              className={railItemClass(onWork)}
+            >
+              <Network aria-hidden="true" className="size-[16px]" />
+            </AppLink>
+          </TooltipHint>
+        ) : null}
         {wsId && !roleLoading && !guest ? (
           <TooltipHint label={t(($) => $.nav.chat)} side="right">
             <AppLink

@@ -1,0 +1,91 @@
+{
+  "page": {
+    "title": "Trabajo",
+    "loading": "Cargando el árbol",
+    "load_failed": "No se pudieron cargar las tareas",
+    "retry": "Reintentar",
+    "empty": "No hay tareas abiertas. Escribe abajo qué hay que hacer.",
+    "partial": "Se muestran las {{shown}} tareas abiertas más recientes de {{total}}"
+  },
+  "toolbar": {
+    "waiting": "Me esperan: {{count}}",
+    "search": "Buscar una tarea",
+    "filter_agent": "Filtrar por agente",
+    "all_agents": "Todos los agentes",
+    "zoom_in": "Acercar",
+    "zoom_out": "Alejar",
+    "fit": "Árbol completo",
+    "tidy_up": "Ordenar",
+    "inbox": "Bandeja de entrada",
+    "inbox_unread": "Bandeja de entrada, sin leer: {{count}}",
+    "projects": "Proyectos",
+    "all_issues": "Todas las tareas"
+  },
+  "release": {
+    "last": "Última versión",
+    "untracked": "Las versiones aún no se registran",
+    "next": "Próxima versión",
+    "merged": "Fusionadas: {{count}}",
+    "nothing_merged": "Nada fusionado todavía"
+  },
+  "state": {
+    "question": "Espera una respuesta",
+    "run_failed": "La ejecución falló",
+    "checks_failed": "Las comprobaciones fallaron",
+    "working": "Trabajando",
+    "queued": "Empieza pronto",
+    "held": "Espera verificación",
+    "stopped": "Detenida",
+    "blocked": "Bloqueada",
+    "ready_to_merge": "Lista para fusionar",
+    "ready_for_review": "Lista para revisar",
+    "merged": "Fusionada",
+    "done": "Hecha",
+    "not_started": "Sin empezar",
+    "in_progress": "En curso",
+    "agent_done": "El agente ha terminado",
+    "no_agent": "Sin agente"
+  },
+  "card": {
+    "fold": "Plegar la rama",
+    "unfold": "Desplegar la rama",
+    "sub_tasks": "Subtareas: {{count}}",
+    "waiting_inside": "Te esperan: {{waiting}} de {{total}}",
+    "no_messages": "Aún no hay mensajes",
+    "stop": "Detener",
+    "stop_note": "El agente se detiene. Puedes reanudarlo más tarde desde la tarjeta.",
+    "resume": "Reanudar",
+    "try_again": "Reintentar",
+    "pull": "Arrastra a un espacio vacío para añadir una subtarea",
+    "pull_for": "Añadir una subtarea a {{task}}"
+  },
+  "create": {
+    "placeholder": "¿Qué hay que hacer? Puedes poner varias cosas",
+    "agent": "Quién lo hace",
+    "no_agent": "Sin agente",
+    "preview": "Esto es lo que se creará. Revísalo:",
+    "truncated": "Solo aparecen las primeras {{max}}.",
+    "task_number": "Tarea {{number}}",
+    "remove": "Quitar {{task}}",
+    "back": "Atrás",
+    "cancel": "Cancelar",
+    "submit": "Crear",
+    "submit_all": "Crear: {{count}}",
+    "sub_task_for": "Subtarea de {{task}}",
+    "sub_task_placeholder": "¿Qué hay que hacer?",
+    "duplicate": "{{issue}} ya tiene este título y sigue abierta",
+    "failed": "No se pudo crear"
+  },
+  "chat": {
+    "label": "Chat de la tarea",
+    "to": "Para:",
+    "nobody": "Nadie todavía",
+    "find_recipient": "Escribir a...",
+    "default_recipient": "Quien tenga la tarea",
+    "change_recipient": "Para: {{names}}. Cambiar",
+    "next": "Siguiente: {{count}}",
+    "show_tree": "Mostrar el árbol",
+    "full_screen": "Pantalla completa",
+    "close": "Cerrar el chat"
+  }
+}

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_APPEARANCE, useAppearanceStore } from "@multica/core/appearance";
@@ -14,13 +14,11 @@ import { TOOLTIP_OPEN_DELAY, TooltipProvider } from "@multica/ui/components/ui/t
 import { renderWithI18n } from "../test/i18n";
 import { AppRail } from "./app-rail";
 import { AppShellProvider, useAppShell } from "./app-shell-context";
-import type { InboxItem } from "@multica/core/types";
 
 const state = vi.hoisted(() => ({
   pathname: "/acme/issues",
   search: "",
   guest: false,
-  inboxItems: undefined as InboxItem[] | undefined,
   appForeground: true,
   inboxUnread: 0,
   chatSessions: [] as { id: string; unread_count?: number }[],
@@ -69,14 +67,7 @@ vi.mock("@multica/core/paths", async (importOriginal) => {
     useWorkspacePaths: () => actual.paths.workspace("acme"),
   };
 });
-vi.mock("@multica/core/inbox/queries", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@multica/core/inbox/queries")>();
-  return {
-    deduplicateInboxItems: actual.deduplicateInboxItems,
-    inboxListOptions: actual.inboxListOptions,
-    useInboxUnreadCount: () => state.inboxUnread,
-  };
-});
+vi.mock("@multica/core/inbox/queries", () => ({ useInboxUnreadCount: () => state.inboxUnread }));
 vi.mock("@multica/core/inbox/use-snooze-wake", () => ({ useInboxSnoozeWake: () => {} }));
 vi.mock("@multica/core/chat/queries", () => ({
   chatSessionsOptions: (wsId: string) => ({
@@ -122,7 +113,6 @@ function renderRail(children?: ReactNode, rail: ReactNode = <AppRail />) {
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   client.setQueryData(["chat", "ws-1", "sessions"], state.chatSessions);
-  if (state.inboxItems) client.setQueryData(["inbox", "ws-1", "list"], state.inboxItems);
   const tree = () => (
     <QueryClientProvider client={client}>
       <TooltipProvider delay={TOOLTIP_OPEN_DELAY}>
@@ -152,7 +142,6 @@ beforeEach(() => {
   state.pathname = "/acme/issues";
   state.search = "";
   state.guest = false;
-  state.inboxItems = undefined;
   state.appForeground = true;
   state.inboxUnread = 0;
   state.chatSessions = [];
@@ -213,11 +202,11 @@ describe("AppRail spaces", () => {
     state.pathname = "/acme/projects/p-1";
     renderRail();
 
-    for (const href of ["/acme/issues", "/acme/agents", "/acme/chat", "/acme/autopilots"]) {
+    for (const href of ["/acme/work", "/acme/agents", "/acme/chat", "/acme/autopilots"]) {
       expect(link(href)).not.toBeNull();
     }
-    // Projects belong to the work space, which links to Issues.
-    expect(link("/acme/issues")).toHaveAttribute("aria-current", "page");
+    // Projects belong to the work space, which opens on the tree.
+    expect(link("/acme/work")).toHaveAttribute("aria-current", "page");
     expect(link("/acme/agents")).not.toHaveAttribute("aria-current");
   });
 
@@ -282,7 +271,7 @@ describe("AppRail label disclosure", () => {
     try {
       renderRail();
       const chat = link("/acme/chat")!;
-      const work = link("/acme/issues")!;
+      const work = link("/acme/work")!;
       const autopilots = link("/acme/autopilots")!;
 
       // Icon-only links keep the public `--rail-item-radius` token utility and sr-only labels.
@@ -334,16 +323,16 @@ describe("AppRail label disclosure", () => {
       { id: "b", unread_count: 2 },
     ];
     const { unmount } = renderRail();
-    const iconWorkName = link("/acme/issues")!.textContent;
+    const iconWorkName = link("/acme/work")!.textContent;
     const iconChatName = link("/acme/chat")!.textContent;
-    expect(link("/acme/issues")).toHaveAccessibleName(/Work.*4/);
+    expect(link("/acme/work")).toHaveAccessibleName(/Work.*4/);
     expect(link("/acme/chat")).toHaveAccessibleName(/Chat.*7/);
     unmount();
 
     renderRail(null, <AppRail showLabels />);
-    expect(link("/acme/issues")!.textContent).toBe(iconWorkName);
+    expect(link("/acme/work")!.textContent).toBe(iconWorkName);
     expect(link("/acme/chat")!.textContent).toBe(iconChatName);
-    expect(link("/acme/issues")).toHaveAccessibleName(/Work.*4/);
+    expect(link("/acme/work")).toHaveAccessibleName(/Work.*4/);
     expect(link("/acme/chat")).toHaveAccessibleName(/Chat.*7/);
   });
 
@@ -385,63 +374,12 @@ describe("AppRail label disclosure", () => {
   });
 });
 
-function inboxItem(issueId: string, archived = false): InboxItem {
-  return {
-    id: `inbox-${issueId}`, workspace_id: "ws-1", recipient_type: "member",
-    recipient_id: "member-1", actor_type: "agent", actor_id: "agent-1",
-    type: "new_comment", severity: "info", issue_id: issueId,
-    title: "Issue title", body: null, issue_status: "done", issue_priority: "none",
-    read: true, archived, created_at: "2026-11-01T08:00:00Z", details: null,
-  };
-}
-
-// Read by space: an href query string trips the attribute-selector lookup.
-const workHref = () => document.querySelector('a[data-space="work"]')?.getAttribute("href");
-
-describe("AppRail inbox return", () => {
-  it("returns Work to the notification last opened while it is still in the inbox", () => {
-    state.inboxItems = [inboxItem("issue-x")];
+describe("AppRail Work", () => {
+  it("always opens the tree, whichever Work page was visited last", () => {
     const { visit } = renderRail();
     visit("/acme/inbox", "issue=issue-x");
     visit("/acme/agents");
-    expect(workHref()).toBe("/acme/inbox?issue=issue-x");
-  });
-
-  // Regression: the inbox page replaces an unknown ?issue= with the issue
-  // itself, so a remembered selection that was archived since turned the
-  // rail item into a flash back to the issue on every click.
-  it("drops a remembered notification that has left the inbox", async () => {
-    state.inboxItems = [inboxItem("issue-x")];
-    const { client, visit } = renderRail();
-    visit("/acme/inbox", "issue=issue-x");
-    visit("/acme/agents");
-    act(() => {
-      client.setQueryData(["inbox", "ws-1", "list"], [inboxItem("issue-x", true), inboxItem("issue-y")]);
-    });
-    await waitFor(() => expect(workHref()).toBe("/acme/inbox"));
-  });
-
-  it("leaves the selection to the inbox page when its list is not cached", () => {
-    const { visit } = renderRail();
-    visit("/acme/inbox", "issue=issue-x");
-    visit("/acme/agents");
-    expect(workHref()).toBe("/acme/inbox?issue=issue-x");
-  });
-
-  it("keeps an archived-view selection, which resolves against its own list", () => {
-    state.inboxItems = [];
-    const { visit } = renderRail();
-    visit("/acme/inbox", "view=archived&issue=issue-x");
-    visit("/acme/agents");
-    expect(workHref()).toBe("/acme/inbox?view=archived&issue=issue-x");
-  });
-
-  it("leaves other Work pages alone", () => {
-    state.inboxItems = [];
-    const { visit } = renderRail();
-    visit("/acme/issues", "issue=issue-x");
-    visit("/acme/agents");
-    expect(workHref()).toBe("/acme/issues?issue=issue-x");
+    expect(document.querySelector('a[data-space="work"]')).toHaveAttribute("href", "/acme/work");
   });
 });
 
@@ -449,7 +387,7 @@ describe("AppRail badges", () => {
   it("counts inbox unread on Work with an animated counter that respects reduced motion", () => {
     state.inboxUnread = 4;
     renderRail();
-    const badge = () => countBadge("/acme/issues") as (HTMLElement & { animated?: boolean }) | null;
+    const badge = () => countBadge("/acme/work") as (HTMLElement & { animated?: boolean }) | null;
     expect(badge()).toHaveAttribute("aria-label", "4");
     expect(badge()?.animated).toBe(true);
 
@@ -461,7 +399,7 @@ describe("AppRail badges", () => {
     state.inboxUnread = 4;
     useSidebarTreeStore.setState({ inboxSettings: { ...DEFAULT_SIDEBAR_INBOX_SETTINGS, railBadge: false } });
     renderRail();
-    expect(countBadge("/acme/issues")).toBeNull();
+    expect(countBadge("/acme/work")).toBeNull();
   });
 
   it("shows no attention dot when nothing needs a look", () => {
@@ -564,7 +502,7 @@ describe("AppRail space menu", () => {
     state.inboxUnread = 4;
     state.chatSessions = [{ id: "a", unread_count: 3 }];
     renderRail();
-    fireEvent.click(markAllRead(await openMenu("/acme/issues"))!);
+    fireEvent.click(markAllRead(await openMenu("/acme/work"))!);
     expect(state.markAllInboxRead).toHaveBeenCalledTimes(1);
     expect(state.markAllChatsRead).not.toHaveBeenCalled();
   });

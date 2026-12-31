@@ -22,8 +22,6 @@ import { useChatStore } from "@multica/core/chat";
 import { useMarkAllChatSessionsRead } from "@multica/core/chat/mutations";
 import { chatSessionsOptions } from "@multica/core/chat/queries";
 import {
-  deduplicateInboxItems,
-  inboxListOptions,
   useInboxUnreadCount,
 } from "@multica/core/inbox/queries";
 import { useMarkAllInboxRead } from "@multica/core/inbox/mutations";
@@ -168,31 +166,6 @@ function RailBadgeMark({ badge, compact }: { badge?: RailBadge; compact?: boolea
       )}
     </AnimatePresence>
   );
-}
-
-/**
- * Work can return to the Inbox page at the last notification opened there.
- * Once that notification has left the active list (archived here, on another
- * device, or by the server), the Inbox page treats `?issue=` as a shared link
- * and replaces itself with the issue, so the click looks like it did nothing.
- * Drop a selection the cached list no longer holds; with no cached list the
- * page still decides.
- */
-function useInboxReturnHref(href: string, wsId: string | undefined): string {
-  const p = useWorkspacePaths();
-  const { data: items } = useQuery({ ...inboxListOptions(wsId ?? ""), enabled: false });
-  return useMemo(() => {
-    const queryAt = href.indexOf("?");
-    if (!items || queryAt < 0 || href.slice(0, queryAt) !== p.inbox()) return href;
-    const params = new URLSearchParams(href.slice(queryAt + 1));
-    const key = params.get("issue");
-    if (!key || params.has("view")) return href;
-    if (deduplicateInboxItems(items).some((item) => (item.issue_id ?? item.id) === key)) return href;
-    params.delete("issue");
-    const query = params.toString();
-    const path = href.slice(0, queryAt);
-    return query ? `${path}?${query}` : path;
-  }, [href, items, p]);
 }
 
 /** Hover previews of a collapsed nav. Mouse only: a touch tap navigates. */
@@ -418,7 +391,6 @@ export function AppRail({
   const guest = role === "guest";
   const badges = useRailBadges(guest);
   const space = shell?.space ?? null;
-  const workHref = useInboxReturnHref(shell?.spaceHref("work", p.issues()) ?? p.issues(), wsId);
   const settingsPeek = usePeekHandlers("settings", space === "settings");
   const savedOrder = useRailOrderStore((s) => s.order);
   const setOrder = useRailOrderStore((s) => s.setOrder);
@@ -443,8 +415,8 @@ export function AppRail({
     { href: string; icon: IconComponent; label: string; fullLabel: string; shortcutAction?: ShortcutActionId }
   > = {
     work: {
-      href: p.issues(),
-      icon: routeIconForPath(p.issues()),
+      href: p.work(),
+      icon: routeIconForPath(p.work()),
       label: t(($) => $.rail.work),
       fullLabel: t(($) => $.spaces.work),
     },
@@ -523,7 +495,7 @@ export function AppRail({
                   <RailSpaceLink
                     space={id}
                     {...items[id]}
-                    href={id === "work" ? workHref : (shell?.spaceHref(id, items[id].href) ?? items[id].href)}
+                    href={id === "work" ? items[id].href : (shell?.spaceHref(id, items[id].href) ?? items[id].href)}
                     active={space === id}
                     badge={badges[id]}
                     showLabel={showLabels}

@@ -30,6 +30,7 @@
     "./two-factor": "./two-factor/index.ts",
     "./channel-binding": "./channel-binding/index.ts",
     "./run-verification": "./run-verification/index.ts",
+    "./work-tree": "./work-tree/index.ts",
     "./workspace": "./workspace/index.ts",
     "./workspace/queries": "./workspace/queries.ts",
     "./workspace/mutations": "./workspace/mutations.ts",

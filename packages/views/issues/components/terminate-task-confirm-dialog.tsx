@@ -32,6 +32,8 @@ interface TerminateTaskConfirmDialogProps {
   // side. Queued tasks cancel immediately, so we omit the note to keep
   // the copy honest.
   showRunningNote?: boolean;
+  /** Replaces the text for a surface that offers to resume the run afterwards. */
+  description?: string;
 }
 
 export function TerminateTaskConfirmDialog({
@@ -40,6 +42,7 @@ export function TerminateTaskConfirmDialog({
   onOpenChangeComplete,
   onConfirm,
   showRunningNote = false,
+  description,
 }: TerminateTaskConfirmDialogProps) {
   const { t } = useT("issues");
 
@@ -58,7 +61,7 @@ export function TerminateTaskConfirmDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{t(($) => $.terminate_dialog.title)}</AlertDialogTitle>
           <AlertDialogDescription>
-            {t(($) => $.terminate_dialog.body)}
+            {description ?? t(($) => $.terminate_dialog.body)}
             {showRunningNote && t(($) => $.terminate_dialog.running_note)}
           </AlertDialogDescription>
         </AlertDialogHeader>

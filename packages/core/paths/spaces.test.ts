@@ -17,6 +17,8 @@ describe("spaceForPath", () => {
   it.each([
     [ws.inbox(), "work"],
     [ws.myIssues(), "work"],
+    [ws.work(), "work"],
+    [ws.workIssue("MUL-1" as IssueRouteRef, true), "work"],
     [ws.issues(), "work"],
     [ws.issueDetail("MUL-1" as IssueRouteRef), "work"],
     [ws.projectDetail("p-1"), "work"],

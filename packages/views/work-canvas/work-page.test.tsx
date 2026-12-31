@@ -1,0 +1,342 @@
+import { useSyncExternalStore, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Agent, AgentTask, Issue } from "@multica/core/types";
+import { agentTaskSnapshotKeys } from "@multica/core/agents";
+import { useWorkTreeStore } from "@multica/core/work-tree";
+import { agentListOptions } from "@multica/core/workspace/queries";
+import { TooltipProvider } from "@multica/ui/components/ui/tooltip";
+import { renderWithI18n } from "../test/i18n";
+import type { WorkNode } from "./use-work-tree";
+import { WorkPage } from "./work-page";
+
+const h = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const nav = {
+    path: "/acme/work",
+    go(path: string) {
+      nav.path = path;
+      listeners.forEach((listener) => listener());
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+  return { nav, tree: { nodes: [] as unknown[], hidden: 0 }, create: vi.fn(), cancel: vi.fn(), retry: vi.fn() };
+});
+
+vi.mock("../navigation", () => ({
+  AppLink: ({ href, children, ...rest }: { href: string; children?: ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+  useNavigation: () => {
+    const path = useSyncExternalStore(h.nav.subscribe, () => h.nav.path);
+    const url = new URL(path, "https://example.test");
+    return { pathname: url.pathname, searchParams: url.searchParams, push: h.nav.go, replace: h.nav.go };
+  },
+}));
+vi.mock("@multica/core/appearance", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/appearance")>()),
+  // Nothing eases, so one frame puts every card where it belongs.
+  useReducedMotion: () => true,
+}));
+vi.mock("@multica/core/hooks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/hooks")>()),
+  useWorkspaceId: () => "ws-1",
+}));
+vi.mock("@multica/core/paths", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@multica/core/paths")>();
+  return { ...actual, useWorkspacePaths: () => actual.paths.workspace("acme") };
+});
+vi.mock("@multica/core/permissions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/permissions")>()),
+  useCurrentMember: () => ({ userId: "me", role: "member" }),
+}));
+vi.mock("@multica/core/inbox/queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/inbox/queries")>()),
+  useInboxUnreadCount: () => 3,
+}));
+vi.mock("@multica/core/issues/canonical-id", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/issues/canonical-id")>()),
+  useCanonicalIssue: () => ({ issue: undefined, canonicalId: null }),
+}));
+vi.mock("@multica/core/issues/mutations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/issues/mutations")>()),
+  useCreateIssue: () => ({ mutateAsync: h.create }),
+  useCancelIssueRun: () => ({ mutateAsync: h.cancel, isPending: false }),
+  useRetryIssueRun: () => ({ mutateAsync: h.retry, isPending: false }),
+}));
+vi.mock("@multica/core/workspace/hooks", () => ({
+  useActorName: () => ({ getActorName: (_type: string, id: string) => (id === "agent-1" ? "Ada" : "Bo") }),
+}));
+vi.mock("../common/actor-avatar", () => ({ ActorAvatar: () => null }));
+vi.mock("../issues/components/issue-peek", () => ({
+  IssuePeekHost: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("../issues/components/issue-detail", () => ({
+  IssueDetail: ({
+    issueId,
+    variant = "page",
+    leadingAction,
+    trailingActions,
+    composerHeader,
+  }: Record<string, ReactNode> & { issueId: string; variant?: string }) => (
+    <div data-testid="issue-detail" data-issue={issueId} data-variant={variant}>
+      {leadingAction}
+      {trailingActions}
+      {composerHeader}
+    </div>
+  ),
+}));
+vi.mock("./use-work-tree", () => ({
+  useWorkTree: () => ({
+    nodes: h.tree.nodes,
+    total: h.tree.nodes.length + h.tree.hidden,
+    hidden: h.tree.hidden,
+    isLoading: false,
+    isError: false,
+    retry: () => {},
+  }),
+}));
+
+const issue = (number: number, patch: Partial<Issue> = {}) =>
+  ({
+    id: `i${number}`,
+    number,
+    identifier: `MUL-${number}`,
+    title: `Task ${number}`,
+    status: "in_progress",
+    assignee_type: "agent",
+    assignee_id: "agent-1",
+    parent_issue_id: null,
+    project_id: null,
+    ...patch,
+  }) as Issue;
+
+const node = (number: number, patch: Partial<WorkNode> = {}, fields: Partial<Issue> = {}): WorkNode => ({
+  issue: issue(number, fields),
+  state: { kind: "not_started", tone: "muted" },
+  waits: false,
+  finished: false,
+  agentIds: ["agent-1"],
+  changed: null,
+  read: false,
+  ...patch,
+});
+
+const card = (number: number) => document.querySelector<HTMLElement>(`[data-work-card="i${number}"]`)!;
+const title = (number: number) => screen.getByRole("button", { name: `Task ${number}` });
+const detail = () => screen.queryByTestId("issue-detail");
+
+async function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(agentListOptions("ws-1").queryKey, [
+    { id: "agent-1", name: "Ada", owner_id: "me", archived_at: null } as Agent,
+  ]);
+  const ui = () => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <WorkPage />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const view = renderWithI18n(ui());
+  await waitFor(() => expect(document.querySelector<HTMLElement>("[data-slot=work-canvas] > div")!.style.transform).not.toBe(""));
+  return { ...view, client, update: () => view.rerender(ui()) };
+}
+
+beforeEach(() => {
+  h.nav.path = "/acme/work";
+  h.tree = { nodes: [node(1), node(2, {}, { parent_issue_id: "i1" }), node(3)], hidden: 0 };
+  h.create.mockReset();
+  h.create.mockImplementation(async (data: { title: string }) => issue(90, { title: data.title }));
+  useWorkTreeStore.setState({ folded: [], offsets: {}, agentId: null });
+  // A canvas large enough to show the small test tree at full size.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1200);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(1000);
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("opening a task", () => {
+  it("opens the chat beside the tree on one click", async () => {
+    await renderPage();
+    fireEvent.click(title(1), { detail: 1 });
+    expect(h.nav.path).toBe("/acme/work");
+    await waitFor(() => expect(h.nav.path).toBe("/acme/work?issue=MUL-1"));
+    expect(detail()).toHaveAttribute("data-variant", "peek");
+    expect(detail()).toHaveAttribute("data-issue", "i1");
+  });
+
+  it("opens full screen on a double click and leads back to the tree", async () => {
+    await renderPage();
+    fireEvent.click(title(1), { detail: 1 });
+    fireEvent.click(title(1), { detail: 2 });
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-1&view=full");
+    expect(detail()).toHaveAttribute("data-variant", "page");
+    // The first click must not come back later and shrink it again.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(h.nav.path).toContain("view=full");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show the tree" }));
+    expect(detail()).toHaveAttribute("data-variant", "peek");
+    fireEvent.click(screen.getByRole("button", { name: "Close the chat" }));
+    expect(h.nav.path).toBe("/acme/work");
+    expect(detail()).toBeNull();
+  });
+
+  it("opens at once from the keyboard, names the recipient, and closes on Escape", async () => {
+    await renderPage();
+    fireEvent.click(title(3), { detail: 0 });
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-3");
+    expect(screen.getByRole("button", { name: "To: Ada. Change" })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(h.nav.path).toBe("/acme/work");
+  });
+
+  it("walks through the tasks that wait for the viewer", async () => {
+    const asks = { waits: true, state: { kind: "question", tone: "ask" } } as const;
+    h.tree.nodes = [node(1, asks), node(2), node(3, asks)];
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Waiting for me: 2" }));
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-1");
+    fireEvent.click(screen.getByRole("button", { name: "Next: 1" }));
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-3");
+    fireEvent.click(screen.getByRole("button", { name: "Next: 1" }));
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-1");
+  });
+});
+
+describe("the tree", () => {
+  it("folds sub-issues into their task and says how many", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Fold the branch" }));
+    expect(within(card(1)).getByText("Sub-issues: 1")).toBeInTheDocument();
+    expect(card(2)).toHaveAttribute("inert");
+    await waitFor(() => expect(card(2).style.visibility).toBe("hidden"));
+    expect(h.nav.path).toBe("/acme/work");
+  });
+
+  it("dims what the search does not match", async () => {
+    await renderPage();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an issue" }), { target: { value: "mul-3" } });
+    await waitFor(() => expect(card(1).style.opacity).toBe("0.16"));
+    expect(card(3).style.opacity).toBe("1");
+  });
+
+  it("remembers where a card was dragged until the tree is tidied up", async () => {
+    await renderPage();
+    fireEvent.pointerDown(title(1), { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(title(1), { pointerId: 1, clientX: 150, clientY: 130 });
+    fireEvent.pointerUp(title(1), { pointerId: 1, clientX: 150, clientY: 130 });
+    fireEvent.click(title(1), { detail: 1 });
+    expect(useWorkTreeStore.getState().offsets).toEqual({ i1: { x: 50, y: 30 } });
+    // The dropped branch stays above its neighbours.
+    await waitFor(() => expect(card(2).style.zIndex).toBe("1"));
+    expect(card(3).style.zIndex).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
+    expect(useWorkTreeStore.getState().offsets).toEqual({});
+    // The click that ended the drag opened nothing.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(h.nav.path).toBe("/acme/work");
+  });
+
+  it("invents no release, and says when issues are left out", async () => {
+    h.tree = { nodes: [node(1, { finished: true, state: { kind: "merged", tone: "ok" } })], hidden: 12 };
+    await renderPage();
+    expect(screen.getByText("Releases are not recorded yet")).toBeInTheDocument();
+    expect(screen.getByText("Merged: 1")).toBeInTheDocument();
+    expect(screen.getByText("Showing the newest 1 of 13 open issues")).toBeInTheDocument();
+  });
+});
+
+describe("stopping a run", () => {
+  const run = { id: "t1", issue_id: "i1", agent_id: "agent-1", status: "queued" } as AgentTask;
+
+  it("asks first, then stops the run and reads the runs again", async () => {
+    h.cancel.mockReset().mockResolvedValue(undefined);
+    h.tree.nodes = [node(1, { state: { kind: "queued", tone: "line", run } })];
+    const { client } = await renderPage();
+    const refresh = vi.spyOn(client, "invalidateQueries");
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Stop" }));
+    expect(h.cancel).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Stop run" }));
+    expect(h.cancel).toHaveBeenCalledWith("t1");
+    await waitFor(() => expect(refresh).toHaveBeenCalledWith({ queryKey: agentTaskSnapshotKeys.list("ws-1") }));
+    expect(h.nav.path).toBe("/acme/work");
+  });
+
+  it("resumes a stopped run", async () => {
+    h.retry.mockReset().mockResolvedValue(undefined);
+    h.tree.nodes = [node(1, { state: { kind: "stopped", tone: "muted", run: { ...run, status: "cancelled" } } })];
+    const { client } = await renderPage();
+    const refresh = vi.spyOn(client, "invalidateQueries");
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Resume" }));
+    expect(h.retry).toHaveBeenCalledWith("t1");
+    await waitFor(() => expect(refresh).toHaveBeenCalledWith({ queryKey: agentTaskSnapshotKeys.list("ws-1") }));
+  });
+});
+
+describe("creating tasks", () => {
+  const phrase = () => screen.getByRole("textbox", { name: /What needs doing\? Several/ });
+
+  it("creates one clear task right away and gives it to the agent", async () => {
+    await renderPage();
+    await userEvent.type(phrase(), "fix the login page{Enter}");
+    await waitFor(() => expect(h.create).toHaveBeenCalledTimes(1));
+    expect(h.create).toHaveBeenCalledWith({
+      title: "Fix the login page",
+      status: "todo",
+      assignee_type: "agent",
+      assignee_id: "agent-1",
+    });
+    await waitFor(() => expect(phrase()).toHaveValue(""));
+  });
+
+  it("shows an uncertain split first and creates only what is left in it", async () => {
+    await renderPage();
+    await userEvent.type(phrase(), "dark theme, export report, logout{Enter}");
+    expect(h.create).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Issue 1" })).toHaveValue("Dark theme");
+    await userEvent.click(screen.getByRole("button", { name: "Leave out Logout" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create: 2" }));
+    await waitFor(() => expect(h.create).toHaveBeenCalledTimes(2));
+    expect(h.create.mock.calls.map(([data]) => data.title)).toEqual(["Dark theme", "Export report"]);
+  });
+
+  it("keeps a task the server refused, with the reason", async () => {
+    h.create.mockRejectedValueOnce(new Error("offline"));
+    await renderPage();
+    await userEvent.type(phrase(), "dark theme; export report{Enter}");
+    expect(await screen.findByText("Could not be created")).toBeInTheDocument();
+    expect(h.create).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("textbox", { name: "Issue 1" })).toHaveValue("Dark theme");
+    expect(screen.queryByRole("textbox", { name: "Issue 2" })).toBeNull();
+  });
+
+  it("makes a sub-issue from a line pulled into empty space", async () => {
+    await renderPage();
+    const port = screen.getByRole("button", { name: "Add a sub-issue to Task 3" });
+    fireEvent.pointerDown(port, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(port, { pointerId: 1, clientX: 140, clientY: 220 });
+    fireEvent.pointerUp(port, { pointerId: 1, clientX: 140, clientY: 220 });
+    const form = screen.getByRole("dialog", { name: "Sub-issue of MUL-3" });
+    await userEvent.type(within(form).getByRole("textbox"), "write tests{Enter}");
+    await waitFor(() => expect(h.create).toHaveBeenCalledTimes(1));
+    expect(h.create.mock.calls[0]![0]).toMatchObject({ title: "write tests", parent_issue_id: "i3" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("drops the line when Escape is pressed", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Add a sub-issue to Task 1" }), { detail: 0 });
+    fireEvent.keyDown(within(screen.getByRole("dialog")).getByRole("textbox"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(h.create).not.toHaveBeenCalled();
+  });
+});

@@ -113,7 +113,8 @@ export function SpacePanel() {
   if (!shell) return null;
   if (isCompact) return <KeptRowsRelease />;
 
-  const { space, hasPanel, peekSpace, navCollapsed } = shell;
+  const { space, hasPanel, fullPage, peekSpace, navCollapsed } = shell;
+  const docked = hasPanel && !fullPage;
   // The current space's own list column floats itself (`ListColumn`).
   const Peek =
     navCollapsed && peekSpace && (hasPanel || peekSpace !== space) ? PEEKS[peekSpace] : undefined;
@@ -121,7 +122,7 @@ export function SpacePanel() {
   return (
     <>
       <KeptRowsRelease />
-      {hasPanel && (
+      {docked && (
         <aside
           // A new space mounts at its final width; only toggling animates.
           key={space}
@@ -147,7 +148,7 @@ export function SpacePanel() {
           </div>
         </aside>
       )}
-      {hasPanel && open && (
+      {docked && open && (
         <div className="relative hidden w-0 shrink-0 md:block">
           <PanelResizeHandle panelRef={panelRef} onToggle={shell.toggleNav} />
         </div>

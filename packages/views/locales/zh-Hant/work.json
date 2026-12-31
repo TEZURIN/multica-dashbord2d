@@ -1,0 +1,91 @@
+{
+  "page": {
+    "title": "工作",
+    "loading": "正在載入任務樹",
+    "load_failed": "無法載入任務",
+    "retry": "重試",
+    "empty": "沒有未完成的任務。在下方寫下要做的事。",
+    "partial": "顯示 {{total}} 個未完成任務中最新的 {{shown}} 個"
+  },
+  "toolbar": {
+    "waiting": "等我處理：{{count}}",
+    "search": "尋找任務",
+    "filter_agent": "依 AI 代理篩選",
+    "all_agents": "全部 AI 代理",
+    "zoom_in": "放大",
+    "zoom_out": "縮小",
+    "fit": "整棵樹",
+    "tidy_up": "整理",
+    "inbox": "收件箱",
+    "inbox_unread": "收件箱，未讀：{{count}}",
+    "projects": "專案",
+    "all_issues": "全部任務"
+  },
+  "release": {
+    "last": "上次發布",
+    "untracked": "尚未記錄發布",
+    "next": "下次發布",
+    "merged": "已合併：{{count}}",
+    "nothing_merged": "還沒有合併"
+  },
+  "state": {
+    "question": "等待回答",
+    "run_failed": "執行失敗",
+    "checks_failed": "檢查未通過",
+    "working": "進行中",
+    "queued": "即將開始",
+    "held": "等待驗證",
+    "stopped": "已停止",
+    "blocked": "已封鎖",
+    "ready_to_merge": "可以合併",
+    "ready_for_review": "可以審核",
+    "merged": "已合併",
+    "done": "已完成",
+    "not_started": "未開始",
+    "in_progress": "進行中",
+    "agent_done": "AI 代理已結束",
+    "no_agent": "沒有 AI 代理"
+  },
+  "card": {
+    "fold": "收合分支",
+    "unfold": "展開分支",
+    "sub_tasks": "子任務：{{count}}",
+    "waiting_inside": "等你處理：{{waiting}}/{{total}}",
+    "no_messages": "還沒有訊息",
+    "stop": "停止",
+    "stop_note": "AI 代理會停止。之後可以在卡片上繼續。",
+    "resume": "繼續",
+    "try_again": "重試",
+    "pull": "拖到空白處以新增子任務",
+    "pull_for": "為「{{task}}」新增子任務"
+  },
+  "create": {
+    "placeholder": "要做什麼？可以一次寫幾件事",
+    "agent": "由誰來做",
+    "no_agent": "沒有 AI 代理",
+    "preview": "將建立以下任務，請先確認：",
+    "truncated": "只列出前 {{max}} 個。",
+    "task_number": "任務 {{number}}",
+    "remove": "去掉「{{task}}」",
+    "back": "返回",
+    "cancel": "取消",
+    "submit": "建立",
+    "submit_all": "建立：{{count}}",
+    "sub_task_for": "{{task}} 的子任務",
+    "sub_task_placeholder": "要做什麼？",
+    "duplicate": "{{issue}} 已使用此標題且尚未完成",
+    "failed": "建立失敗"
+  },
+  "chat": {
+    "label": "任務聊天",
+    "to": "傳給：",
+    "nobody": "尚未選擇",
+    "find_recipient": "發給誰...",
+    "default_recipient": "任務負責人",
+    "change_recipient": "傳給：{{names}}。變更",
+    "next": "下一個：{{count}}",
+    "show_tree": "顯示任務樹",
+    "full_screen": "全螢幕",
+    "close": "關閉聊天"
+  }
+}

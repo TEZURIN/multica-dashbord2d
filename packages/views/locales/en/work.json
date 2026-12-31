@@ -1,0 +1,91 @@
+{
+  "page": {
+    "title": "Work",
+    "loading": "Loading the tree",
+    "load_failed": "Could not load the issues",
+    "retry": "Try again",
+    "empty": "No open issues. Write below what needs doing.",
+    "partial": "Showing the newest {{shown}} of {{total}} open issues"
+  },
+  "toolbar": {
+    "waiting": "Waiting for me: {{count}}",
+    "search": "Find an issue",
+    "filter_agent": "Filter by agent",
+    "all_agents": "All agents",
+    "zoom_in": "Zoom in",
+    "zoom_out": "Zoom out",
+    "fit": "Whole tree",
+    "tidy_up": "Tidy up",
+    "inbox": "Inbox",
+    "inbox_unread": "Inbox, unread: {{count}}",
+    "projects": "Projects",
+    "all_issues": "All issues"
+  },
+  "release": {
+    "last": "Last release",
+    "untracked": "Releases are not recorded yet",
+    "next": "Next release",
+    "merged": "Merged: {{count}}",
+    "nothing_merged": "Nothing merged yet"
+  },
+  "state": {
+    "question": "Waiting for an answer",
+    "run_failed": "Run failed",
+    "checks_failed": "Checks failed",
+    "working": "Working",
+    "queued": "Starting soon",
+    "held": "Waiting for verification",
+    "stopped": "Stopped",
+    "blocked": "Blocked",
+    "ready_to_merge": "Ready to merge",
+    "ready_for_review": "Ready for review",
+    "merged": "Merged",
+    "done": "Done",
+    "not_started": "Not started",
+    "in_progress": "In progress",
+    "agent_done": "The agent has finished",
+    "no_agent": "No agent"
+  },
+  "card": {
+    "fold": "Fold the branch",
+    "unfold": "Unfold the branch",
+    "sub_tasks": "Sub-issues: {{count}}",
+    "waiting_inside": "Waiting for you: {{waiting}} of {{total}}",
+    "no_messages": "No messages yet",
+    "stop": "Stop",
+    "stop_note": "The agent stops. You can resume it from the card later.",
+    "resume": "Resume",
+    "try_again": "Try again",
+    "pull": "Pull into empty space to add a sub-issue",
+    "pull_for": "Add a sub-issue to {{task}}"
+  },
+  "create": {
+    "placeholder": "What needs doing? Several things at once is fine",
+    "agent": "Who does it",
+    "no_agent": "No agent",
+    "preview": "This will be created. Check it first:",
+    "truncated": "Only the first {{max}} are listed.",
+    "task_number": "Issue {{number}}",
+    "remove": "Leave out {{task}}",
+    "back": "Back",
+    "cancel": "Cancel",
+    "submit": "Create",
+    "submit_all": "Create: {{count}}",
+    "sub_task_for": "Sub-issue of {{task}}",
+    "sub_task_placeholder": "What needs doing?",
+    "duplicate": "{{issue}} already has this title and is still open",
+    "failed": "Could not be created"
+  },
+  "chat": {
+    "label": "Issue chat",
+    "to": "To:",
+    "nobody": "Nobody yet",
+    "find_recipient": "Write to...",
+    "default_recipient": "Whoever holds the issue",
+    "change_recipient": "To: {{names}}. Change",
+    "next": "Next: {{count}}",
+    "show_tree": "Show the tree",
+    "full_screen": "Full screen",
+    "close": "Close the chat"
+  }
+}

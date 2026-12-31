@@ -43,6 +43,7 @@ const AgentCreatedPage = lazy(() => import("./pages/agent-created-page").then((m
 const SquadsPage = lazy(() => import("@multica/views/squads/components").then((m) => ({ default: m.SquadsPage })));
 const SquadDetailPageView = lazy(() => import("@multica/views/squads/components").then((m) => ({ default: m.SquadDetailPage })));
 const AllViewsPage = lazy(() => import("@multica/views/issue-views").then((m) => ({ default: m.AllViewsPage })));
+const WorkPage = lazy(() => import("@multica/views/work-canvas").then((m) => ({ default: m.WorkPage })));
 const InboxPage = lazy(() => import("@multica/views/inbox").then((m) => ({ default: m.InboxPage })));
 const ChatPage = lazy(() => import("@multica/views/chat").then((m) => ({ default: m.ChatPage })));
 const DesktopSettingsRoute = lazy(() => import("./pages/settings-page").then((m) => ({ default: m.DesktopSettingsRoute })));
@@ -158,6 +159,7 @@ export const appRoutes: RouteObject[] = [
           { path: "agents/:id", element: <AgentDetailPage /> },
           { path: "members/:id", element: <MemberDetailPage /> },
           { path: "squads", element: <SquadsPage /> },
+          { path: "work", element: <WorkPage /> },
           { path: "views", element: <AllViewsPage /> },
           { path: "squads/:id", element: <SquadDetailPageView /> },
           { path: "inbox", element: <InboxPage /> },

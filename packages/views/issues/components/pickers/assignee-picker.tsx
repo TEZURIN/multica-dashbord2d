@@ -70,6 +70,10 @@ interface AssigneePickerProps {
    * dialog turns this off and records only the assignee it submits.
    */
   recordPicks?: boolean;
+  /** Replaces "Assign to..." where a pick does something other than assign. */
+  searchPlaceholder?: string;
+  /** Replaces "Unassigned" on the row that clears the pick. */
+  emptyLabel?: string;
 }
 
 /**
@@ -117,6 +121,8 @@ function AssigneePickerImpl({
   align,
   side,
   recordPicks = true,
+  searchPlaceholder,
+  emptyLabel,
 }: AssigneePickerProps) {
   const { t } = useT("issues");
   const [internalOpen, setInternalOpen] = useState(false);
@@ -142,7 +148,7 @@ function AssigneePickerImpl({
       align={align}
       side={side}
       searchable
-      searchPlaceholder={t(($) => $.pickers.assignee.search_placeholder)}
+      searchPlaceholder={searchPlaceholder ?? t(($) => $.pickers.assignee.search_placeholder)}
       onSearchChange={setFilter}
       triggerRender={triggerRender}
       tooltip={tooltip}
@@ -164,6 +170,7 @@ function AssigneePickerImpl({
         assigneeId={assigneeId}
         mixed={mixed}
         recordPicks={recordPicks}
+        emptyLabel={emptyLabel}
         onPick={(updates) => {
           onUpdate(updates);
           setOpen(false);
@@ -316,6 +323,7 @@ function AssigneeOptions({
   assigneeId,
   mixed = false,
   recordPicks = true,
+  emptyLabel,
   onPick,
 }: {
   choices: ReturnType<typeof useAssigneeChoices>;
@@ -324,6 +332,7 @@ function AssigneeOptions({
   assigneeId: string | null;
   mixed?: boolean;
   recordPicks?: boolean;
+  emptyLabel?: string;
   onPick: (updates: Partial<UpdateIssueRequest>) => void;
 }) {
   const { t } = useT("issues");
@@ -389,7 +398,7 @@ function AssigneeOptions({
         onClick={() => onPick({ assignee_type: null, assignee_id: null })}
       >
         <UserMinus className="h-3.5 w-3.5 text-muted-foreground" />
-        <span className="text-muted-foreground">{t(($) => $.pickers.assignee.trigger_unassigned)}</span>
+        <span className="text-muted-foreground">{emptyLabel ?? t(($) => $.pickers.assignee.trigger_unassigned)}</span>
       </PickerItem>
 
       {/* Recent — empty (and hidden) while searching or without history. The
