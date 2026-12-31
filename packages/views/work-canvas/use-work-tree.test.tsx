@@ -32,7 +32,7 @@ vi.mock("@multica/core/permissions", async (importOriginal) => ({
   useCurrentMember: () => ({ userId: "me", role: "member" }),
 }));
 vi.mock("@multica/core/issue-statuses/hooks", async () => {
-  const { buildIssueStatusCatalog } = await import("@multica/core/issue-statuses");
+  const { buildIssueStatusCatalog } = await import("@multica/core/issue-statuses/queries");
   const catalog = buildIssueStatusCatalog(
     [
       { key: "todo", category: "unstarted" },
