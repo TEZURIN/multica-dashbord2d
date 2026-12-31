@@ -1,0 +1,87 @@
+{
+  "page": {
+    "title": "Travail",
+    "loading": "Chargement de l'arbre",
+    "load_failed": "Impossible de charger les tâches",
+    "retry": "Réessayer",
+    "empty": "Aucune tâche ouverte. Écrivez ci-dessous ce qu'il faut faire.",
+    "partial": "{{shown}} tâches ouvertes les plus récentes sur {{total}}"
+  },
+  "toolbar": {
+    "waiting": "M'attendent : {{count}}",
+    "search": "Trouver une tâche",
+    "filter_agent": "Filtrer par agent",
+    "all_agents": "Tous les agents",
+    "zoom_in": "Zoom avant",
+    "zoom_out": "Zoom arrière",
+    "fit": "Arbre entier",
+    "tidy_up": "Ranger",
+    "inbox": "Boîte de réception",
+    "inbox_unread": "Boîte de réception, non lus : {{count}}",
+    "projects": "Projets",
+    "all_issues": "Toutes les tâches"
+  },
+  "release": {
+    "last": "Dernière version",
+    "untracked": "Les versions ne sont pas encore enregistrées",
+    "next": "Prochaine version",
+    "merged": "Fusionnées : {{count}}",
+    "nothing_merged": "Rien de fusionné pour l'instant"
+  },
+  "state": {
+    "question": "Attend une réponse",
+    "run_failed": "L'exécution a échoué",
+    "checks_failed": "Les vérifications ont échoué",
+    "working": "En cours",
+    "queued": "Démarre bientôt",
+    "held": "Attend une vérification",
+    "stopped": "Arrêtée",
+    "blocked": "Bloquée",
+    "ready_to_merge": "Prête à fusionner",
+    "ready_for_review": "Prête à relire",
+    "merged": "Fusionnée",
+    "done": "Terminée",
+    "not_started": "Pas commencée",
+    "agent_done": "L'agent a terminé",
+    "no_agent": "Sans agent"
+  },
+  "card": {
+    "fold": "Replier la branche",
+    "unfold": "Déplier la branche",
+    "sub_tasks": "Sous-tâches : {{count}}",
+    "waiting_inside": "Vous attendent : {{waiting}} sur {{total}}",
+    "no_messages": "Aucun message pour l'instant",
+    "stop": "Arrêter",
+    "resume": "Reprendre",
+    "try_again": "Réessayer",
+    "pull": "Tirez vers un espace vide pour ajouter une sous-tâche",
+    "pull_for": "Ajouter une sous-tâche à {{task}}"
+  },
+  "create": {
+    "placeholder": "Que faut-il faire ? Plusieurs choses à la fois, c'est possible",
+    "agent": "Qui s'en charge",
+    "no_agent": "Sans agent",
+    "preview": "Voici ce qui sera créé. Vérifiez :",
+    "truncated": "Seules les {{max}} premières sont listées.",
+    "task_number": "Tâche {{number}}",
+    "remove": "Retirer {{task}}",
+    "back": "Retour",
+    "cancel": "Annuler",
+    "submit": "Créer",
+    "submit_all": "Créer : {{count}}",
+    "sub_task_for": "Sous-tâche de {{task}}",
+    "sub_task_placeholder": "Que faut-il faire ?",
+    "duplicate": "{{issue}} porte déjà ce titre et est encore ouverte",
+    "failed": "Création impossible"
+  },
+  "chat": {
+    "label": "Discussion de la tâche",
+    "to": "À :",
+    "nobody": "Personne pour l'instant",
+    "change_recipient": "À : {{names}}. Modifier",
+    "next": "Suivante : {{count}}",
+    "show_tree": "Afficher l'arbre",
+    "full_screen": "Plein écran",
+    "close": "Fermer la discussion"
+  }
+}

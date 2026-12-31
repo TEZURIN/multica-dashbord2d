@@ -1,0 +1,87 @@
+{
+  "page": {
+    "title": "Trabalho",
+    "loading": "Carregando a árvore",
+    "load_failed": "Não foi possível carregar as tarefas",
+    "retry": "Tentar novamente",
+    "empty": "Nenhuma tarefa aberta. Escreva abaixo o que precisa ser feito.",
+    "partial": "Mostrando as {{shown}} tarefas abertas mais recentes de {{total}}"
+  },
+  "toolbar": {
+    "waiting": "Esperando por mim: {{count}}",
+    "search": "Buscar uma tarefa",
+    "filter_agent": "Filtrar por agente",
+    "all_agents": "Todos os agentes",
+    "zoom_in": "Aproximar",
+    "zoom_out": "Afastar",
+    "fit": "Árvore inteira",
+    "tidy_up": "Organizar",
+    "inbox": "Caixa de entrada",
+    "inbox_unread": "Caixa de entrada, não lidas: {{count}}",
+    "projects": "Projetos",
+    "all_issues": "Todas as tarefas"
+  },
+  "release": {
+    "last": "Última versão",
+    "untracked": "As versões ainda não são registradas",
+    "next": "Próxima versão",
+    "merged": "Mescladas: {{count}}",
+    "nothing_merged": "Nada mesclado ainda"
+  },
+  "state": {
+    "question": "Esperando resposta",
+    "run_failed": "A execução falhou",
+    "checks_failed": "As verificações falharam",
+    "working": "Trabalhando",
+    "queued": "Começa em breve",
+    "held": "Esperando verificação",
+    "stopped": "Parada",
+    "blocked": "Bloqueada",
+    "ready_to_merge": "Pronta para mesclar",
+    "ready_for_review": "Pronta para revisão",
+    "merged": "Mesclada",
+    "done": "Concluída",
+    "not_started": "Não iniciada",
+    "agent_done": "O agente terminou",
+    "no_agent": "Sem agente"
+  },
+  "card": {
+    "fold": "Recolher o ramo",
+    "unfold": "Expandir o ramo",
+    "sub_tasks": "Subtarefas: {{count}}",
+    "waiting_inside": "Esperando por você: {{waiting}} de {{total}}",
+    "no_messages": "Nenhuma mensagem ainda",
+    "stop": "Parar",
+    "resume": "Retomar",
+    "try_again": "Tentar novamente",
+    "pull": "Puxe para um espaço vazio para adicionar uma subtarefa",
+    "pull_for": "Adicionar uma subtarefa a {{task}}"
+  },
+  "create": {
+    "placeholder": "O que precisa ser feito? Pode ser várias coisas",
+    "agent": "Quem faz",
+    "no_agent": "Sem agente",
+    "preview": "Isto será criado. Confira antes:",
+    "truncated": "Só as primeiras {{max}} aparecem.",
+    "task_number": "Tarefa {{number}}",
+    "remove": "Remover {{task}}",
+    "back": "Voltar",
+    "cancel": "Cancelar",
+    "submit": "Criar",
+    "submit_all": "Criar: {{count}}",
+    "sub_task_for": "Subtarefa de {{task}}",
+    "sub_task_placeholder": "O que precisa ser feito?",
+    "duplicate": "{{issue}} já tem este título e continua aberta",
+    "failed": "Não foi possível criar"
+  },
+  "chat": {
+    "label": "Chat da tarefa",
+    "to": "Para:",
+    "nobody": "Ninguém ainda",
+    "change_recipient": "Para: {{names}}. Alterar",
+    "next": "Próxima: {{count}}",
+    "show_tree": "Mostrar a árvore",
+    "full_screen": "Tela cheia",
+    "close": "Fechar o chat"
+  }
+}

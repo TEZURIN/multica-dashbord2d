@@ -1,0 +1,87 @@
+{
+  "page": {
+    "title": "工作",
+    "loading": "正在加载任务树",
+    "load_failed": "无法加载任务",
+    "retry": "重试",
+    "empty": "没有未完成的任务。在下方写下要做的事。",
+    "partial": "显示 {{total}} 个未完成任务中最新的 {{shown}} 个"
+  },
+  "toolbar": {
+    "waiting": "等我处理：{{count}}",
+    "search": "查找任务",
+    "filter_agent": "按智能体筛选",
+    "all_agents": "全部智能体",
+    "zoom_in": "放大",
+    "zoom_out": "缩小",
+    "fit": "整棵树",
+    "tidy_up": "整理",
+    "inbox": "收件箱",
+    "inbox_unread": "收件箱，未读：{{count}}",
+    "projects": "项目",
+    "all_issues": "全部任务"
+  },
+  "release": {
+    "last": "上次发布",
+    "untracked": "暂未记录发布",
+    "next": "下次发布",
+    "merged": "已合并：{{count}}",
+    "nothing_merged": "还没有合并"
+  },
+  "state": {
+    "question": "等待回答",
+    "run_failed": "运行失败",
+    "checks_failed": "检查未通过",
+    "working": "进行中",
+    "queued": "即将开始",
+    "held": "等待验证",
+    "stopped": "已停止",
+    "blocked": "已阻塞",
+    "ready_to_merge": "可以合并",
+    "ready_for_review": "可以审核",
+    "merged": "已合并",
+    "done": "已完成",
+    "not_started": "未开始",
+    "agent_done": "智能体已结束",
+    "no_agent": "没有智能体"
+  },
+  "card": {
+    "fold": "收起分支",
+    "unfold": "展开分支",
+    "sub_tasks": "子任务：{{count}}",
+    "waiting_inside": "等你处理：{{waiting}}/{{total}}",
+    "no_messages": "还没有消息",
+    "stop": "停止",
+    "resume": "继续",
+    "try_again": "重试",
+    "pull": "拖到空白处以添加子任务",
+    "pull_for": "为“{{task}}”添加子任务"
+  },
+  "create": {
+    "placeholder": "要做什么？可以一次写几件事",
+    "agent": "由谁来做",
+    "no_agent": "没有智能体",
+    "preview": "将创建以下任务，请先确认：",
+    "truncated": "只列出前 {{max}} 个。",
+    "task_number": "任务 {{number}}",
+    "remove": "去掉“{{task}}”",
+    "back": "返回",
+    "cancel": "取消",
+    "submit": "创建",
+    "submit_all": "创建：{{count}}",
+    "sub_task_for": "{{task}} 的子任务",
+    "sub_task_placeholder": "要做什么？",
+    "duplicate": "{{issue}} 已使用此标题且尚未完成",
+    "failed": "创建失败"
+  },
+  "chat": {
+    "label": "任务聊天",
+    "to": "发给：",
+    "nobody": "尚未选择",
+    "change_recipient": "发给：{{names}}。更改",
+    "next": "下一个：{{count}}",
+    "show_tree": "显示任务树",
+    "full_screen": "全屏",
+    "close": "关闭聊天"
+  }
+}
