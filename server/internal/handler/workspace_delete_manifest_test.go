@@ -136,6 +136,8 @@ var workspaceDeletionManifest = map[string]workspaceDeleteAction{
 	"mcp_call_log":                       workspaceDelete,
 	"storage_cleanup_preview":            workspaceDelete,
 	"storage_cleanup_preview_attachment": workspaceDelete,
+	"work_release":                       workspaceDelete,
+	"work_release_item":                  workspaceDelete,
 	"workspace_mcp_server":               workspaceDelete,
 	"workspace_object_purge":             workspaceDeleteSettle, // Durable purge intent for the deleted workspace's stored objects.
 	"notification_preference":            workspaceDelete,

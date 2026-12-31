@@ -266,6 +266,9 @@ import type {
   IssueEnvironmentCommand,
   StartIssueEnvironmentRequest,
   IssuePullRequestSummariesResponse,
+  WorkMergeMethod,
+  WorkMergePreview,
+  WorkReleases,
   ListGitHubInstallationsResponse,
   ListGitHubRepositoriesResponse,
   GitHubConnectResponse,
@@ -685,6 +688,10 @@ import {
   IssueEnvironmentCommandSchema,
   EMPTY_ISSUE_PULL_REQUEST_SUMMARIES_RESPONSE,
   IssuePullRequestSummariesResponseSchema,
+  EMPTY_WORK_RELEASES,
+  UNREADABLE_WORK_MERGE_PREVIEW,
+  WorkMergePreviewSchema,
+  WorkReleasesSchema,
   ResourceLabelsResponseSchema,
   EMPTY_LABEL,
   EMPTY_LIST_LABELS_RESPONSE,
@@ -7378,6 +7385,33 @@ export class ApiClient {
       EMPTY_ISSUE_PULL_REQUEST_SUMMARIES_RESPONSE,
       { endpoint: "GET /api/issues/pull-requests" },
     );
+  }
+
+  /** The last releases of the Work page and what the next one would hold. */
+  async listWorkReleases(): Promise<WorkReleases> {
+    const raw = await this.fetch<unknown>("/api/work/releases");
+    return parseWithFallback(raw, WorkReleasesSchema, EMPTY_WORK_RELEASES, { endpoint: "GET /api/work/releases" });
+  }
+
+  /** Records a release of exactly these merged pull requests. */
+  async createWorkRelease(release: { name: string; pull_request_ids: string[] }): Promise<void> {
+    await this.fetch<unknown>("/api/work/releases", { method: "POST", body: JSON.stringify(release) });
+  }
+
+  /** What merging would do and what stands in its way, read from GitHub now. */
+  async getWorkMerge(pullRequestId: string): Promise<WorkMergePreview> {
+    const raw = await this.fetch<unknown>(`/api/work/pull-requests/${pullRequestId}/merge`);
+    return parseWithFallback(raw, WorkMergePreviewSchema, UNREADABLE_WORK_MERGE_PREVIEW, {
+      endpoint: "GET /api/work/pull-requests/:id/merge",
+    });
+  }
+
+  /** Merges what the person confirmed; the server refuses when it changed since. */
+  async mergeWork(pullRequestId: string, confirmed: { head_sha: string; base: string; method: WorkMergeMethod }): Promise<void> {
+    await this.fetch<unknown>(`/api/work/pull-requests/${pullRequestId}/merge`, {
+      method: "POST",
+      body: JSON.stringify(confirmed),
+    });
   }
 
   /** Link a PR the workspace already mirrors, by pasted URL or by id (undo). */

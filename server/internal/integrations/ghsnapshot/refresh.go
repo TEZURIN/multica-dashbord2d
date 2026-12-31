@@ -197,6 +197,12 @@ func (m *Manager) record(result string) {
 // Enabled reports whether the pipeline will actually do anything.
 func (m *Manager) Enabled() bool { return m != nil && m.client.Enabled() }
 
+// Fetch reads one pull request's current snapshot from GitHub right now,
+// outside the queue and without storing it, for a caller about to act on it.
+func (m *Manager) Fetch(ctx context.Context, installationID int64, owner, repo string, number int32) (*PRSnapshot, error) {
+	return m.fetch(ctx, m.client, installationID, owner, repo, number)
+}
+
 // Start launches the worker pool and the TTL sweeper under ctx. No-op (and
 // safe) when the manager is disabled.
 func (m *Manager) Start(ctx context.Context) {

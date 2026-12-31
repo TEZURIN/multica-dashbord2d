@@ -53,6 +53,7 @@ import {
   taskUsageKeys,
 } from "../agents/queries";
 import { githubKeys } from "../github/queries";
+import { workKeys } from "../work-tree/releases";
 import { useGitHubConnectionStore } from "../github/connection-store";
 import { larkKeys } from "../lark/queries";
 import { slackKeys } from "../slack/queries";
@@ -873,6 +874,7 @@ function invalidateWorkspaceScopedQueries(qc: QueryClient): void {
       { queryKey: issueViewKeys.all(wsId) },
       { queryKey: issueViewPrefKeys.all(wsId) },
       { queryKey: docKeys.all(wsId) },
+      { queryKey: workKeys.releases(wsId) },
       { queryKey: connectedAppsKeys.requests(wsId) },
       ...allWakeupFilters(wsId),
     ]);
@@ -1227,6 +1229,10 @@ export function useRealtimeSync(
       autopilot: () => {
         const wsId = getCurrentWsId();
         if (wsId) qc.invalidateQueries({ queryKey: autopilotKeys.all(wsId) });
+      },
+      work: () => {
+        const wsId = getCurrentWsId();
+        if (wsId) qc.invalidateQueries({ queryKey: workKeys.releases(wsId) });
       },
       github_installation: () => {
         const wsId = getCurrentWsId();
@@ -1944,6 +1950,9 @@ export function useRealtimeSync(
     // window refetch each list once.
     let pendingPullRequests = { all: false, issueIds: new Set<string>(), prIds: new Set<string>() };
     const refreshPullRequests = () => {
+      const wsId = getCurrentWsId();
+      // A merge puts the pull request into the next release.
+      if (wsId) qc.invalidateQueries({ queryKey: workKeys.releases(wsId) });
       const { all, issueIds, prIds } = pendingPullRequests;
       pendingPullRequests = { all: false, issueIds: new Set(), prIds: new Set() };
       if (all) {
@@ -1961,7 +1970,6 @@ export function useRealtimeSync(
           return Array.isArray(prs) && prs.some((pr) => prIds.has(pr.id));
         },
       });
-      const wsId = getCurrentWsId();
       if (wsId) qc.invalidateQueries({ queryKey: githubKeys.pullRequestSummaries(wsId) });
     };
     const onPullRequestEvent = (p: unknown) => {

@@ -244,6 +244,9 @@ const (
 	EventPullRequestUpdated        = "pull_request:updated"
 	EventPullRequestUnlinked       = "pull_request:unlinked"
 
+	// A person released the merged work of the Work page.
+	EventWorkReleased = "work:released"
+
 	// An issue's local environments changed: one started, stopped, changed
 	// state, or its daemon stopped reporting it.
 	EventEnvironmentChanged = "environment:changed"

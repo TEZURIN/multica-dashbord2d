@@ -109,6 +109,10 @@ func NewClientFromEnv() (*Client, error) {
 // Enabled reports whether the App API is configured. A nil client is disabled.
 func (c *Client) Enabled() bool { return c != nil && c.privateKey != nil }
 
+// SetAPIBase points the client at another API host. Tests use it to reach a
+// fake GitHub; call it before the client is shared.
+func (c *Client) SetAPIBase(base string) { c.apiBase = base }
+
 // signAppJWT mints the short-lived RS256 JWT GitHub requires for
 // App-authenticated calls. iat is back-dated 60s to absorb clock skew and exp
 // is capped at 9 minutes (GitHub's ceiling is 10).
