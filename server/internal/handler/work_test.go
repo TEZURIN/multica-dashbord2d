@@ -150,6 +150,9 @@ func newWorkFixture(t *testing.T) *workFixture {
 	t.Cleanup(func() {
 		bg := context.Background()
 		for _, sql := range []string{
+			`DELETE FROM work_run_command WHERE workspace_id = $1`,
+			`DELETE FROM work_run_consent WHERE workspace_id = $1`,
+			`DELETE FROM work_run WHERE workspace_id = $1`,
 			`DELETE FROM shared_pull_request_source WHERE workspace_id = $1`,
 			`DELETE FROM shared_pull_request WHERE workspace_id = $1`,
 			`DELETE FROM work_release_item WHERE workspace_id = $1`,

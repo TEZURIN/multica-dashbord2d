@@ -525,7 +525,14 @@ function WorkTreePage() {
           </div>
         </PageHeader>
         <div className="flex min-h-0 flex-1">
-          <div className="relative min-w-0 flex-1 overflow-hidden">{body}</div>
+          <div className="relative min-w-0 flex-1 overflow-hidden">
+            {body}
+            {!isLoading && !isError && !ref && (
+              <div className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
+                <WorkReplay nodes={nodes} releases={releases} stage={stage} />
+              </div>
+            )}
+          </div>
           {openIssue && !full && (
             <WorkChat
               issue={openIssue}
@@ -552,7 +559,6 @@ function WorkTreePage() {
           onClose={close}
         />
       )}
-      {!isLoading && !isError && !ref && <WorkReplay nodes={nodes} releases={releases} />}
       {dialog?.kind === "merge" && <MergeDialog key={dialog.target.pullRequest.id} target={dialog.target} onClose={closeDialog} />}
       {dialog?.kind === "combine" && <CombineDialog parts={dialog.parts} onCombined={setArriving} onClose={closeDialog} />}
       {dialog?.kind === "split" && <SplitSharedDialog node={dialog.node} onClose={closeDialog} />}

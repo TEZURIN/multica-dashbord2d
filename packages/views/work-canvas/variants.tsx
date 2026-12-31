@@ -114,7 +114,7 @@ export function Variants({ node, childrenOfIssue, onClose }: {
           {pair.map(({ child: { issue }, run }) => (
             <div className="grid min-w-0 content-start gap-2" key={issue.id}>
               <p className="wrap-anywhere">{issue.title} · {run.branch}</p>
-              <Picture run={run} />
+              <Picture run={run} className="w-full rounded-md border" />
               <Button variant={keep === issue.id ? "default" : "outline"} disabled={!comparable || busy}
                 onClick={() => choose(issue.id)}>{t(($) => $.variants.keep, { issue: issue.identifier })}</Button>
             </div>
