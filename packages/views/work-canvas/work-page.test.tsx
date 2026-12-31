@@ -235,6 +235,9 @@ describe("the tree", () => {
     fireEvent.pointerUp(title(1), { pointerId: 1, clientX: 150, clientY: 130 });
     fireEvent.click(title(1), { detail: 1 });
     expect(useWorkTreeStore.getState().offsets).toEqual({ i1: { x: 50, y: 30 } });
+    // The dropped branch stays above its neighbours.
+    await waitFor(() => expect(card(2).style.zIndex).toBe("1"));
+    expect(card(3).style.zIndex).toBe("");
 
     fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
     expect(useWorkTreeStore.getState().offsets).toEqual({});

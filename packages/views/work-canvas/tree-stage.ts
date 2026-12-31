@@ -77,6 +77,8 @@ export class TreeStage {
   private refs = new Map<string, (element: HTMLElement | SVGElement | null) => void>();
   private nextY = 0;
   private held: string | null = null;
+  /** The branch moved last. It stays above the cards it was dropped on. */
+  private raised: string | null = null;
   private pull: { from: string; to: Point } | null = null;
   private frame = 0;
   private last = 0;
@@ -212,6 +214,7 @@ export class TreeStage {
   /** The card under the pointer follows it exactly while it is dragged. */
   hold(id: string | null) {
     this.held = id;
+    if (id) this.raised = id;
     this.wake();
   }
 
@@ -338,8 +341,9 @@ export class TreeStage {
       element.style.opacity = String(body.opacity);
       element.style.visibility = gone ? "hidden" : "";
       // A dragged branch passes over the cards it crosses.
-      const held = this.held !== null && (this.held === card.id || !!layout.cards.get(card.id)?.ancestors.includes(this.held));
-      element.style.zIndex = held ? "1" : "";
+      const raised =
+        this.raised !== null && (this.raised === card.id || !!layout.cards.get(card.id)?.ancestors.includes(this.raised));
+      element.style.zIndex = raised ? "1" : "";
     }
     const top = { x: body.x + M.cardWidth / 2, y: body.y };
     const parent = card.parentId ? this.bodies.get(card.parentId) : undefined;
