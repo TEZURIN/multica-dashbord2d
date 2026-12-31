@@ -49,6 +49,7 @@ var projectScopedRouteParams = map[string]privateRouteResolver{
 	"environments/{environmentId}":     func(f *privateRouteFixture, _ string) string { return f.environment() },
 	"environment-commands/{commandId}": func(f *privateRouteFixture, _ string) string { return f.environmentCommand() },
 	"pull-requests/{prId}":             func(f *privateRouteFixture, _ string) string { return f.pullRequest() },
+	"shared/{sharedId}":                func(f *privateRouteFixture, _ string) string { return f.sharedPullRequest() },
 	"tasks/{taskId}":                   func(f *privateRouteFixture, _ string) string { return f.issueRun() },
 	"autopilots/{id}":                  func(f *privateRouteFixture, _ string) string { return f.autopilot() },
 	"runs/{runId}":                     func(f *privateRouteFixture, _ string) string { return f.autopilotRun() },
@@ -308,6 +309,26 @@ func (f *privateRouteFixture) pullRequest() string {
 		f.fx.InsertNoID(f.t, "issue_pull_request", dbfx.Cols{"issue_id": issueID, "pull_request_id": prID},
 			"issue_id = $1 AND pull_request_id = $2", issueID, prID)
 		return prID
+	})
+}
+
+// sharedPullRequest combines the pull request of the private issue.
+func (f *privateRouteFixture) sharedPullRequest() string {
+	return f.once("sharedPullRequest", func() string {
+		sharedID := uuid.NewString()
+		prID := f.fx.Insert(f.t, "github_pull_request", dbfx.Cols{
+			"workspace_id": f.fx.WorkspaceID, "installation_id": 1, "repo_owner": "multica-ai", "repo_name": "probe",
+			"pr_number": 2, "title": "Shared probe", "state": "open", "html_url": "https://example.test/pull/2",
+			"pr_created_at": dbfx.Raw("now()"), "pr_updated_at": dbfx.Raw("now()"),
+		})
+		f.fx.InsertNoID(f.t, "shared_pull_request", dbfx.Cols{
+			"workspace_id": f.fx.WorkspaceID, "id": sharedID, "pull_request_id": prID, "created_by": uuid.NewString(),
+		}, "workspace_id = $1 AND id = $2", f.fx.WorkspaceID, sharedID)
+		sourceID := f.pullRequest()
+		f.fx.InsertNoID(f.t, "shared_pull_request_source", dbfx.Cols{
+			"workspace_id": f.fx.WorkspaceID, "pull_request_id": sourceID, "shared_id": sharedID, "head_sha": "",
+		}, "workspace_id = $1 AND pull_request_id = $2", f.fx.WorkspaceID, sourceID)
+		return sharedID
 	})
 }
 

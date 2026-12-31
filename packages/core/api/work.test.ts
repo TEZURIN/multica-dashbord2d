@@ -39,6 +39,27 @@ describe("work merge", () => {
   });
 });
 
+describe("shared pull requests", () => {
+  const github = {
+    id: "pr-20", workspace_id: "w", repo_owner: "acme", repo_name: "app", number: 20, title: "Combine #11, #12", state: "open", html_url: "",
+    branch: null, author_login: null, author_avatar_url: null, merged_at: null, closed_at: null, pr_created_at: "", pr_updated_at: "",
+  };
+
+  it("fills what is missing and skips one it cannot read", async () => {
+    answer({ shared: [{ id: "s1", pull_request: github, sources: [{ pull_request_id: "pr-11", number: 11 }, {}] }, { id: "s2" }] });
+    expect(await client().listWorkShared()).toMatchObject([
+      { id: "s1", base: "", hidden_count: 0, sources: [{ number: 11, outdated: false, issue_ids: [] }] },
+    ]);
+    answer("<html>");
+    expect(await client().listWorkShared()).toEqual([]);
+  });
+
+  it("does not fail a combine whose answer it cannot read", async () => {
+    answer({ ok: true });
+    expect(await client().combineWork(["a", "b"])).toBeNull();
+  });
+});
+
 describe("workUntouched", () => {
   it("is sure only when the server said so", () => {
     expect(workUntouched(new ApiError("x", 403, "Forbidden"))).toBe(true);
@@ -55,7 +76,7 @@ describe("workRefusal", () => {
       code: "changed",
       preview: { pull_request: { head_sha: "head-1" } },
     });
-    expect(refused({ code: "changed", preview: { broken: 1 } })).toEqual({ code: "changed", message: "" });
+    expect(refused({ code: "changed", preview: { broken: 1 } })).toEqual({ code: "changed", message: "", details: [] });
     expect(refused("oops")).toBeNull();
     expect(workRefusal(new Error("offline"))).toBeNull();
   });

@@ -32,7 +32,7 @@ const actorColor = (id: string) => {
   return `oklch(from var(--brand) l c ${(hash % 12) * 30 + 15})`;
 };
 
-const TONE_COLOR: Record<WorkCardTone, string> = {
+export const TONE_COLOR: Record<WorkCardTone, string> = {
   line: "var(--work-line)",
   ask: "var(--warning)",
   bad: "var(--destructive)",
@@ -169,6 +169,24 @@ function LastMessage({ node }: { node: WorkNode }) {
   return `${name ?? getActorName(type, id)}: ${descriptionPreview(content ?? "")}`;
 }
 
+/** The dot a line is pulled out of. */
+export function PullPort({ title, label }: { title: string; label: string }) {
+  return (
+    <button
+      type="button"
+      data-work-port=""
+      title={title}
+      aria-label={label}
+      className="group/port absolute -bottom-4 left-1/2 grid size-8 -translate-x-1/2 cursor-crosshair touch-none place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span
+        aria-hidden
+        className="size-3.5 rounded-full border-2 border-card bg-(--work-line) ring-1 ring-(--work-line) transition-transform duration-150 ease-ui-out group-hover/port:scale-130 motion-reduce:transition-none"
+      />
+    </button>
+  );
+}
+
 export interface WorkCardProps {
   node: WorkNode;
   stage: TreeStage;
@@ -185,6 +203,9 @@ export interface WorkCardProps {
   onFocus: (id: string) => void;
   onMerge: (id: string) => void;
   onTakeOut: (id: string) => void;
+  /** Its own pull requests and those of its sub-issues can become one. */
+  canAssemble: boolean;
+  onAssemble: (id: string) => void;
 }
 
 export const WorkCard = memo(function WorkCard({
@@ -201,6 +222,8 @@ export const WorkCard = memo(function WorkCard({
   onFocus,
   onMerge,
   onTakeOut,
+  canAssemble,
+  onAssemble,
 }: WorkCardProps) {
   const { t } = useT("work");
   const label = useStateLabel();
@@ -211,7 +234,7 @@ export const WorkCard = memo(function WorkCard({
   const canStop = !!state.run && (state.kind === "working" || state.kind === "queued" || state.kind === "held");
   const canHandOver = state.kind === "checks_failed" && node.agentIds.length > 0;
   const canMerge =
-    (state.kind === "ready_to_merge" || state.kind === "ready_for_review") && openPullRequests(node).length > 0;
+    (state.kind === "ready_to_merge" || state.kind === "ready_for_review") && !node.shared && openPullRequests(node).length > 0;
   const canTakeOut = state.kind === "merged" && node.inNext.length > 0;
   const canResume = !!state.run && (state.kind === "stopped" || state.kind === "run_failed");
 
@@ -282,12 +305,17 @@ export const WorkCard = memo(function WorkCard({
           <div className="truncate text-label text-muted-foreground">
             <LastMessage node={node} />
           </div>
-          {(canStop || canResume || canHandOver || canMerge || canTakeOut) && (
-            <div data-work-control="" className="mt-auto flex gap-1.5 pb-2">
+          {(canStop || canResume || canHandOver || canMerge || canTakeOut || canAssemble) && (
+            <div data-work-control="" className="relative z-1 mt-auto flex w-fit gap-1.5 pb-2">
               {canHandOver && <GiveToAgentButton node={node} />}
               {canMerge && (
                 <Button size="xs" variant={state.kind === "ready_to_merge" ? "default" : "outline"} onClick={() => onMerge(issue.id)}>
                   {t(($) => $.merge.submit)}
+                </Button>
+              )}
+              {canAssemble && (
+                <Button size="xs" variant="outline" onClick={() => onAssemble(issue.id)}>
+                  {t(($) => $.shared.assemble)}
                 </Button>
               )}
               {canTakeOut && (
@@ -301,20 +329,7 @@ export const WorkCard = memo(function WorkCard({
           )}
         </>
       )}
-      {!node.finished && (
-        <button
-          type="button"
-          data-work-port=""
-          title={t(($) => $.card.pull)}
-          aria-label={t(($) => $.card.pull_for, { task: issue.title })}
-          className="group/port absolute -bottom-4 left-1/2 grid size-8 -translate-x-1/2 cursor-crosshair touch-none place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span
-            aria-hidden
-            className="size-3.5 rounded-full border-2 border-card bg-(--work-line) ring-1 ring-(--work-line) transition-transform duration-150 ease-ui-out group-hover/port:scale-130 motion-reduce:transition-none"
-          />
-        </button>
-      )}
+      {!node.finished && <PullPort title={t(($) => $.card.pull)} label={t(($) => $.card.pull_for, { task: issue.title })} />}
     </div>
   );
 });

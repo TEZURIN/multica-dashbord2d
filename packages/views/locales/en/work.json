@@ -74,7 +74,7 @@
     "stop_note": "The agent stops. You can resume it from the card later.",
     "resume": "Resume",
     "try_again": "Try again",
-    "pull": "Pull into empty space to add a sub-issue",
+    "pull": "Pull into empty space to add a sub-issue, or to another card to combine them",
     "pull_for": "Add a sub-issue to {{task}}",
     "give_to_agent": "Give to the agent",
     "repair_run": "The run failed. Try again",
@@ -164,6 +164,10 @@
     "changes_requested": "Changes were requested by {{names}}.",
     "behind": "The branch is behind {{base}} and has to be updated first.",
     "rules": "A rule of the repository is not met yet, for example a missing approval.",
+    "in_shared": "It is part of the shared pull request {{names}}. Merge that one, or split it first.",
+    "outdated": "New commits are missing in it: {{names}}. Bring them in first.",
+    "sources_not_ready": "Closed or a draft again: {{names}}. Split it, or open them first.",
+    "needs_merge_commit": "A shared pull request needs a merge commit, and this repository does not allow them.",
     "unknown": "GitHub is still working out whether it can be merged. Try again in a moment."
   },
   "undo": {
@@ -176,5 +180,50 @@
     "already": "{{issue}} already does this and is still open.",
     "no_agent": "There is no agent you can give this to.",
     "submit": "Prepare the undo"
+  },
+  "shared": {
+    "title": "Shared PR #{{number}}",
+    "count": "Combined: {{count}}",
+    "inside": "Inside: {{names}}",
+    "hidden": "you cannot see: {{count}}",
+    "state": {
+      "merged": "Merged",
+      "checks_failed": "Checks failed",
+      "conflict": "Conflicts",
+      "outdated": "New commits are missing",
+      "checks_running": "Checks are running",
+      "ready_to_merge": "Ready to merge",
+      "ready_for_review": "Open"
+    },
+    "update": "Bring in new commits",
+    "split": "Split",
+    "assemble": "Assemble",
+    "pull": "Pull to another card or to the next release",
+    "pull_for": "Connect {{title}}",
+    "drop": "Let go to combine {{from}} and {{onto}} into one shared PR",
+    "drop_nothing": "{{name}} has no open pull request to combine",
+    "drop_together": "They are already in one shared PR",
+    "combine_title": "Combine into one shared PR?",
+    "combine_about": "GitHub makes a new branch and a pull request with all of these in {{repo}}. They stay open and their branches are not changed. You can split it again.",
+    "combine": "Combine",
+    "combining": "Combining",
+    "combined": "Shared PR #{{number}} is ready",
+    "split_title": "Split shared PR #{{number}}?",
+    "split_about": "It is closed. The pull requests in it go on as they were, and its branch stays on GitHub, so no commit is lost.",
+    "split_done": "Shared PR #{{number}} is split",
+    "ask": "This is about the shared pull request {{url}}, which holds the pull request of this issue together with others. Make the change on the branch of this issue's pull request.",
+    "problem": {
+      "conflict": "{{names}} conflicts with the others. Nothing of it was kept.",
+      "in_shared": "Already in a shared PR: {{names}}",
+      "busy": "One of them is just being combined. Try again in a moment.",
+      "not_open": "Only open pull requests that are not drafts can be combined: {{names}}",
+      "fork": "Pull requests from forks cannot be combined: {{names}}",
+      "different_base": "They go into different branches, so they cannot be combined.",
+      "repository": "They are in different repositories, so they cannot be combined.",
+      "provider": "Only pull requests on GitHub can be combined.",
+      "over_limit": "At most {{max}} pull requests can be combined.",
+      "failed": "That did not work. Nothing was changed.",
+      "unclear": "It is not clear whether that worked. Look at the tree before you try again."
+    }
   }
 }

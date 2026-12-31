@@ -2556,11 +2556,15 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 			// agent or machine credential reaches them.
 			r.Route("/api/work", func(r chi.Router) {
 				r.Get("/releases", h.ListWorkReleases)
+				r.Get("/shared", h.ListWorkShared)
 				r.Group(func(r chi.Router) {
 					r.Use(handler.RequireHumanActor)
 					r.Post("/releases", h.CreateWorkRelease)
 					r.Get("/pull-requests/{prId}/merge", h.GetWorkMerge)
 					r.Post("/pull-requests/{prId}/merge", h.MergeWorkPullRequest)
+					r.Post("/shared", h.CreateWorkShared)
+					r.Post("/shared/{sharedId}/update", h.UpdateWorkShared)
+					r.Post("/shared/{sharedId}/split", h.SplitWorkShared)
 				})
 			})
 

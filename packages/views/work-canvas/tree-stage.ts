@@ -7,6 +7,7 @@ import {
   lineLength,
   linePath,
   zoomAt,
+  type PlacedCard,
   type TreeCamera,
   type TreeLayout,
   type TreeOffset,
@@ -21,8 +22,11 @@ export interface StageCard {
   broken: boolean;
   faint: boolean;
   dimmed: boolean;
-  /** Its line into the next release: solid once merged, dashed while open. */
-  joins: "merged" | "open" | null;
+  /**
+   * Its line down, to the shared card it is in or to the next release: solid
+   * when it is in there, loose while it only could be.
+   */
+  joins: "solid" | "loose" | null;
 }
 
 interface Point {
@@ -58,6 +62,8 @@ const GRID = 26;
 /** Dash and gap of the lines that only point at the next release, in world units. */
 const LOOSE_DASH = 5;
 const LOOSE_GAP = 9;
+/** A card has one line down: into the shared card that joins it, else to the next release. */
+const downLine = ({ joinedBy, lines }: PlacedCard) => (joinedBy ? lines.join : lines.release);
 const smooth = (value: number) => value * value * (3 - 2 * value);
 
 /**
@@ -151,7 +157,7 @@ export class TreeStage {
         grown: first ? 1 : 0,
         joined: first && card.joins ? 1 : 0,
         branch: place.lines.branch,
-        release: place.lines.release,
+        release: downLine(place),
       });
     }
     if (first) this.nextY = layout.nextReleaseY;
@@ -339,7 +345,7 @@ export class TreeStage {
       // Under the pointer the cards do not ease either.
       const lineRate = this.held === null ? k : 1;
       body.branch = bend(body.branch, place.lines.branch, lineRate);
-      body.release = bend(body.release, place.lines.release, lineRate);
+      body.release = bend(body.release, downLine(place), lineRate);
     }
     for (const card of this.cards) this.draw(card, layout);
     this.drawPull();
@@ -393,15 +399,18 @@ export class TreeStage {
     const release = this.part("release", card.id);
     if (release) {
       const shown = card.joins !== null && layout.cards.get(card.id)?.foldedInto === null && !gone;
-      const merged = card.joins === "merged";
-      release.setAttribute("opacity", String(shown ? body.opacity * (merged ? 1 : 0.22 * body.joined) : 0));
+      const solid = card.joins === "solid";
+      release.setAttribute("opacity", String(shown ? body.opacity * (solid ? 1 : 0.22 * body.joined) : 0));
       if (shown) {
-        const points = [{ x: top.x, y: body.y + body.height }, ...body.release, { x: 0, y: this.nextY }];
+        const joinedBy = layout.cards.get(card.id)?.joinedBy;
+        const into = joinedBy ? this.bodies.get(joinedBy) : undefined;
+        const end = into ? { x: into.x + M.cardWidth / 2, y: into.y } : { x: 0, y: this.nextY };
+        const points = [{ x: top.x, y: body.y + body.height }, ...body.release, end];
         release.setAttribute("d", linePath(points));
         const length = Math.max(1, lineLength(points));
-        release.setAttribute("stroke-width", String(merged ? body.width : 2));
-        release.setAttribute("stroke-dasharray", merged ? "1 1" : `${LOOSE_DASH / length} ${LOOSE_GAP / length}`);
-        release.setAttribute("stroke-dashoffset", String(merged ? 1 - smooth(body.joined) : 0));
+        release.setAttribute("stroke-width", String(solid ? body.width : 2));
+        release.setAttribute("stroke-dasharray", solid ? "1 1" : `${LOOSE_DASH / length} ${LOOSE_GAP / length}`);
+        release.setAttribute("stroke-dashoffset", String(solid ? 1 - smooth(body.joined) : 0));
       }
     }
   }

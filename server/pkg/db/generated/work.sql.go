@@ -11,6 +11,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addSharedPullRequestSources = `-- name: AddSharedPullRequestSources :exec
+INSERT INTO shared_pull_request_source (workspace_id, pull_request_id, shared_id, head_sha)
+SELECT $1::uuid, items.id, $2::uuid, items.head_sha
+FROM (
+    SELECT unnest($3::uuid[]) AS id,
+           unnest($4::text[]) AS head_sha
+) AS items
+`
+
+type AddSharedPullRequestSourcesParams struct {
+	WorkspaceID    pgtype.UUID   `json:"workspace_id"`
+	SharedID       pgtype.UUID   `json:"shared_id"`
+	PullRequestIds []pgtype.UUID `json:"pull_request_ids"`
+	HeadShas       []string      `json:"head_shas"`
+}
+
+func (q *Queries) AddSharedPullRequestSources(ctx context.Context, arg AddSharedPullRequestSourcesParams) error {
+	_, err := q.db.Exec(ctx, addSharedPullRequestSources,
+		arg.WorkspaceID,
+		arg.SharedID,
+		arg.PullRequestIds,
+		arg.HeadShas,
+	)
+	return err
+}
+
 const addWorkReleaseItems = `-- name: AddWorkReleaseItems :exec
 INSERT INTO work_release_item (workspace_id, pull_request_id, provider, release_name)
 SELECT $1::uuid, items.id, items.provider, $2::text
@@ -35,6 +61,28 @@ func (q *Queries) AddWorkReleaseItems(ctx context.Context, arg AddWorkReleaseIte
 		arg.Providers,
 	)
 	return err
+}
+
+const createSharedPullRequest = `-- name: CreateSharedPullRequest :execrows
+INSERT INTO shared_pull_request (workspace_id, id, created_by)
+SELECT $1::uuid, $2::uuid, $3::uuid
+WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = $1::uuid FOR KEY SHARE)
+`
+
+type CreateSharedPullRequestParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+	CreatedBy   pgtype.UUID `json:"created_by"`
+}
+
+// Takes the workspace write fence (see LockWorkspaceForDelete). Zero rows
+// means the workspace is gone.
+func (q *Queries) CreateSharedPullRequest(ctx context.Context, arg CreateSharedPullRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createSharedPullRequest, arg.WorkspaceID, arg.ID, arg.CreatedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const createWorkRelease = `-- name: CreateWorkRelease :execrows
@@ -63,6 +111,70 @@ func (q *Queries) CreateWorkRelease(ctx context.Context, arg CreateWorkReleasePa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteSharedPullRequest = `-- name: DeleteSharedPullRequest :exec
+WITH sources AS (
+    DELETE FROM shared_pull_request_source src
+    WHERE src.workspace_id = $1 AND src.shared_id = $2
+)
+DELETE FROM shared_pull_request s
+WHERE s.workspace_id = $1 AND s.id = $2
+`
+
+type DeleteSharedPullRequestParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	SharedID    pgtype.UUID `json:"shared_id"`
+}
+
+func (q *Queries) DeleteSharedPullRequest(ctx context.Context, arg DeleteSharedPullRequestParams) error {
+	_, err := q.db.Exec(ctx, deleteSharedPullRequest, arg.WorkspaceID, arg.SharedID)
+	return err
+}
+
+const getOpenSharedPullRequestOf = `-- name: GetOpenSharedPullRequestOf :one
+SELECT pr.pr_number
+FROM shared_pull_request_source src
+JOIN shared_pull_request s ON s.workspace_id = src.workspace_id AND s.id = src.shared_id
+JOIN github_pull_request pr ON pr.id = s.pull_request_id
+WHERE src.workspace_id = $1 AND src.pull_request_id = $2 AND pr.state IN ('open', 'draft')
+`
+
+type GetOpenSharedPullRequestOfParams struct {
+	WorkspaceID   pgtype.UUID `json:"workspace_id"`
+	PullRequestID pgtype.UUID `json:"pull_request_id"`
+}
+
+// The open shared pull request this one is part of, if any.
+func (q *Queries) GetOpenSharedPullRequestOf(ctx context.Context, arg GetOpenSharedPullRequestOfParams) (int32, error) {
+	row := q.db.QueryRow(ctx, getOpenSharedPullRequestOf, arg.WorkspaceID, arg.PullRequestID)
+	var pr_number int32
+	err := row.Scan(&pr_number)
+	return pr_number, err
+}
+
+const getSharedPullRequest = `-- name: GetSharedPullRequest :one
+SELECT s.id, s.pull_request_id, s.created_at
+FROM shared_pull_request s
+WHERE s.workspace_id = $1 AND s.id = $2
+`
+
+type GetSharedPullRequestParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ID          pgtype.UUID `json:"id"`
+}
+
+type GetSharedPullRequestRow struct {
+	ID            pgtype.UUID        `json:"id"`
+	PullRequestID pgtype.UUID        `json:"pull_request_id"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) GetSharedPullRequest(ctx context.Context, arg GetSharedPullRequestParams) (GetSharedPullRequestRow, error) {
+	row := q.db.QueryRow(ctx, getSharedPullRequest, arg.WorkspaceID, arg.ID)
+	var i GetSharedPullRequestRow
+	err := row.Scan(&i.ID, &i.PullRequestID, &i.CreatedAt)
+	return i, err
 }
 
 const getWorkReleaseStart = `-- name: GetWorkReleaseStart :one
@@ -155,6 +267,118 @@ func (q *Queries) ListReleasedWork(ctx context.Context, arg ListReleasedWorkPara
 			&i.IssueNumber,
 			&i.IssueTitle,
 			&i.IssueProjectID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSharedPullRequestSources = `-- name: ListSharedPullRequestSources :many
+SELECT src.shared_id, src.head_sha AS combined_sha, s.pull_request_id AS shared_pull_request_id,
+       pr.id, pr.pr_number, pr.title, pr.state, pr.html_url, pr.head_sha,
+       i.id AS issue_id, i.project_id AS issue_project_id
+FROM shared_pull_request_source src
+JOIN shared_pull_request s ON s.workspace_id = src.workspace_id AND s.id = src.shared_id
+JOIN github_pull_request pr ON pr.id = src.pull_request_id AND pr.workspace_id = src.workspace_id
+LEFT JOIN issue_pull_request ipr ON ipr.pull_request_id = pr.id
+LEFT JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = src.workspace_id
+WHERE src.workspace_id = $1
+ORDER BY pr.pr_number, pr.id, i.number
+`
+
+type ListSharedPullRequestSourcesRow struct {
+	SharedID            pgtype.UUID `json:"shared_id"`
+	CombinedSha         string      `json:"combined_sha"`
+	SharedPullRequestID pgtype.UUID `json:"shared_pull_request_id"`
+	ID                  pgtype.UUID `json:"id"`
+	PrNumber            int32       `json:"pr_number"`
+	Title               string      `json:"title"`
+	State               string      `json:"state"`
+	HtmlUrl             string      `json:"html_url"`
+	HeadSha             string      `json:"head_sha"`
+	IssueID             pgtype.UUID `json:"issue_id"`
+	IssueProjectID      pgtype.UUID `json:"issue_project_id"`
+}
+
+// Every source in the workspace, one row per linked issue. A source that is a
+// shared pull request itself has no issue of its own.
+func (q *Queries) ListSharedPullRequestSources(ctx context.Context, workspaceID pgtype.UUID) ([]ListSharedPullRequestSourcesRow, error) {
+	rows, err := q.db.Query(ctx, listSharedPullRequestSources, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSharedPullRequestSourcesRow{}
+	for rows.Next() {
+		var i ListSharedPullRequestSourcesRow
+		if err := rows.Scan(
+			&i.SharedID,
+			&i.CombinedSha,
+			&i.SharedPullRequestID,
+			&i.ID,
+			&i.PrNumber,
+			&i.Title,
+			&i.State,
+			&i.HtmlUrl,
+			&i.HeadSha,
+			&i.IssueID,
+			&i.IssueProjectID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSharedPullRequests = `-- name: ListSharedPullRequests :many
+
+SELECT s.id, s.pull_request_id::uuid AS pull_request_id, s.created_at, pr.base_ref
+FROM shared_pull_request s
+JOIN github_pull_request pr ON pr.id = s.pull_request_id AND pr.workspace_id = s.workspace_id
+WHERE s.workspace_id = $1
+  AND (pr.state IN ('open', 'draft') OR (pr.state = 'merged' AND pr.merged_at >= $2::timestamptz))
+ORDER BY s.created_at, s.id
+`
+
+type ListSharedPullRequestsParams struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	MergedSince pgtype.Timestamptz `json:"merged_since"`
+}
+
+type ListSharedPullRequestsRow struct {
+	ID            pgtype.UUID        `json:"id"`
+	PullRequestID pgtype.UUID        `json:"pull_request_id"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	BaseRef       pgtype.Text        `json:"base_ref"`
+}
+
+// =====================
+// Work page: shared pull requests
+// =====================
+// The open ones, and those merged since the given time.
+func (q *Queries) ListSharedPullRequests(ctx context.Context, arg ListSharedPullRequestsParams) ([]ListSharedPullRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listSharedPullRequests, arg.WorkspaceID, arg.MergedSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSharedPullRequestsRow{}
+	for rows.Next() {
+		var i ListSharedPullRequestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PullRequestID,
+			&i.CreatedAt,
+			&i.BaseRef,
 		); err != nil {
 			return nil, err
 		}
@@ -261,6 +485,48 @@ func (q *Queries) ListUnreleasedWork(ctx context.Context, arg ListUnreleasedWork
 	return items, nil
 }
 
+const listWorkPullRequestIssueIDs = `-- name: ListWorkPullRequestIssueIDs :many
+WITH RECURSIVE inside(pull_request_id) AS (
+    SELECT $1::uuid
+    UNION
+    SELECT src.pull_request_id
+    FROM inside
+    JOIN shared_pull_request s ON s.pull_request_id = inside.pull_request_id AND s.workspace_id = $2
+    JOIN shared_pull_request_source src ON src.workspace_id = s.workspace_id AND src.shared_id = s.id
+)
+SELECT DISTINCT ipr.issue_id
+FROM inside
+JOIN issue_pull_request ipr ON ipr.pull_request_id = inside.pull_request_id
+ORDER BY ipr.issue_id
+`
+
+type ListWorkPullRequestIssueIDsParams struct {
+	PullRequestID pgtype.UUID `json:"pull_request_id"`
+	WorkspaceID   pgtype.UUID `json:"workspace_id"`
+}
+
+// The issues a pull request delivers: its own, and for a shared one those of
+// everything combined in it, to any depth.
+func (q *Queries) ListWorkPullRequestIssueIDs(ctx context.Context, arg ListWorkPullRequestIssueIDsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listWorkPullRequestIssueIDs, arg.PullRequestID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var issue_id pgtype.UUID
+		if err := rows.Scan(&issue_id); err != nil {
+			return nil, err
+		}
+		items = append(items, issue_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkReleases = `-- name: ListWorkReleases :many
 
 SELECT r.name, r.released_by, r.released_at, r.collects_since,
@@ -314,4 +580,65 @@ func (q *Queries) ListWorkReleases(ctx context.Context, arg ListWorkReleasesPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const releaseSharedPullRequestSources = `-- name: ReleaseSharedPullRequestSources :exec
+DELETE FROM shared_pull_request_source src
+USING shared_pull_request s
+LEFT JOIN github_pull_request pr ON pr.id = s.pull_request_id
+WHERE src.workspace_id = $1
+  AND s.workspace_id = src.workspace_id
+  AND s.id = src.shared_id
+  AND CASE WHEN s.pull_request_id IS NULL THEN s.created_at < now() - INTERVAL '10 minutes'
+           ELSE COALESCE(pr.state, 'closed') NOT IN ('open', 'draft') END
+  AND NOT EXISTS (
+      SELECT 1 FROM github_pull_request own
+      WHERE own.id = src.pull_request_id AND own.state = 'merged'
+  )
+`
+
+// Frees sources of shared pull requests that are over: closed on GitHub, never
+// opened because the server stopped on the way, or merged there in a way that
+// left the source open.
+func (q *Queries) ReleaseSharedPullRequestSources(ctx context.Context, workspaceID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, releaseSharedPullRequestSources, workspaceID)
+	return err
+}
+
+const setSharedPullRequestOpened = `-- name: SetSharedPullRequestOpened :exec
+UPDATE shared_pull_request SET pull_request_id = $3
+WHERE workspace_id = $1 AND id = $2
+`
+
+type SetSharedPullRequestOpenedParams struct {
+	WorkspaceID   pgtype.UUID `json:"workspace_id"`
+	ID            pgtype.UUID `json:"id"`
+	PullRequestID pgtype.UUID `json:"pull_request_id"`
+}
+
+func (q *Queries) SetSharedPullRequestOpened(ctx context.Context, arg SetSharedPullRequestOpenedParams) error {
+	_, err := q.db.Exec(ctx, setSharedPullRequestOpened, arg.WorkspaceID, arg.ID, arg.PullRequestID)
+	return err
+}
+
+const setSharedPullRequestSourceHead = `-- name: SetSharedPullRequestSourceHead :exec
+UPDATE shared_pull_request_source SET head_sha = $4
+WHERE workspace_id = $1 AND shared_id = $2 AND pull_request_id = $3
+`
+
+type SetSharedPullRequestSourceHeadParams struct {
+	WorkspaceID   pgtype.UUID `json:"workspace_id"`
+	SharedID      pgtype.UUID `json:"shared_id"`
+	PullRequestID pgtype.UUID `json:"pull_request_id"`
+	HeadSha       string      `json:"head_sha"`
+}
+
+func (q *Queries) SetSharedPullRequestSourceHead(ctx context.Context, arg SetSharedPullRequestSourceHeadParams) error {
+	_, err := q.db.Exec(ctx, setSharedPullRequestSourceHead,
+		arg.WorkspaceID,
+		arg.SharedID,
+		arg.PullRequestID,
+		arg.HeadSha,
+	)
+	return err
 }

@@ -6,7 +6,10 @@ import type { WorkMergeMethod, WorkMergePreview } from "../types";
 
 export const workKeys = {
   all: (wsId: string) => ["work", wsId] as const,
-  releases: (wsId: string) => [...workKeys.all(wsId), "releases"] as const,
+  /** What realtime refreshes; a merge preview is asked for by a person. */
+  tree: (wsId: string) => [...workKeys.all(wsId), "tree"] as const,
+  releases: (wsId: string) => [...workKeys.tree(wsId), "releases"] as const,
+  shared: (wsId: string) => [...workKeys.tree(wsId), "shared"] as const,
   merge: (wsId: string, pullRequestId: string) => [...workKeys.all(wsId), "merge", pullRequestId] as const,
 };
 
@@ -33,17 +36,19 @@ export interface WorkRefusal {
   code: string;
   /** What GitHub said, in its own words, when it was GitHub that refused. */
   message: string;
+  /** The pull requests it is about, as "#12". */
+  details: string[];
   /** The pull request as it is now. */
   preview?: WorkMergePreview;
 }
 
-/** Why the server refused to merge or release, or null for any other failure. */
+/** Why the server refused to merge, release or combine, or null for any other failure. */
 export function workRefusal(error: unknown): WorkRefusal | null {
   if (!(error instanceof ApiError)) return null;
   const parsed = WorkMergeRefusalSchema.safeParse(error.body);
   if (!parsed.success) return null;
-  const { code, error: message, preview } = parsed.data;
-  return { code, message, ...(preview ? { preview } : {}) };
+  const { code, error: message, details, preview } = parsed.data;
+  return { code, message, details, ...(preview ? { preview } : {}) };
 }
 
 /**
@@ -65,7 +70,7 @@ export function useMergeWork(wsId: string, pullRequestId: string) {
       if (preview) client.setQueryData(workKeys.merge(wsId, pullRequestId), preview);
     },
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: workKeys.releases(wsId) });
+      void client.invalidateQueries({ queryKey: workKeys.tree(wsId) });
       void client.invalidateQueries({ queryKey: githubKeys.pullRequestSummaries(wsId) });
     },
   });

@@ -246,6 +246,8 @@ const (
 
 	// A person released the merged work of the Work page.
 	EventWorkReleased = "work:released"
+	// EventWorkShared: a shared pull request was made, updated or taken apart.
+	EventWorkShared = "work:shared"
 
 	// An issue's local environments changed: one started, stopped, changed
 	// state, or its daemon stopped reporting it.

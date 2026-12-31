@@ -27,7 +27,8 @@ import { useT } from "../i18n";
 import { useReleaseLabel } from "./release-dialogs";
 import { AlertBadge, WorkCard, lineColor } from "./work-card";
 import type { StageCard, TreeStage } from "./tree-stage";
-import type { WorkNode } from "./use-work-tree";
+import { SharedCard } from "./shared-card";
+import type { SharedNode, WorkNode } from "./use-work-tree";
 
 /** Waits this long for a second click before one click opens the chat beside the tree. */
 export const DOUBLE_CLICK_MS = 230;
@@ -39,6 +40,8 @@ const NO_CARDS: readonly string[] = [];
 const LOOK_MS = 200;
 /** Finished cards without a pull request have no buttons to leave room for. */
 const FINISHED_HEIGHT = 104;
+/** A shared card always says what is inside. */
+const SHARED_MERGED_HEIGHT = 118;
 
 type Gesture =
   | { kind: "pan"; x: number; y: number }
@@ -50,10 +53,15 @@ export interface PullEnd {
   /** What will happen, or why nothing will. */
   text: string;
   act?: () => void;
+  /** It ends at the next release. */
+  release?: boolean;
 }
 
 export interface WorkCanvasProps {
   nodes: readonly WorkNode[];
+  shared: readonly SharedNode[];
+  /** The shared card being updated, if any. */
+  updatingShared: string | null;
   releases: WorkReleases | undefined;
   stage: TreeStage;
   still: boolean;
@@ -69,6 +77,13 @@ export interface WorkCanvasProps {
   onPullStart: () => void;
   /** What a line from this card to the next release does. */
   toNextRelease: (id: string) => PullEnd;
+  /** What a line from one card to another does; null when nothing at all. */
+  toCard: (from: string, onto: string) => PullEnd | null;
+  /** Cards whose branch can become one shared pull request. */
+  assemblable: ReadonlySet<string>;
+  onAssemble: (id: string) => void;
+  onSplitShared: (id: string) => void;
+  onUpdateShared: (id: string) => void;
   onNextRelease: () => void;
   onPastReleases: () => void;
   onMerge: (id: string) => void;
@@ -78,6 +93,8 @@ export interface WorkCanvasProps {
 
 export function WorkCanvas({
   nodes,
+  shared,
+  updatingShared,
   releases,
   stage,
   still,
@@ -89,6 +106,11 @@ export function WorkCanvas({
   onPull,
   onPullStart,
   toNextRelease,
+  toCard,
+  assemblable,
+  onAssemble,
+  onSplitShared,
+  onUpdateShared,
   onNextRelease,
   onPastReleases,
   onMerge,
@@ -113,21 +135,29 @@ export function WorkCanvas({
     [savedOffsets, drag],
   );
   const cards = useMemo(
-    () =>
-      nodes.map(({ issue, finished, inNext }) => ({
+    () => [
+      ...nodes.map(({ issue, finished, inNext }) => ({
         id: issue.id,
         parentId: issue.parent_issue_id,
         ...(finished && inNext.length === 0 ? { height: FINISHED_HEIGHT } : {}),
       })),
-    [nodes],
+      ...shared.map(({ shared: { id }, state, cardIds }) => ({
+        id,
+        parentId: null,
+        sourceIds: cardIds,
+        ...(state.kind === "merged" ? { height: SHARED_MERGED_HEIGHT } : {}),
+      })),
+    ],
+    [nodes, shared],
   );
   const layout = useMemo(() => layoutWorkTree({ cards, folded, offsets }), [cards, folded, offsets]);
 
   const waiting = useMemo(() => new Set(nodes.filter((node) => node.waits).map((node) => node.issue.id)), [nodes]);
+  const sharedCards = useMemo(() => new Set(shared.map((node) => node.shared.id)), [shared]);
   const matching = useMemo(() => new Set(nodes.filter(matches).map((node) => node.issue.id)), [nodes, matches]);
   const stageCards = useMemo(
-    () =>
-      nodes.map((node): StageCard => {
+    () => [
+      ...nodes.map((node): StageCard => {
         const { issue, state } = node;
         const place = layout.cards.get(issue.id)!;
         const isFolded = folded.has(issue.id);
@@ -139,27 +169,46 @@ export function WorkCanvas({
           broken: state.tone === "bad",
           faint: state.kind === "stopped" || state.kind === "not_started" || state.kind === "in_progress" || state.kind === "no_agent",
           dimmed: !matching.has(issue.id) && !(isFolded && place.descendants.some((id) => matching.has(id))),
-          joins:
-            state.kind !== "merged"
+          joins: place.joinedBy
+            ? "solid"
+            : state.kind !== "merged"
               ? shownBelow
                 ? null
-                : "open"
+                : "loose"
               : // Without a release record, merged is all there is to go by.
                 !releases || node.inNext.length > 0
-                ? "merged"
+                ? "solid"
                 : null,
         };
       }),
-    [nodes, layout, folded, matching, releases],
+      ...shared.map((node): StageCard => {
+        const { additions = 0, deletions = 0 } = node.shared.pull_request;
+        return {
+          id: node.shared.id,
+          // It has no line from above; this is where it grows out of.
+          parentId: node.cardIds[0] ?? null,
+          lineWidth: lineWidth(additions + deletions || null),
+          broken: false,
+          faint: false,
+          dimmed: node.issueIds.size > 0 && ![...node.issueIds].some((id) => matching.has(id)),
+          joins: layout.cards.get(node.shared.id)!.joinedBy || node.state.kind === "merged" ? "solid" : "loose",
+        };
+      }),
+    ],
+    [nodes, shared, layout, folded, matching, releases],
   );
 
   // Which cards are on screen, and whether they can be read there. Asked a few
   // times a second while the camera moves, and once more when it has stopped.
+  const sharedIds = useRef<ReadonlySet<string>>(new Set());
+  useLayoutEffect(() => {
+    sharedIds.current = sharedCards;
+  }, [sharedCards]);
   const farRef = useRef(false);
   const lookTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const look = useCallback(() => {
     lookTimer.current = null;
-    const inView = stage.inView();
+    const inView = stage.inView().filter((id) => !sharedIds.current.has(id));
     // From afar only a small tree is read: its states are worth it, its text is not shown.
     onLook(farRef.current && inView.length > CLOSE_UP_LIMIT ? NO_CARDS : inView);
   }, [onLook, stage]);
@@ -237,9 +286,18 @@ export function WorkCanvas({
   const isCanvasEvent = (event: PointerEvent | MouseEvent) =>
     event.currentTarget.contains(event.target as Node) && !(event.target as Element).closest("[data-work-control]");
 
-  /** Capture retargets pointer events, so look up what is under the pointer. */
-  const isNextRelease = (at: { x: number; y: number }) =>
-    !!document.elementFromPoint?.(at.x, at.y)?.closest("[data-work-release=next]");
+  /**
+   * What a pulled line does where the pointer is: null over the empty canvas,
+   * and "nothing" over a card that takes no line. Capture retargets pointer
+   * events, so look up what is there.
+   */
+  const endAt = (from: string, at: { x: number; y: number }): PullEnd | "nothing" | null => {
+    const under = document.elementFromPoint?.(at.x, at.y) ?? null;
+    if (under?.closest("[data-work-release=next]")) return toNextRelease(from);
+    const onto = cardOf(under);
+    if (!onto) return null;
+    return (onto !== from && toCard(from, onto)) || "nothing";
+  };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !isCanvasEvent(event)) return;
@@ -296,7 +354,8 @@ export function WorkCanvas({
     if (action.kind === "pan") stage.pan(at.x - before.x, at.y - before.y);
     else if (action.kind === "pull") {
       stage.setPull({ from: action.id, to: stage.toWorld(at.x, at.y) });
-      const end = isNextRelease(at) ? toNextRelease(action.id) : null;
+      const found = endAt(action.id, at);
+      const end = found === "nothing" ? null : found;
       setPullEnd((current) => (current?.text === end?.text ? current : end));
     } else setDrag({ id: action.id, offset: stage.dragged(action.from, at.x - action.x, at.y - action.y) });
   };
@@ -317,16 +376,16 @@ export function WorkCanvas({
       }
     } else if (action.kind === "pull") {
       setPullEnd(null);
-      if (!cancelled && isNextRelease({ x: event.clientX, y: event.clientY })) {
-        stage.setPull(null);
-        const end = toNextRelease(action.id);
-        if (end.act) end.act();
-        else toast(end.text);
+      const end = cancelled ? "nothing" : endAt(action.id, { x: event.clientX, y: event.clientY });
+      // Only an issue can get a sub-issue.
+      if (end === null && !sharedIds.current.has(action.id)) {
+        onPull(action.id);
         return;
       }
-      const under = document.elementFromPoint?.(event.clientX, event.clientY);
-      if (cancelled || cardOf(under ?? null)) stage.setPull(null);
-      else onPull(action.id);
+      stage.setPull(null);
+      if (end === null || end === "nothing") return;
+      if (end.act) end.act();
+      else toast(end.text);
     }
   };
 
@@ -339,6 +398,7 @@ export function WorkCanvas({
     if (!id) return;
     if (clickTimer.current) clearTimeout(clickTimer.current);
     if ((event.target as Element).closest("[data-work-port]")) {
+      if (sharedIds.current.has(id)) return;
       // Without dragging, the new sub-task starts right below its card.
       const place = layout.cards.get(id)!;
       onPullStart();
@@ -347,6 +407,10 @@ export function WorkCanvas({
         to: { x: place.x + WORK_TREE_METRICS.cardWidth / 2, y: place.y + place.height + 50 },
       });
       onPull(id);
+      return;
+    }
+    if (sharedIds.current.has(id)) {
+      onMerge(id);
       return;
     }
     if (event.detail >= 2) onOpen(id, true);
@@ -409,6 +473,15 @@ export function WorkCanvas({
               </g>
             );
           })}
+          {shared.map(({ shared: { id, pull_request: pr } }) => (
+            <path
+              key={id}
+              ref={stage.ref("release", id)}
+              pathLength={1}
+              style={{ "--work-line": lineColor(pr.number) } as CSSProperties}
+              className="stroke-(--work-line)"
+            />
+          ))}
           <path ref={stage.ref("pull")} className="stroke-foreground" strokeWidth={3} strokeDasharray="6 8" />
         </svg>
         <ReleaseNode
@@ -433,7 +506,7 @@ export function WorkCanvas({
                 : t(($) => $.release.show)
           }
           onClick={onNextRelease}
-          aimed={!!pullEnd}
+          aimed={pullEnd?.release}
         />
         {nodes.map((node) => {
           const { id } = node.issue;
@@ -447,16 +520,32 @@ export function WorkCanvas({
               closeUp={closeUp.has(id)}
               folded={folded.has(id)}
               hidden={place.foldedInto !== null}
-              subTasks={place.descendants.length}
+              subTasks={place.descendants.filter((other) => !sharedCards.has(other)).length}
               waiting={(waiting.has(id) ? 1 : 0) + place.descendants.filter((other) => waiting.has(other)).length}
               selected={selectedId === id}
               onFold={setFolded}
               onFocus={onFocus}
               onMerge={onMerge}
               onTakeOut={onTakeOut}
+              canAssemble={assemblable.has(id)}
+              onAssemble={onAssemble}
             />
           );
         })}
+        {shared.map((node) => (
+          <SharedCard
+            key={node.shared.id}
+            node={node}
+            stage={stage}
+            far={far}
+            hidden={layout.cards.get(node.shared.id)!.foldedInto !== null}
+            onFocus={onFocus}
+            onMerge={onMerge}
+            onSplit={onSplitShared}
+            onUpdate={onUpdateShared}
+            updating={updatingShared === node.shared.id}
+          />
+        ))}
         {nodes.map(
           (node) =>
             node.state.tone === "bad" && (

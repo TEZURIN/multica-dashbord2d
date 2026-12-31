@@ -74,7 +74,7 @@
     "stop_note": "에이전트가 멈춥니다. 나중에 카드에서 다시 시작할 수 있습니다.",
     "resume": "재개",
     "try_again": "다시 시도",
-    "pull": "빈 곳으로 끌어 하위 태스크 추가",
+    "pull": "빈 곳으로 끌면 하위 태스크를 추가하고, 다른 카드로 끌면 하나로 묶습니다",
     "pull_for": "{{task}}에 하위 태스크 추가",
     "give_to_agent": "에이전트에게 맡기기",
     "repair_run": "실행에 실패했습니다. 다시 시도",
@@ -164,6 +164,10 @@
     "changes_requested": "{{names}} 님이 변경을 요청했습니다.",
     "behind": "브랜치가 {{base}}보다 뒤처져 있어 먼저 업데이트해야 합니다.",
     "rules": "승인 누락 등 저장소 규칙을 아직 충족하지 못했습니다.",
+    "in_shared": "공유 풀 리퀘스트 {{names}}의 일부입니다. 그쪽을 병합하거나 먼저 나누세요.",
+    "outdated": "새 커밋이 빠져 있습니다: {{names}}. 먼저 가져오세요.",
+    "sources_not_ready": "닫혔거나 다시 초안이 되었습니다: {{names}}. 나누거나 먼저 여세요.",
+    "needs_merge_commit": "공유 풀 리퀘스트에는 병합 커밋이 필요한데, 이 저장소에서는 허용되지 않습니다.",
     "unknown": "병합할 수 있는지 GitHub에서 아직 확인하고 있습니다. 잠시 후 다시 시도하세요."
   },
   "undo": {
@@ -176,5 +180,50 @@
     "already": "{{issue}}에서 이미 처리 중이며 아직 열려 있습니다.",
     "no_agent": "맡길 수 있는 에이전트가 없습니다.",
     "submit": "되돌리기 준비"
+  },
+  "shared": {
+    "title": "공유 PR #{{number}}",
+    "count": "묶은 수: {{count}}",
+    "inside": "포함: {{names}}",
+    "hidden": "볼 수 없음: {{count}}",
+    "state": {
+      "merged": "병합됨",
+      "checks_failed": "검사 실패",
+      "conflict": "충돌 있음",
+      "outdated": "새 커밋이 빠져 있음",
+      "checks_running": "검사 실행 중",
+      "ready_to_merge": "병합 준비됨",
+      "ready_for_review": "열림"
+    },
+    "update": "새 커밋 가져오기",
+    "split": "나누기",
+    "assemble": "모으기",
+    "pull": "다른 카드나 다음 릴리스로 끌어 놓으세요",
+    "pull_for": "{{title}} 연결",
+    "drop": "놓으면 {{from}}, {{onto}}을(를) 공유 PR 하나로 묶습니다",
+    "drop_nothing": "{{name}}에는 묶을 열린 풀 리퀘스트가 없습니다",
+    "drop_together": "이미 같은 공유 PR에 있습니다",
+    "combine_title": "공유 PR 하나로 묶을까요?",
+    "combine_about": "GitHub가 {{repo}}에 새 브랜치와 이 모두를 담은 풀 리퀘스트를 만듭니다. 기존 풀 리퀘스트는 열린 채로 남고 브랜치도 바뀌지 않습니다. 나중에 다시 나눌 수 있습니다.",
+    "combine": "묶기",
+    "combining": "묶는 중",
+    "combined": "공유 PR #{{number}}이(가) 준비되었습니다",
+    "split_title": "공유 PR #{{number}}을(를) 나눌까요?",
+    "split_about": "이 PR은 닫힙니다. 안에 있던 풀 리퀘스트는 그대로 이어지고 브랜치도 GitHub에 남으므로 커밋은 사라지지 않습니다.",
+    "split_done": "공유 PR #{{number}}을(를) 나눴습니다",
+    "ask": "공유 풀 리퀘스트 {{url}}에 관한 내용입니다. 이 태스크의 풀 리퀘스트를 다른 것들과 함께 담고 있습니다. 변경은 이 태스크의 풀 리퀘스트 브랜치에서 해 주세요.",
+    "problem": {
+      "conflict": "{{names}}이(가) 다른 것과 충돌합니다. 아무것도 남기지 않았습니다.",
+      "in_shared": "이미 공유 PR에 있음: {{names}}",
+      "busy": "그중 하나를 지금 묶는 중입니다. 잠시 후 다시 시도하세요.",
+      "not_open": "초안이 아닌 열린 풀 리퀘스트만 묶을 수 있습니다: {{names}}",
+      "fork": "포크에서 온 풀 리퀘스트는 묶을 수 없습니다: {{names}}",
+      "different_base": "병합될 브랜치가 서로 달라 묶을 수 없습니다.",
+      "repository": "저장소가 서로 달라 묶을 수 없습니다.",
+      "provider": "GitHub 풀 리퀘스트만 묶을 수 있습니다.",
+      "over_limit": "풀 리퀘스트는 최대 {{max}}개까지 묶을 수 있습니다.",
+      "failed": "작업하지 못했습니다. 바뀐 것은 없습니다.",
+      "unclear": "완료되었는지 확인하지 못했습니다. 다시 시도하기 전에 트리를 확인하세요."
+    }
   }
 }

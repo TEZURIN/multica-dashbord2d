@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +56,11 @@ const (
 	mergeBlockedBehind           = "behind"
 	mergeBlockedRules            = "rules"
 	mergeBlockedUnknown          = "unknown"
+	// For shared pull requests, and the pull requests in them.
+	mergeBlockedInShared        = "in_shared"
+	mergeBlockedOutdated        = "outdated"
+	mergeBlockedSourcesNotReady = "sources_not_ready"
+	mergeBlockedMergeCommit     = "needs_merge_commit"
 )
 
 type WorkMergeBlocker struct {
@@ -234,8 +240,11 @@ type githubPullRequestJSON struct {
 	Mergeable      *bool  `json:"mergeable"`
 	MergeableState string `json:"mergeable_state"`
 	Head           struct {
-		Ref string `json:"ref"`
-		SHA string `json:"sha"`
+		Ref  string `json:"ref"`
+		SHA  string `json:"sha"`
+		Repo *struct {
+			FullName string `json:"full_name"`
+		} `json:"repo"`
 	} `json:"head"`
 	Base struct {
 		Ref string `json:"ref"`
@@ -292,7 +301,9 @@ func (h *Handler) loadWorkMergeTarget(w http.ResponseWriter, r *http.Request) (w
 		if found.github {
 			t.pr, err = h.Queries.GetGitHubPullRequestInWorkspace(ctx, db.GetGitHubPullRequestInWorkspaceParams{ID: id, WorkspaceID: member.WorkspaceID})
 			if err == nil {
-				t.issueIDs, err = h.Queries.ListIssueIDsForPullRequest(ctx, id)
+				t.issueIDs, err = h.Queries.ListWorkPullRequestIssueIDs(ctx, db.ListWorkPullRequestIssueIDsParams{
+					PullRequestID: id, WorkspaceID: member.WorkspaceID,
+				})
 			}
 		} else {
 			t.issueIDs, err = h.Queries.ListIssueIDsForVCSPullRequest(ctx, id)
@@ -352,31 +363,14 @@ func (h *Handler) checkWorkMerge(ctx context.Context, t *workMergeTarget) (githu
 	p.PullRequest.Base = t.pr.BaseRef.String
 	p.PullRequest.HeadSHA = t.pr.HeadSha
 	p.PullRequest.State = t.pr.State
-	ws, err := h.getWorkspace(ctx, t.member.WorkspaceID)
+	api, installationID, blocked, err := h.workRepoAPI(ctx, t.member.WorkspaceID, t.pr.RepoOwner, t.pr.RepoName)
 	if err != nil {
 		return api, 0, err
 	}
-	if !githubFeaturesEnabled(ws) {
-		p.block(mergeBlockedGitHubOff)
+	if blocked != "" {
+		p.block(blocked)
 		return api, 0, nil
 	}
-	if !h.PRRefresh.Enabled() {
-		p.block(mergeBlockedAppMissing)
-		return api, 0, nil
-	}
-	token, installationID, err := h.issueRepositoryToken(ctx, uuidToString(t.member.WorkspaceID), t.pr.RepoOwner, t.pr.RepoName,
-		map[string]string{"workflows": "write"})
-	switch {
-	case errors.Is(err, qoderruntime.ErrGitHubAppNotCovered):
-		p.block(mergeBlockedAppMissing)
-		return api, 0, nil
-	case errors.Is(err, qoderruntime.ErrGitHubAppPermissions):
-		p.block(mergeBlockedPermission)
-		return api, 0, nil
-	case err != nil:
-		return api, 0, err
-	}
-	api = githubRepoAPI{token: token, owner: t.pr.RepoOwner, repo: t.pr.RepoName}
 
 	var (
 		pull       githubPullRequestJSON
@@ -388,6 +382,7 @@ func (h *Handler) checkWorkMerge(ctx context.Context, t *workMergeTarget) (githu
 			Rebase *bool `json:"allow_rebase_merge"`
 		}
 		memberBlocker string
+		shared        workSharedState
 	)
 	group, gctx := errgroup.WithContext(ctx)
 	group.Go(func() (err error) {
@@ -405,6 +400,10 @@ func (h *Handler) checkWorkMerge(ctx context.Context, t *workMergeTarget) (githu
 	group.Go(func() error { return api.do(gctx, http.MethodGet, "", nil, &settings) })
 	group.Go(func() (err error) {
 		memberBlocker, err = h.memberMergeBlocker(gctx, api, t.member)
+		return err
+	})
+	group.Go(func() (err error) {
+		shared, err = h.workSharedState(gctx, api, t.member.WorkspaceID, t.pr.ID)
 		return err
 	})
 	if err := group.Wait(); err != nil {
@@ -425,6 +424,11 @@ func (h *Handler) checkWorkMerge(ctx context.Context, t *workMergeTarget) (githu
 	}
 	if settings.Rebase != nil && *settings.Rebase {
 		p.Methods = append(p.Methods, "rebase")
+	}
+	if shared.isShared {
+		// Only a merge commit keeps the commits of the sources, which is how
+		// GitHub knows that they are merged too.
+		p.Methods = slices.DeleteFunc(p.Methods, func(method string) bool { return method != "merge" })
 	}
 	switch state {
 	case "merged":
@@ -458,6 +462,23 @@ func (h *Handler) checkWorkMerge(ctx context.Context, t *workMergeTarget) (githu
 	if len(running) > 0 || (len(failed) == 0 && snapshot.HasChecks && snapshot.RollupState != "SUCCESS") {
 		p.block(mergeBlockedChecksRunning, running...)
 	}
+	if shared.inside != 0 {
+		p.block(mergeBlockedInShared, pullRequestNames(shared.inside)...)
+	}
+	if shared.isShared && len(p.Methods) == 0 {
+		p.block(mergeBlockedMergeCommit)
+	}
+	if len(shared.notReady) > 0 {
+		p.block(mergeBlockedSourcesNotReady, pullRequestNames(shared.notReady...)...)
+	}
+	if len(shared.outdated) > 0 {
+		p.block(mergeBlockedOutdated, pullRequestNames(shared.outdated...)...)
+	}
+	for _, login := range shared.requesters {
+		if !slices.Contains(requesters, login) {
+			requesters = append(requesters, login)
+		}
+	}
 	if len(requesters) > 0 {
 		p.block(mergeBlockedChangesRequested, requesters...)
 	}
@@ -473,6 +494,32 @@ func (h *Handler) checkWorkMerge(ctx context.Context, t *workMergeTarget) (githu
 		}
 	}
 	return api, installationID, nil
+}
+
+// workRepoAPI opens one repository with the workspace's GitHub App, or says
+// which blocker keeps Multica from writing there.
+func (h *Handler) workRepoAPI(ctx context.Context, workspaceID pgtype.UUID, owner, repo string) (githubRepoAPI, int64, string, error) {
+	var api githubRepoAPI
+	ws, err := h.getWorkspace(ctx, workspaceID)
+	if err != nil {
+		return api, 0, "", err
+	}
+	if !githubFeaturesEnabled(ws) {
+		return api, 0, mergeBlockedGitHubOff, nil
+	}
+	if !h.PRRefresh.Enabled() {
+		return api, 0, mergeBlockedAppMissing, nil
+	}
+	token, installationID, err := h.issueRepositoryToken(ctx, uuidToString(workspaceID), owner, repo, map[string]string{"workflows": "write"})
+	switch {
+	case errors.Is(err, qoderruntime.ErrGitHubAppNotCovered):
+		return api, 0, mergeBlockedAppMissing, nil
+	case errors.Is(err, qoderruntime.ErrGitHubAppPermissions):
+		return api, 0, mergeBlockedPermission, nil
+	case err != nil:
+		return api, 0, "", err
+	}
+	return githubRepoAPI{token: token, owner: owner, repo: repo}, installationID, "", nil
 }
 
 // memberMergeBlocker says why this person may not merge into the repository,

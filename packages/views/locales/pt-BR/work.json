@@ -74,7 +74,7 @@
     "stop_note": "O agente para. Você pode retomá-lo depois pelo cartão.",
     "resume": "Retomar",
     "try_again": "Tentar novamente",
-    "pull": "Puxe para um espaço vazio para adicionar uma subtarefa",
+    "pull": "Puxe até uma área vazia para adicionar uma subtarefa, ou até outro cartão para combiná-los",
     "pull_for": "Adicionar uma subtarefa a {{task}}",
     "give_to_agent": "Passar para o agente",
     "repair_run": "A execução falhou. Tentar de novo",
@@ -164,6 +164,10 @@
     "changes_requested": "{{names}} pediu mudanças.",
     "behind": "O branch está atrás de {{base}} e precisa ser atualizado antes.",
     "rules": "Uma regra do repositório ainda não foi cumprida, por exemplo, falta uma aprovação.",
+    "in_shared": "Ele faz parte do pull request compartilhado {{names}}. Mescle esse ou separe-o primeiro.",
+    "outdated": "Faltam novos commits nele: {{names}}. Traga-os primeiro.",
+    "sources_not_ready": "Fechados ou de volta a rascunho: {{names}}. Separe-o ou abra-os primeiro.",
+    "needs_merge_commit": "Um pull request compartilhado precisa de um merge commit, e este repositório não permite.",
     "unknown": "O GitHub ainda está verificando se é possível mesclar. Tente de novo em instantes."
   },
   "undo": {
@@ -176,5 +180,50 @@
     "already": "{{issue}} já faz isso e ainda está aberta.",
     "no_agent": "Não há nenhum agente para quem você possa passar isto.",
     "submit": "Preparar a reversão"
+  },
+  "shared": {
+    "title": "PR compartilhado #{{number}}",
+    "count": "Combinados: {{count}}",
+    "inside": "Contém: {{names}}",
+    "hidden": "você não pode ver: {{count}}",
+    "state": {
+      "merged": "Mesclado",
+      "checks_failed": "Verificações com falha",
+      "conflict": "Há conflitos",
+      "outdated": "Faltam novos commits",
+      "checks_running": "Verificações em andamento",
+      "ready_to_merge": "Pronto para mesclar",
+      "ready_for_review": "Aberto"
+    },
+    "update": "Trazer os novos commits",
+    "split": "Separar",
+    "assemble": "Reunir",
+    "pull": "Puxe até outro cartão ou até a próxima versão",
+    "pull_for": "Conectar {{title}}",
+    "drop": "Solte para combinar {{from}} e {{onto}} em um PR compartilhado",
+    "drop_nothing": "{{name}} não tem pull request aberto para combinar",
+    "drop_together": "Eles já estão no mesmo PR compartilhado",
+    "combine_title": "Combinar em um PR compartilhado?",
+    "combine_about": "O GitHub cria um novo branch e um pull request com todos eles em {{repo}}. Eles continuam abertos e seus branches não mudam. Você pode separar de novo depois.",
+    "combine": "Combinar",
+    "combining": "Combinando",
+    "combined": "O PR compartilhado #{{number}} está pronto",
+    "split_title": "Separar o PR compartilhado #{{number}}?",
+    "split_about": "Ele é fechado. Os pull requests dentro dele continuam como estavam e o branch fica no GitHub, então nenhum commit se perde.",
+    "split_done": "O PR compartilhado #{{number}} foi separado",
+    "ask": "Trata-se do pull request compartilhado {{url}}, que reúne o pull request desta tarefa com outros. Faça a alteração no branch do pull request desta tarefa.",
+    "problem": {
+      "conflict": "{{names}} entra em conflito com os demais. Nada foi mantido.",
+      "in_shared": "Já está em um PR compartilhado: {{names}}",
+      "busy": "Um deles está sendo combinado agora. Tente de novo em instantes.",
+      "not_open": "Só é possível combinar pull requests abertos que não sejam rascunhos: {{names}}",
+      "fork": "Não é possível combinar pull requests de forks: {{names}}",
+      "different_base": "Eles vão para branches diferentes, então não podem ser combinados.",
+      "repository": "Eles estão em repositórios diferentes, então não podem ser combinados.",
+      "provider": "Só é possível combinar pull requests do GitHub.",
+      "over_limit": "É possível combinar no máximo {{max}} pull requests.",
+      "failed": "Não funcionou. Nada foi alterado.",
+      "unclear": "Não está claro se funcionou. Veja a árvore antes de tentar de novo."
+    }
   }
 }
