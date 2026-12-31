@@ -312,6 +312,9 @@ export type {
   WorkRelease,
   WorkReleaseItem,
   WorkReleases,
+  WorkClash,
+  WorkClashes,
+  WorkClashKind,
   WorkShared,
   WorkSharedSource,
 } from "./work";

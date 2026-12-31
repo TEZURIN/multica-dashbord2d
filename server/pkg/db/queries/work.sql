@@ -209,3 +209,31 @@ WITH sources AS (
 )
 DELETE FROM shared_pull_request s
 WHERE s.workspace_id = sqlc.arg('workspace_id') AND s.id = sqlc.arg('shared_id');
+
+-- name: ListWorkClashCandidates :many
+-- Open pull requests that go into their base on their own: linked to an issue
+-- or shared, and not inside an open shared one. One row per linked issue.
+SELECT pr.id, pr.installation_id, pr.repo_owner, pr.repo_name, pr.pr_number, pr.head_sha,
+       COALESCE(pr.base_ref, '')::text AS base_ref,
+       i.id AS issue_id, i.project_id AS issue_project_id,
+       EXISTS (
+           SELECT 1 FROM shared_pull_request s
+           WHERE s.workspace_id = pr.workspace_id AND s.pull_request_id = pr.id
+       )::bool AS is_shared,
+       EXISTS (
+           SELECT 1 FROM github_installation gi
+           WHERE gi.workspace_id = pr.workspace_id AND gi.installation_id = pr.installation_id
+       )::bool AS connected
+FROM github_pull_request pr
+LEFT JOIN issue_pull_request ipr ON ipr.pull_request_id = pr.id
+LEFT JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = pr.workspace_id
+WHERE pr.workspace_id = $1
+  AND pr.state IN ('open', 'draft')
+  AND NOT EXISTS (
+      SELECT 1
+      FROM shared_pull_request_source src
+      JOIN shared_pull_request s ON s.workspace_id = src.workspace_id AND s.id = src.shared_id
+      JOIN github_pull_request whole ON whole.id = s.pull_request_id
+      WHERE src.workspace_id = pr.workspace_id AND src.pull_request_id = pr.id AND whole.state IN ('open', 'draft')
+  )
+ORDER BY pr.pr_updated_at DESC, pr.id;

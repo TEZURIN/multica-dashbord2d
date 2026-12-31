@@ -117,3 +117,26 @@ export interface WorkShared {
   /** Sources on issues in private projects the viewer cannot open. */
   hidden_count: number;
 }
+
+/** Whether two pull requests are known to change the same lines, or only the same file. */
+export type WorkClashKind = "lines" | "file";
+
+/** Two open pull requests into the same branch that change the same place. */
+export interface WorkClash {
+  pull_request_ids: string[];
+  kind: WorkClashKind;
+  files: {
+    path: string;
+    kind: WorkClashKind;
+    /** About where, as the file was before both. 0 when unknown. */
+    line: number;
+  }[];
+  /** How many files there are, also when `files` names fewer. */
+  file_count: number;
+}
+
+export interface WorkClashes {
+  clashes: WorkClash[];
+  /** Open pull requests that could not be compared. */
+  unchecked: number;
+}

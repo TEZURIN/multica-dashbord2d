@@ -269,6 +269,7 @@ import type {
   WorkMergeMethod,
   WorkMergePreview,
   WorkReleases,
+  WorkClashes,
   WorkShared,
   ListGitHubInstallationsResponse,
   ListGitHubRepositoriesResponse,
@@ -690,11 +691,13 @@ import {
   EMPTY_ISSUE_PULL_REQUEST_SUMMARIES_RESPONSE,
   IssuePullRequestSummariesResponseSchema,
   EMPTY_WORK_RELEASES,
+  EMPTY_WORK_CLASHES,
   EMPTY_WORK_SHARED_LIST,
   UNREADABLE_WORK_MERGE_PREVIEW,
   WorkMergePreviewSchema,
   WorkReleasesSchema,
   WorkSharedCreatedSchema,
+  WorkClashesSchema,
   WorkSharedListSchema,
   ResourceLabelsResponseSchema,
   EMPTY_LABEL,
@@ -7406,6 +7409,12 @@ export class ApiClient {
   async listWorkShared(): Promise<WorkShared[]> {
     const raw = await this.fetch<unknown>("/api/work/shared");
     return parseWithFallback(raw, WorkSharedListSchema, EMPTY_WORK_SHARED_LIST, { endpoint: "GET /api/work/shared" }).shared as WorkShared[];
+  }
+
+  /** Open pull requests that change the same place. */
+  async listWorkClashes(): Promise<WorkClashes> {
+    const raw = await this.fetch<unknown>("/api/work/clashes");
+    return parseWithFallback(raw, WorkClashesSchema, EMPTY_WORK_CLASHES, { endpoint: "GET /api/work/clashes" });
   }
 
   /** Combines open pull requests into a new one. Null when it was made but the answer cannot be read. */

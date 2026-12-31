@@ -45,6 +45,9 @@ type fakeWorkGitHub struct {
 	branches  map[string][]string
 	conflicts map[string]bool
 	onOpen    func() (int, string)
+	// compares answers comparisons, by "base...head".
+	compares map[string]any
+	compared int
 }
 
 func (f *fakeWorkGitHub) markMerged() {
@@ -99,6 +102,13 @@ func (f *fakeWorkGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.markMerged()
 		reply(http.StatusOK, map[string]any{"merged": true})
+	case strings.HasPrefix(path, repo+"/compare/"):
+		f.compared++
+		if body, ok := f.compares[strings.TrimPrefix(path, repo+"/compare/")]; ok {
+			reply(http.StatusOK, body)
+			return
+		}
+		reply(http.StatusNotFound, map[string]any{"message": "Not Found"})
 	case strings.HasSuffix(path, "/check-runs"):
 		reply(http.StatusOK, map[string]any{"total_count": len(f.checks), "check_runs": f.checks})
 	case strings.HasSuffix(path, "/status"):
