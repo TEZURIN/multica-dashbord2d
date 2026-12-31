@@ -57,7 +57,14 @@
     "resume": "Resume",
     "try_again": "Try again",
     "pull": "Pull into empty space to add a sub-issue",
-    "pull_for": "Add a sub-issue to {{task}}"
+    "pull_for": "Add a sub-issue to {{task}}",
+    "give_to_agent": "Give to the agent",
+    "repair_run": "The run failed. Try again",
+    "repair_checks": "The checks failed. Give to the agent",
+    "repair_checks_named": "The checks failed on the pull request of this issue: {{checks}}. Find the cause, fix it and push the fix.",
+    "repair_checks_request": "The checks failed on the pull request of this issue. Find the cause, fix it and push the fix.",
+    "repair_open": "Something failed. Open the chat",
+    "ask_failed": "Could not write to the agent"
   },
   "create": {
     "placeholder": "What needs doing? Several things at once is fine",

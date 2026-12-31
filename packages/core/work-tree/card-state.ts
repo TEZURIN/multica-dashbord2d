@@ -216,6 +216,12 @@ export function changedLines(pullRequests: readonly GitHubPullRequest[] | undefi
   return total > 0 ? total : null;
 }
 
+/** Added lines over every pull request that was not abandoned, or null when none reports them. */
+export function addedLines(pullRequests: readonly GitHubPullRequest[] | undefined): number | null {
+  const total = (pullRequests ?? []).reduce((sum, pr) => sum + (pr.state === "closed" ? 0 : (pr.additions ?? 0)), 0);
+  return total > 0 ? total : null;
+}
+
 /** Line thickness: thin without a diff, then slowly thicker with its size. */
 export function lineWidth(changed: number | null): number {
   return changed === null ? 3 : 2.4 + Math.min(8, Math.sqrt(changed) / 3.2);

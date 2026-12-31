@@ -1,9 +1,6 @@
 import { memo, useEffect, useState, type CSSProperties } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { agentTaskSnapshotKeys } from "@multica/core/agents";
 import { isTaskMessageTaskId, useTaskMessages } from "@multica/core/chat/queries";
-import { useWorkspaceId } from "@multica/core/hooks";
 import { useCancelIssueRun, useRetryIssueRun } from "@multica/core/issues/mutations";
 import type { AgentTask } from "@multica/core/types";
 import type { WorkCardStateKind, WorkCardTone } from "@multica/core/work-tree";
@@ -19,6 +16,7 @@ import { descriptionPreview } from "../issues/components/description-preview";
 import { formatCompactClock } from "../issues/components/issue-agent-header-chip";
 import { TerminateTaskConfirmDialog } from "../issues/components/terminate-task-confirm-dialog";
 import type { TreeStage } from "./tree-stage";
+import { useRefreshRuns, useRepair } from "./use-repair";
 import type { WorkNode } from "./use-work-tree";
 
 /** Hues that cannot be taken for the red of a failure or the amber of a question. */
@@ -26,6 +24,13 @@ const LINE_HUES = [255, 145, 305, 195, 345, 115] as const;
 
 /** One hue per task, as light and as strong as the brand colour, so it follows the theme. */
 export const lineColor = (number: number) => `oklch(from var(--brand) l c ${LINE_HUES[number % LINE_HUES.length]})`;
+
+/** The same colour for the same person or agent on every card. */
+const actorColor = (id: string) => {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  return `oklch(from var(--brand) l c ${(hash % 12) * 30 + 15})`;
+};
 
 const TONE_COLOR: Record<WorkCardTone, string> = {
   line: "var(--work-line)",
@@ -75,13 +80,6 @@ function RunActivity({ run, closeUp }: { run: AgentTask; closeUp: boolean }) {
   );
 }
 
-/** Runs on the tree come from the workspace snapshot, which the run mutations leave to realtime. */
-function useRefreshRuns() {
-  const client = useQueryClient();
-  const wsId = useWorkspaceId();
-  return () => void client.invalidateQueries({ queryKey: agentTaskSnapshotKeys.list(wsId) });
-}
-
 function StopButton({ run }: { run: AgentTask }) {
   const { t } = useT("work");
   const { t: tIssues } = useT("issues");
@@ -125,6 +123,40 @@ function ResumeButton({ run }: { run: AgentTask }) {
       <Play />
       {run.status === "failed" ? t(($) => $.card.try_again) : t(($) => $.card.resume)}
     </Button>
+  );
+}
+
+/** Hands failed checks to the agent; a failed run has its own "Try again". */
+function GiveToAgentButton({ node }: { node: WorkNode }) {
+  const { t } = useT("work");
+  const repair = useRepair(node);
+  if (repair?.kind !== "ask") return null;
+  return (
+    <Button size="xs" variant="destructive" disabled={repair.isPending} onClick={repair.act}>
+      {t(($) => $.card.give_to_agent)}
+    </Button>
+  );
+}
+
+/** The "!" in the gap of a broken line. It does what mends the line. */
+export function AlertBadge({ node, stage, onOpen }: { node: WorkNode; stage: TreeStage; onOpen: (id: string) => void }) {
+  const repair = useRepair(node);
+  if (!repair) return null;
+  const label = `${node.issue.identifier}: ${repair.label}`;
+  return (
+    <button
+      ref={stage.ref("alert", node.issue.id)}
+      type="button"
+      data-work-control=""
+      data-work-alert={node.issue.id}
+      title={repair.label}
+      aria-label={label}
+      disabled={repair.isPending}
+      onClick={repair.act ?? (() => onOpen(node.issue.id))}
+      className="absolute top-0 left-0 z-2 grid size-6.5 cursor-pointer place-items-center rounded-full bg-destructive text-body font-semibold text-background outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+    >
+      !
+    </button>
   );
 }
 
@@ -172,6 +204,7 @@ export const WorkCard = memo(function WorkCard({
   const attention = node.waits || (collapsed && waiting > 0);
   const tone = collapsed && waiting > 0 && !node.waits ? "ask" : state.tone;
   const canStop = !!state.run && (state.kind === "working" || state.kind === "queued" || state.kind === "held");
+  const canHandOver = state.kind === "checks_failed" && node.agentIds.length > 0;
   const canResume = !!state.run && (state.kind === "stopped" || state.kind === "run_failed");
 
   return (
@@ -190,7 +223,9 @@ export const WorkCard = memo(function WorkCard({
     >
       {!far && (
         <div className="flex h-6 shrink-0 items-center gap-1 text-caption text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate">{issue.identifier}</span>
+          <span className="min-w-0 flex-1 truncate tabular-nums">
+            {node.added === null ? issue.identifier : `${issue.identifier} · +${node.added}`}
+          </span>
           {!collapsed && <CardActors node={node} />}
           {subTasks > 0 && (
             <Button
@@ -239,8 +274,9 @@ export const WorkCard = memo(function WorkCard({
           <div className="truncate text-label text-muted-foreground">
             <LastMessage node={node} />
           </div>
-          {(canStop || canResume) && (
+          {(canStop || canResume || canHandOver) && (
             <div data-work-control="" className="mt-auto flex gap-1.5 pb-2">
+              {canHandOver && <GiveToAgentButton node={node} />}
               {canStop && <StopButton run={state.run!} />}
               {canResume && <ResumeButton run={state.run!} />}
             </div>
@@ -271,12 +307,24 @@ function CardActors({ node }: { node: WorkNode }) {
   const others = node.agentIds.filter((id) => id !== issue.assignee_id);
   return (
     <>
-      {issue.assignee_type && issue.assignee_id && (
-        <ActorAvatar actorType={issue.assignee_type} actorId={issue.assignee_id} size="sm" profileLink={false} />
-      )}
+      {issue.assignee_type && issue.assignee_id && <CardActor type={issue.assignee_type} id={issue.assignee_id} />}
       {others.slice(0, 2).map((id) => (
-        <ActorAvatar key={id} actorType="agent" actorId={id} size="sm" profileLink={false} />
+        <CardActor key={id} type="agent" id={id} />
       ))}
     </>
+  );
+}
+
+function CardActor({ type, id }: { type: string; id: string }) {
+  return (
+    <span className="flex shrink-0" style={{ "--work-actor": actorColor(id) } as CSSProperties}>
+      <ActorAvatar
+        actorType={type}
+        actorId={id}
+        size="sm"
+        profileLink={false}
+        className="bg-(--work-actor) text-brand-foreground"
+      />
+    </span>
   );
 }

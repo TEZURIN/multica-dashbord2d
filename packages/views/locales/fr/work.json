@@ -57,7 +57,14 @@
     "resume": "Reprendre",
     "try_again": "Réessayer",
     "pull": "Tirez vers un espace vide pour ajouter une sous-tâche",
-    "pull_for": "Ajouter une sous-tâche à {{task}}"
+    "pull_for": "Ajouter une sous-tâche à {{task}}",
+    "give_to_agent": "Confier à l'agent",
+    "repair_run": "L'exécution a échoué. Réessayer",
+    "repair_checks": "Les vérifications ont échoué. Confier à l'agent",
+    "repair_checks_named": "Les vérifications ont échoué sur la pull request de cette tâche : {{checks}}. Trouve la cause, corrige-la et pousse le correctif.",
+    "repair_checks_request": "Les vérifications ont échoué sur la pull request de cette tâche. Trouve la cause, corrige-la et pousse le correctif.",
+    "repair_open": "Quelque chose a échoué. Ouvrir la discussion",
+    "ask_failed": "Impossible d'écrire à l'agent"
   },
   "create": {
     "placeholder": "Que faut-il faire ? Plusieurs choses à la fois, c'est possible",

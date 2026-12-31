@@ -57,7 +57,14 @@
     "resume": "Retomar",
     "try_again": "Tentar novamente",
     "pull": "Puxe para um espaço vazio para adicionar uma subtarefa",
-    "pull_for": "Adicionar uma subtarefa a {{task}}"
+    "pull_for": "Adicionar uma subtarefa a {{task}}",
+    "give_to_agent": "Passar para o agente",
+    "repair_run": "A execução falhou. Tentar de novo",
+    "repair_checks": "As verificações falharam. Passar para o agente",
+    "repair_checks_named": "As verificações falharam no pull request desta tarefa: {{checks}}. Encontre a causa, corrija e envie a correção.",
+    "repair_checks_request": "As verificações falharam no pull request desta tarefa. Encontre a causa, corrija e envie a correção.",
+    "repair_open": "Algo falhou. Abrir o chat",
+    "ask_failed": "Não foi possível escrever ao agente"
   },
   "create": {
     "placeholder": "O que precisa ser feito? Pode ser várias coisas",

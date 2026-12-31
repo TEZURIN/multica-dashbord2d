@@ -57,7 +57,14 @@
     "resume": "繼續",
     "try_again": "重試",
     "pull": "拖到空白處以新增子任務",
-    "pull_for": "為「{{task}}」新增子任務"
+    "pull_for": "為「{{task}}」新增子任務",
+    "give_to_agent": "交給AI 代理",
+    "repair_run": "執行失敗，重試",
+    "repair_checks": "檢查未通過，交給AI 代理",
+    "repair_checks_named": "此任務 的 PR 檢查未通過：{{checks}}。請找出原因、修復並推送。",
+    "repair_checks_request": "此任務 的 PR 檢查未通過。請找出原因、修復並推送。",
+    "repair_open": "出錯了，開啟對話",
+    "ask_failed": "無法向AI 代理傳送訊息"
   },
   "create": {
     "placeholder": "要做什麼？可以一次寫幾件事",

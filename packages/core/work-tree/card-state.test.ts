@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentTask, GitHubPullRequest, InboxItem, Issue, IssuePullRequestSummary, TimelineEntry } from "../types";
 import {
+  addedLines,
   changedLines,
   isMergedWork,
   lastMessage,
@@ -118,6 +119,8 @@ describe("waitsForViewer", () => {
 it("draws a thicker line for a larger diff and a thin one without any", () => {
   expect(changedLines([pr({})])).toBeNull();
   expect(changedLines([pr({ additions: 3, deletions: 1 })])).toBe(4);
+  expect(addedLines([pr({ additions: 3, deletions: 1 }), pr({ additions: 9, state: "closed" })])).toBe(3);
+  expect(addedLines([pr({})])).toBeNull();
   expect(lineWidth(null)).toBeLessThan(lineWidth(400));
   expect(lineWidth(1e9)).toBeLessThanOrEqual(10.4);
 });
