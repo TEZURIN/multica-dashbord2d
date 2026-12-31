@@ -113,7 +113,7 @@ test("keeps a dragged branch after a reload and opens its chat", async ({ page }
 
 test("says why a pull request cannot be merged, and releases what is merged", async ({ page }) => {
   const stamp = Date.now();
-  const open = await api.createIssue(`Not mergeable ${stamp}`);
+  const open = await api.createIssue(`Not mergeable ${stamp}`, { status: "in_review" });
   const merged = await api.createIssue(`Already merged ${stamp}`);
   const pull = await api.seedPullRequest(open.id, `Open change ${stamp}`, "open");
   const shipped = await api.seedPullRequest(merged.id, `Merged change ${stamp}`, "merged");
