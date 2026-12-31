@@ -24,6 +24,7 @@ jobs:
     outputs:
       tag_name: ${{ steps.release_meta.outputs.tag_name }}
       is_stable: ${{ steps.release_meta.outputs.is_stable }}
+      image_prefix: ${{ steps.release_meta.outputs.image_prefix }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4.4.0
@@ -46,6 +47,8 @@ jobs:
             exit 1
           fi
           echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
+          # Registries only accept lowercase names; a fork's owner may not be.
+          echo "image_prefix=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
           if [[ "$tag" == *-* ]]; then
             echo "is_stable=false" >> "$GITHUB_OUTPUT"
           else
@@ -148,7 +151,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5.10.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/multica-backend
+          images: ${{ needs.verify.outputs.image_prefix }}/multica-backend
           labels: |
             org.opencontainers.image.title=Multica Backend
             org.opencontainers.image.description=Multica self-hosted backend
@@ -177,7 +180,7 @@ jobs:
           build-args: |
             VERSION=${{ needs.verify.outputs.tag_name }}
             COMMIT=${{ github.sha }}
-          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/multica-backend,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ needs.verify.outputs.image_prefix }}/multica-backend,push-by-digest=true,name-canonical=true,push=true
 
       - name: Export digest
         run: |
@@ -214,7 +217,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5.10.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/multica-backend
+          images: ${{ needs.verify.outputs.image_prefix }}/multica-backend
           flavor: |
             latest=false
           tags: |
@@ -234,12 +237,12 @@ jobs:
         run: |
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf 'ghcr.io/${{ github.repository_owner }}/multica-backend@sha256:%s ' *)
+            $(printf '${{ needs.verify.outputs.image_prefix }}/multica-backend@sha256:%s ' *)
 
       - name: Inspect image
         run: |
           docker buildx imagetools inspect \
-            ghcr.io/${{ github.repository_owner }}/multica-backend:${{ steps.meta.outputs.version }}
+            ${{ needs.verify.outputs.image_prefix }}/multica-backend:${{ steps.meta.outputs.version }}
 
   docker-web-build:
     needs: verify
@@ -267,7 +270,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5.10.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/multica-web
+          images: ${{ needs.verify.outputs.image_prefix }}/multica-web
           labels: |
             org.opencontainers.image.title=Multica Web
             org.opencontainers.image.description=Multica self-hosted web frontend
@@ -296,7 +299,7 @@ jobs:
           build-args: |
             REMOTE_API_URL=http://backend:8080
             NEXT_PUBLIC_APP_VERSION=${{ needs.verify.outputs.tag_name }}
-          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/multica-web,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ needs.verify.outputs.image_prefix }}/multica-web,push-by-digest=true,name-canonical=true,push=true
 
       - name: Export digest
         run: |
@@ -333,7 +336,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5.10.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/multica-web
+          images: ${{ needs.verify.outputs.image_prefix }}/multica-web
           flavor: |
             latest=false
           tags: |
@@ -353,12 +356,12 @@ jobs:
         run: |
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf 'ghcr.io/${{ github.repository_owner }}/multica-web@sha256:%s ' *)
+            $(printf '${{ needs.verify.outputs.image_prefix }}/multica-web@sha256:%s ' *)
 
       - name: Inspect image
         run: |
           docker buildx imagetools inspect \
-            ghcr.io/${{ github.repository_owner }}/multica-web:${{ steps.meta.outputs.version }}
+            ${{ needs.verify.outputs.image_prefix }}/multica-web:${{ steps.meta.outputs.version }}
 
   docker-collab-build:
     needs: verify
@@ -386,7 +389,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5.10.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/multica-collab
+          images: ${{ needs.verify.outputs.image_prefix }}/multica-collab
           labels: |
             org.opencontainers.image.title=Multica Collab
             org.opencontainers.image.description=Multica live co-editing service for Workspace Docs
@@ -412,7 +415,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=release-collab-${{ env.PLATFORM_PAIR }}
           cache-to: type=gha,mode=max,scope=release-collab-${{ env.PLATFORM_PAIR }}
-          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/multica-collab,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ needs.verify.outputs.image_prefix }}/multica-collab,push-by-digest=true,name-canonical=true,push=true
 
       - name: Export digest
         run: |
@@ -449,7 +452,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5.10.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/multica-collab
+          images: ${{ needs.verify.outputs.image_prefix }}/multica-collab
           flavor: |
             latest=false
           tags: |
@@ -469,12 +472,12 @@ jobs:
         run: |
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf 'ghcr.io/${{ github.repository_owner }}/multica-collab@sha256:%s ' *)
+            $(printf '${{ needs.verify.outputs.image_prefix }}/multica-collab@sha256:%s ' *)
 
       - name: Inspect image
         run: |
           docker buildx imagetools inspect \
-            ghcr.io/${{ github.repository_owner }}/multica-collab:${{ steps.meta.outputs.version }}
+            ${{ needs.verify.outputs.image_prefix }}/multica-collab:${{ steps.meta.outputs.version }}
 
   helm-chart:
     # The chart's collab image defaults to the same tag, so it waits for it too.
