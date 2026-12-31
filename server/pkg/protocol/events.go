@@ -248,6 +248,9 @@ const (
 	EventWorkReleased = "work:released"
 	// EventWorkShared: a shared pull request was made, updated or taken apart.
 	EventWorkShared = "work:shared"
+	// EventWorkRunChanged: a result somebody opened on their own computer
+	// changed. Only that person hears of it.
+	EventWorkRunChanged = "work:run_changed"
 
 	// An issue's local environments changed: one started, stopped, changed
 	// state, or its daemon stopped reporting it.

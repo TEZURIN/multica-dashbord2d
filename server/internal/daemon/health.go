@@ -685,7 +685,7 @@ func (d *Daemon) healthHandler(startedAt time.Time) http.HandlerFunc {
 			RecentTasks:         recentSummaries,
 		}
 		if d.environments == nil || d.environments.initialized.Load() {
-			active := d.environments.hasActive()
+			active := d.environments.hasActive() || d.branchRuns.busy()
 			resp.HasActiveEnvironments = &active
 		}
 		if reporter, ok := d.repoCache.(interface{ Activity() repocache.Activity }); ok {

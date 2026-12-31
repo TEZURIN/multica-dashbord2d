@@ -2892,6 +2892,54 @@ type WorkReleaseItem struct {
 	ReleaseName   string      `json:"release_name"`
 }
 
+type WorkRun struct {
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	ID            pgtype.UUID        `json:"id"`
+	UserID        pgtype.UUID        `json:"user_id"`
+	PullRequestID pgtype.UUID        `json:"pull_request_id"`
+	RuntimeID     pgtype.UUID        `json:"runtime_id"`
+	DaemonID      string             `json:"daemon_id"`
+	RepoUrl       string             `json:"repo_url"`
+	Branch        string             `json:"branch"`
+	HeadSha       string             `json:"head_sha"`
+	AppOrigin     string             `json:"app_origin"`
+	Status        string             `json:"status"`
+	Reason        string             `json:"reason"`
+	Detail        string             `json:"detail"`
+	Plan          []byte             `json:"plan"`
+	Url           string             `json:"url"`
+	Picture       []byte             `json:"picture"`
+	PictureAt     pgtype.Timestamptz `json:"picture_at"`
+	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
+type WorkRunCommand struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	ID          pgtype.UUID        `json:"id"`
+	RunID       pgtype.UUID        `json:"run_id"`
+	RuntimeID   pgtype.UUID        `json:"runtime_id"`
+	Action      string             `json:"action"`
+	Payload     []byte             `json:"payload"`
+	Status      string             `json:"status"`
+	Error       string             `json:"error"`
+	Output      string             `json:"output"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ClaimedAt   pgtype.Timestamptz `json:"claimed_at"`
+}
+
+type WorkRunConsent struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	DaemonID    string             `json:"daemon_id"`
+	RepoUrl     string             `json:"repo_url"`
+	Install     string             `json:"install"`
+	Start       string             `json:"start"`
+	ScriptsHash string             `json:"scripts_hash"`
+	AgreedAt    pgtype.Timestamptz `json:"agreed_at"`
+}
+
 type Workspace struct {
 	ID           pgtype.UUID        `json:"id"`
 	Name         string             `json:"name"`

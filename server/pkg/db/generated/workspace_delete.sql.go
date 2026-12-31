@@ -573,6 +573,15 @@ deleted_shared_pull_request_sources AS (
 deleted_shared_pull_requests AS (
     DELETE FROM shared_pull_request WHERE workspace_id = $1
 ),
+deleted_work_runs AS (
+    DELETE FROM work_run WHERE workspace_id = $1
+),
+deleted_work_run_commands AS (
+    DELETE FROM work_run_command WHERE workspace_id = $1
+),
+deleted_work_run_consents AS (
+    DELETE FROM work_run_consent WHERE workspace_id = $1
+),
 deleted_agent_invocation_targets AS (
     DELETE FROM agent_invocation_target
     WHERE agent_id IN (SELECT id FROM ws_agents)

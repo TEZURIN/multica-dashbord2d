@@ -950,6 +950,8 @@ type Daemon struct {
 	// reports it, with the servers detected in task directories, to each
 	// task's issue. Nil when the daemon has no workspaces root.
 	environments *environmentService
+	// branchRuns runs the branches a person opens from the Work page.
+	branchRuns *branchRunService
 
 	// localPathLocks serialises agent tasks whose project resource is a
 	// local_directory pinned to this daemon. Two tasks targeting the same
@@ -1070,6 +1072,7 @@ func New(cfg Config, logger *slog.Logger) *Daemon {
 	}
 	d.activeEnvRootsCond = sync.NewCond(&d.activeEnvRootsMu)
 	d.activeStoresCond = sync.NewCond(&d.activeStoresMu)
+	d.branchRuns = d.newBranchRunService(client)
 	if d.environments != nil {
 		d.environments.trashPath = d.trash.entryPathFor
 	}
@@ -2499,6 +2502,14 @@ func (d *Daemon) run(ctx context.Context, healthLn net.Listener) error {
 	go d.autoUpdateLoop(ctx)
 	go d.tokenRenewalLoop(ctx)
 	go d.environments.run(ctx)
+	runCtx, stopReports := context.WithCancel(ctx)
+	var reporter sync.WaitGroup
+	reporter.Go(func() { d.branchRuns.run(runCtx) })
+	defer func() {
+		stopReports()
+		reporter.Wait()
+		d.branchRuns.close()
+	}()
 	go d.runLocalGHPRSyncLoop(ctx)
 
 	// Preflight succeeded and the background loops are up: the daemon has
@@ -5618,6 +5629,12 @@ func (d *Daemon) handlePendingWorkHint(runtimeID, kind string) {
 	if kind == protocol.PendingWorkKindEnvironmentCommand {
 		if ctx := d.recoveryContext(); ctx.Err() == nil {
 			d.environments.claimCommands(ctx, runtimeID)
+		}
+		return
+	}
+	if kind == protocol.PendingWorkKindBranchRun {
+		if ctx := d.recoveryContext(); ctx.Err() == nil {
+			d.branchRuns.claimCommands(ctx, runtimeID)
 		}
 		return
 	}

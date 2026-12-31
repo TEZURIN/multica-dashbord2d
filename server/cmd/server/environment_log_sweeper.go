@@ -12,7 +12,8 @@ import (
 const environmentLogSweepInterval = time.Minute
 
 // runEnvironmentLogSweeper deletes the environment log reads the sidebar no
-// longer needs, so program output does not stay in the database.
+// longer needs, so program output does not stay in the database. The commands
+// of opened results, whose answers are links and logs, go the same way.
 func runEnvironmentLogSweeper(ctx context.Context, queries *db.Queries) {
 	ticker := time.NewTicker(environmentLogSweepInterval)
 	defer ticker.Stop()
@@ -26,6 +27,9 @@ func runEnvironmentLogSweeper(ctx context.Context, queries *db.Queries) {
 				slog.Warn("environment log sweep failed", "error", err)
 			} else if n > 0 {
 				slog.Debug("environment log sweep removed reads", "count", n)
+			}
+			if _, err := handler.SweepWorkRunCommands(sweepCtx, queries, time.Now()); err != nil {
+				slog.Warn("work run command sweep failed", "error", err)
 			}
 			cancel()
 		}

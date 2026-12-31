@@ -219,6 +219,12 @@ composio AS (
 client_usage AS (
     DELETE FROM client_usage_daily WHERE user_id = $1
 ),
+work_runs AS (
+    DELETE FROM work_run WHERE user_id = $1
+),
+work_run_consents AS (
+    DELETE FROM work_run_consent WHERE user_id = $1
+),
 user_acq AS (
     DELETE FROM user_acquisition WHERE user_id = $1
 ),

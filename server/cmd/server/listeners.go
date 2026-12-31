@@ -173,6 +173,7 @@ func registerListeners(bus *events.Bus, b realtime.Broadcaster, audience ...priv
 		protocol.EventInvitationCreated:   true,
 		protocol.EventInvitationRevoked:   true,
 		protocol.EventIssueUnreadChanged:  true,
+		protocol.EventWorkRunChanged:      true,
 		protocol.EventAccountDeleted:      true,
 		protocol.EventAccountSuspended:    true,
 	}
@@ -202,6 +203,11 @@ func registerListeners(bus *events.Bus, b realtime.Broadcaster, audience ...priv
 		realtime.M.RecordEvent(e.Type)
 		b.SendToUser(recipientID, data)
 	}
+
+	// work:run_changed — a result belongs to the person who opened it.
+	bus.Subscribe(protocol.EventWorkRunChanged, func(e events.Event) {
+		sendToRecipient(b, e, e.ActorID)
+	})
 
 	// inbox:new — extract recipient from nested item
 	bus.Subscribe(protocol.EventInboxNew, func(e events.Event) {
