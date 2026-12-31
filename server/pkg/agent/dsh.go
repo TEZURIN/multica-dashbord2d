@@ -10,7 +10,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -262,32 +262,43 @@ func (b *dshBackend) Execute(ctx context.Context, prompt string, opts ExecOption
 		Cwd: opts.Cwd, Prompt: prompt, ResumeSessionID: opts.ResumeSessionID,
 		Model: model, ReasoningEffort: opts.ThinkingLevel, MCPServers: mcpServers,
 	}
-	var writeMu sync.Mutex
-	encoder := json.NewEncoder(stdin)
-	writeFrame := func(value any) error {
-		writeMu.Lock()
-		defer writeMu.Unlock()
-		return encoder.Encode(value)
-	}
-	if err := writeFrame(command); err != nil {
-		signalProcessGroup(cmd, syscall.SIGKILL)
-		_ = waitOwnedProcessTree(cmd)
-		cancel()
-		return nil, fmt.Errorf("send dsh execute command: %w", err)
-	}
-
 	b.cfg.Logger.Info("dsh started", "pid", cmd.Process.Pid, "cwd", opts.Cwd, "model", opts.Model)
 	msgCh := make(chan Message, 256)
 	resCh := make(chan Result, 1)
 	procDone := make(chan struct{})
 
+	// Written beside the reader, not before it: a DSH that exits without taking
+	// the command has often said why, and that output must outlive the broken
+	// pipe. A prompt larger than the pipe buffer must not block Execute either.
+	writeErrCh := make(chan error, 1)
+	writeFailed := make(chan struct{})
 	go func() {
+		encoder := json.NewEncoder(stdin)
+		err := encoder.Encode(command)
+		writeErrCh <- err
+		if err != nil {
+			close(writeFailed)
+			return
+		}
+		select {
+		case <-procDone:
+		case <-runCtx.Done():
+			_ = encoder.Encode(dshCancelCommand{Version: DshProtocolVersion, Type: "cancel", RequestID: requestID})
+		}
+	}()
+
+	// stoppedUnsent: DSH stayed alive without taking the command, so its exit
+	// status is ours and says nothing about the failure.
+	var stoppedUnsent atomic.Bool
+	go func() {
+		unsent := false
 		select {
 		case <-procDone:
 			return
 		case <-runCtx.Done():
+		case <-writeFailed:
+			unsent = true
 		}
-		_ = writeFrame(dshCancelCommand{Version: DshProtocolVersion, Type: "cancel", RequestID: requestID})
 		timer := time.NewTimer(dshCancelGrace)
 		defer timer.Stop()
 		select {
@@ -295,6 +306,7 @@ func (b *dshBackend) Execute(ctx context.Context, prompt string, opts ExecOption
 			return
 		case <-timer.C:
 		}
+		stoppedUnsent.Store(unsent)
 		signalProcessGroup(cmd, syscall.SIGTERM)
 		if !waitProcessGroupGone(cmd, dshTerminateGrace) {
 			signalProcessGroup(cmd, syscall.SIGKILL)
@@ -329,6 +341,8 @@ func (b *dshBackend) Execute(ctx context.Context, prompt string, opts ExecOption
 		}
 		exitErr := waitOwnedProcessTree(cmd)
 		close(procDone)
+		// Wait has closed stdin, so a write still blocked on it has returned.
+		writeErr := <-writeErrCh
 
 		result := state.result
 		if result == nil {
@@ -340,6 +354,8 @@ func (b *dshBackend) Execute(ctx context.Context, prompt string, opts ExecOption
 			case errors.Is(runCtx.Err(), context.Canceled):
 				result.Status = "cancelled"
 				result.Error = "dsh execution cancelled"
+			case stoppedUnsent.Load():
+				result.Error = fmt.Sprintf("send dsh execute command: %v", writeErr)
 			case scanErr != nil:
 				result.Error = fmt.Sprintf("read dsh event stream: %v", scanErr)
 			case state.protocolError != "":
@@ -348,6 +364,8 @@ func (b *dshBackend) Execute(ctx context.Context, prompt string, opts ExecOption
 				result.Error = "dsh exited before the runtime protocol became ready"
 			case exitErr != nil:
 				result.Error = fmt.Sprintf("dsh exited with error: %v", exitErr)
+			case writeErr != nil:
+				result.Error = fmt.Sprintf("send dsh execute command: %v", writeErr)
 			default:
 				result.Error = "dsh exited without a terminal result"
 			}

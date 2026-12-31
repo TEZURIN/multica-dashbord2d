@@ -188,6 +188,82 @@ printf '%s\n' '{"v":1,"type":"result","request_id":"task-cancel","status":"cance
 	}
 }
 
+// The command is larger than any pipe buffer here, so a DSH that never reads it
+// makes the write block or break every time instead of once in a while.
+func TestDshBackendCommandNeverRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
+	}
+	const opening = `
+printf '%s\n' '{"v":1,"type":"ready","runtime":"dsh","plugin_version":"test","capabilities":{}}'
+printf '%s\n' '{"v":1,"type":"session","request_id":"task-1","session_id":"session-1","resumed":false}'
+`
+	for _, tc := range []struct {
+		name       string
+		body       string
+		cancel     bool
+		wantStatus string
+		wantError  []string
+	}{
+		{
+			name:       "exits with a reason",
+			body:       opening + "echo 'profile multica is broken' >&2\nexit 7\n",
+			wantStatus: "failed",
+			wantError:  []string{"dsh exited with error: exit status 7", "profile multica is broken"},
+		},
+		{
+			name:       "closes its input and stays",
+			body:       opening + "exec sleep 60 <&-\n",
+			wantStatus: "failed",
+			wantError:  []string{"send dsh execute command: "},
+		},
+		{
+			name:       "ignores its input until cancelled",
+			body:       opening + "exec sleep 60\n",
+			cancel:     true,
+			wantStatus: "cancelled",
+			wantError:  []string{"dsh execution cancelled"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b, err := New("dsh", Config{ExecutablePath: writeDshFixture(t, tc.body), TaskID: "task-1", Logger: slog.Default()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			// The fixture sleeps for a minute and the run may take as long, so
+			// only the backend itself can end these runs with the wanted error.
+			session, err := b.Execute(ctx, strings.Repeat("x", 1<<20), ExecOptions{Cwd: t.TempDir(), Timeout: time.Minute})
+			if err != nil {
+				t.Fatalf("Execute dropped the run: %v", err)
+			}
+			var reported []string
+			for message := range session.Messages {
+				if message.SessionID != "" {
+					reported = append(reported, message.SessionID)
+					if tc.cancel {
+						cancel()
+					}
+				}
+			}
+			result := <-session.Result
+			if len(reported) != 1 || reported[0] != "session-1" || result.SessionID != "session-1" {
+				t.Fatalf("reported sessions = %v, result session = %q, want session-1", reported, result.SessionID)
+			}
+			if result.Status != tc.wantStatus {
+				t.Fatalf("status = %q, want %q; error = %q", result.Status, tc.wantStatus, result.Error)
+			}
+			for _, want := range tc.wantError {
+				if !strings.Contains(result.Error, want) {
+					t.Errorf("error = %q, want it to contain %q", result.Error, want)
+				}
+			}
+		})
+	}
+}
+
 func TestDiscoverDshModels(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell fixture")
