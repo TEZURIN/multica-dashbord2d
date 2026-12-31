@@ -44,6 +44,8 @@ export function RecipientPicker({ issue }: { issue: Pick<Issue, "id" | "assignee
         assigneeType={first?.type ?? null}
         assigneeId={first?.id ?? null}
         recordPicks={false}
+        searchPlaceholder={t(($) => $.chat.find_recipient)}
+        emptyLabel={t(($) => $.chat.default_recipient)}
         align="start"
         side="top"
         onUpdate={({ assignee_type: type, assignee_id: id }) => {
@@ -154,6 +156,8 @@ export function WorkChat({
         variant="peek"
         onDelete={onClose}
         composerHeader={recipient}
+        // The page's own header beside it already has the way back to the nav.
+        leadingAction={<></>}
         trailingActions={
           <>
             {next}

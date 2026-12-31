@@ -2,6 +2,7 @@ import {
   WORK_TREE_METRICS as M,
   cardsInView,
   centerOnCard,
+  MIN_OPEN_ZOOM,
   fitTree,
   zoomAt,
   type TreeCamera,
@@ -90,6 +91,8 @@ export class TreeStage {
       ref = (element) => {
         if (element) this.parts.set(key, element);
         else this.parts.delete(key);
+        // The form mounts after the line it belongs to stopped moving.
+        if (element && part === "popover") this.placePopover();
       };
       this.refs.set(key, ref);
     }
@@ -175,8 +178,14 @@ export class TreeStage {
     this.wake(true);
   }
 
-  fit(now = false) {
-    if (this.layout) this.moveCamera(fitTree(this.layout.bounds, this.viewport(), BOTTOM_INSET), now);
+  /** The whole tree, however small that makes it. */
+  fit() {
+    if (this.layout) this.moveCamera(fitTree(this.layout.bounds, this.viewport(), BOTTOM_INSET));
+  }
+
+  /** The first look: the whole tree, or as much of it as can still be read. */
+  open() {
+    if (this.layout) this.moveCamera(fitTree(this.layout.bounds, this.viewport(), BOTTOM_INSET, MIN_OPEN_ZOOM), true);
   }
 
   reveal(id: string) {
@@ -328,6 +337,9 @@ export class TreeStage {
       element.style.height = `${body.height}px`;
       element.style.opacity = String(body.opacity);
       element.style.visibility = gone ? "hidden" : "";
+      // A dragged branch passes over the cards it crosses.
+      const held = this.held !== null && (this.held === card.id || !!layout.cards.get(card.id)?.ancestors.includes(this.held));
+      element.style.zIndex = held ? "1" : "";
     }
     const top = { x: body.x + M.cardWidth / 2, y: body.y };
     const parent = card.parentId ? this.bodies.get(card.parentId) : undefined;

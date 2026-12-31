@@ -27,6 +27,8 @@ import type { WorkNode } from "./use-work-tree";
 
 /** Waits this long for a second click before one click opens the chat beside the tree. */
 export const DOUBLE_CLICK_MS = 230;
+/** Cards whose comments and runs are read at once. */
+export const CLOSE_UP_LIMIT = 30;
 const DRAG_THRESHOLD = 6;
 const NO_CARDS: readonly string[] = [];
 /** How often cards coming into view are looked up while the camera moves. */
@@ -47,7 +49,7 @@ export interface WorkCanvasProps {
   /** Matches the search and the filter. */
   matches: (node: WorkNode) => boolean;
   closeUp: ReadonlySet<string>;
-  /** Reports the cards near enough to read. */
+  /** Reports the cards whose comments and runs are worth reading. */
   onLook: (ids: readonly string[]) => void;
   onOpen: (id: string, full: boolean) => void;
   /** A line was pulled out of a card and let go in empty space. */
@@ -109,7 +111,7 @@ export function WorkCanvas({
           parentId: place.ancestors[0] ?? null,
           lineWidth: lineWidth(node.changed),
           broken: state.tone === "bad",
-          faint: state.kind === "stopped" || state.kind === "not_started" || state.kind === "no_agent",
+          faint: state.kind === "stopped" || state.kind === "not_started" || state.kind === "in_progress" || state.kind === "no_agent",
           dimmed: !matching.has(issue.id) && !(isFolded && place.descendants.some((id) => matching.has(id))),
           joins: state.kind === "merged" ? "merged" : shownBelow ? null : "open",
         };
@@ -123,7 +125,9 @@ export function WorkCanvas({
   const lookTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const look = useCallback(() => {
     lookTimer.current = null;
-    onLook(farRef.current ? NO_CARDS : stage.inView());
+    const inView = stage.inView();
+    // From afar only a small tree is read: its states are worth it, its text is not shown.
+    onLook(farRef.current && inView.length > CLOSE_UP_LIMIT ? NO_CARDS : inView);
   }, [onLook, stage]);
   const lookSoon = useCallback(() => {
     lookTimer.current ??= setTimeout(look, LOOK_MS);
@@ -151,7 +155,7 @@ export function WorkCanvas({
     stage.update(layout, stageCards);
     if (!placed.current) {
       placed.current = true;
-      stage.fit(true);
+      stage.open();
     }
   }, [stage, layout, stageCards]);
   useEffect(lookSoon, [layout, lookSoon]);

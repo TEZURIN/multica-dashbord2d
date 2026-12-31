@@ -1,6 +1,9 @@
 import { memo, useEffect, useState, type CSSProperties } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { agentTaskSnapshotKeys } from "@multica/core/agents";
 import { isTaskMessageTaskId, useTaskMessages } from "@multica/core/chat/queries";
+import { useWorkspaceId } from "@multica/core/hooks";
 import { useCancelIssueRun, useRetryIssueRun } from "@multica/core/issues/mutations";
 import type { AgentTask } from "@multica/core/types";
 import type { WorkCardStateKind, WorkCardTone } from "@multica/core/work-tree";
@@ -18,11 +21,11 @@ import { TerminateTaskConfirmDialog } from "../issues/components/terminate-task-
 import type { TreeStage } from "./tree-stage";
 import type { WorkNode } from "./use-work-tree";
 
-const LINE_HUES = 6;
+/** Hues that cannot be taken for the red of a failure or the amber of a question. */
+const LINE_HUES = [255, 145, 305, 195, 345, 115] as const;
 
-/** One hue per task, turned from the brand colour so it follows the theme. */
-export const lineColor = (number: number) =>
-  `oklch(from var(--brand) l c calc(h + ${(number % LINE_HUES) * (360 / LINE_HUES)}))`;
+/** One hue per task, as light and as strong as the brand colour, so it follows the theme. */
+export const lineColor = (number: number) => `oklch(from var(--brand) l c ${LINE_HUES[number % LINE_HUES.length]})`;
 
 const TONE_COLOR: Record<WorkCardTone, string> = {
   line: "var(--work-line)",
@@ -72,11 +75,19 @@ function RunActivity({ run, closeUp }: { run: AgentTask; closeUp: boolean }) {
   );
 }
 
+/** Runs on the tree come from the workspace snapshot, which the run mutations leave to realtime. */
+function useRefreshRuns() {
+  const client = useQueryClient();
+  const wsId = useWorkspaceId();
+  return () => void client.invalidateQueries({ queryKey: agentTaskSnapshotKeys.list(wsId) });
+}
+
 function StopButton({ run }: { run: AgentTask }) {
   const { t } = useT("work");
   const { t: tIssues } = useT("issues");
   const [confirming, setConfirming] = useState(false);
   const { mutateAsync, isPending } = useCancelIssueRun(run.issue_id);
+  const refreshRuns = useRefreshRuns();
   return (
     <>
       <Button size="xs" variant="outline" disabled={isPending} onClick={() => setConfirming(true)}>
@@ -87,9 +98,10 @@ function StopButton({ run }: { run: AgentTask }) {
         open={confirming}
         onOpenChange={setConfirming}
         showRunningNote={run.status === "running"}
+        description={t(($) => $.card.stop_note)}
         onConfirm={() => {
           setConfirming(false);
-          mutateAsync(run.id).catch(() => toast.error(tIssues(($) => $.execution_log.cancel_failed)));
+          mutateAsync(run.id).then(refreshRuns, () => toast.error(tIssues(($) => $.execution_log.cancel_failed)));
         }}
       />
     </>
@@ -100,13 +112,14 @@ function ResumeButton({ run }: { run: AgentTask }) {
   const { t } = useT("work");
   const { t: tIssues } = useT("issues");
   const { mutateAsync, isPending } = useRetryIssueRun(run.issue_id);
+  const refreshRuns = useRefreshRuns();
   return (
     <Button
       size="xs"
       variant="outline"
       disabled={isPending}
       onClick={() => {
-        mutateAsync(run.id).catch(() => toast.error(tIssues(($) => $.execution_log.retry_failed)));
+        mutateAsync(run.id).then(refreshRuns, () => toast.error(tIssues(($) => $.execution_log.retry_failed)));
       }}
     >
       <Play />
@@ -169,7 +182,7 @@ export const WorkCard = memo(function WorkCard({
       inert={hidden}
       style={{ "--work-line": lineColor(issue.number), "--work-tone": TONE_COLOR[tone] } as CSSProperties}
       className={cn(
-        "group/card absolute top-0 left-0 flex w-60 cursor-pointer flex-col gap-1 rounded-lg border bg-card px-3 pt-2 text-card-foreground select-none hover:border-(--work-line)",
+        "group/card absolute top-0 left-0 flex w-60 cursor-pointer flex-col gap-1 rounded-lg border border-foreground/20 bg-card px-3 pt-2 text-card-foreground select-none hover:border-(--work-line)",
         far && "justify-center gap-2 pt-0",
         attention && "border-(--work-tone) ring-4 ring-(--work-tone)/20",
         selected && "outline-2 outline-offset-4 outline-foreground",
@@ -202,12 +215,12 @@ export const WorkCard = memo(function WorkCard({
         className={cn(
           "shrink-0 text-left font-medium outline-none focus-visible:underline",
           far ? "line-clamp-2 text-display-sm" : "truncate text-body",
-          far && collapsed && "line-clamp-1 text-title-lg",
+          far && (collapsed || node.finished) && "line-clamp-1 text-title-lg",
         )}
       >
         {issue.title}
       </button>
-      <div className={cn("flex min-w-0 items-center gap-1.5 text-label", far && "gap-2 text-title-lg")}>
+      <div className={cn("flex min-w-0 items-center gap-1.5 text-label", far && "gap-2 text-title")}>
         <span aria-hidden className={cn("shrink-0 rounded-full bg-(--work-tone)", far ? "size-4" : "size-2")} />
         {collapsed ? (
           <span className="truncate">

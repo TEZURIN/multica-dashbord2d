@@ -18,18 +18,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@multica/ui/components/ui/spinner";
 import { useIsCompact } from "@multica/ui/hooks/use-mobile";
 import { FolderKanban, Inbox, ListTodo, Minus, Plus, Scan, type IconComponent } from "@multica/ui/icons";
+import { useSuppressChatFab } from "../chat/floating-chat-visibility";
 import { useT } from "../i18n";
 import { PageHeader } from "../layout/page-header";
 import { AppLink, useNavigation } from "../navigation";
 import { CommandBar, SubTaskForm } from "./create-work";
 import { TreeStage } from "./tree-stage";
 import { useWorkTree, type WorkNode } from "./use-work-tree";
-import { WorkCanvas } from "./work-canvas";
+import { CLOSE_UP_LIMIT, WorkCanvas } from "./work-canvas";
 import { WorkChat, useEscape } from "./work-chat";
 
 const ANYONE = "anyone";
-/** Cards whose comments and runs are read at once. */
-const CLOSE_UP_LIMIT = 30;
 
 /**
  * The Work page: every open task of the workspace as one tree, from the last
@@ -50,6 +49,8 @@ function WorkTreePage() {
   const compact = useIsCompact();
   const { getActorName } = useActorName();
   const [stage] = useState(() => new TreeStage());
+  // The line at the bottom and the chat composer both reach its corner.
+  useSuppressChatFab(true);
 
   // ---- Data. Only cards near enough to read load their comments and runs.
   const [closeUp, setCloseUp] = useState<ReadonlySet<string>>(() => new Set());
