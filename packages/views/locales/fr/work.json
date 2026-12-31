@@ -291,5 +291,14 @@
     "change": "Que faut-il modifier ici ?",
     "send": "Créer une sous-tâche avec la capture",
     "location": "Commit {{sha}} · {{x}} % depuis la gauche, {{y}} % depuis le haut"
+  },
+  "away": {
+    "title": "Pendant votre absence",
+    "created": "Tâche créée",
+    "changed": "Tâche modifiée",
+    "merged": "Pull request fusionnée",
+    "released": "Version enregistrée",
+    "list": "Afficher la liste",
+    "skip": "Retour à l’arbre"
   }
 }

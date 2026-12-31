@@ -42,6 +42,7 @@ import { SplitWorkDialog, useDecideProposals } from "./split-work";
 import { TreeStage } from "./tree-stage";
 import { openPullRequests, useWorkTree, type SharedNode, type WorkNode } from "./use-work-tree";
 import { CLOSE_UP_LIMIT, WorkCanvas, type PullEnd } from "./work-canvas";
+import { WorkReplay } from "./work-replay";
 import { WorkChat, useEscape } from "./work-chat";
 
 const ANYONE = "anyone";
@@ -551,6 +552,7 @@ function WorkTreePage() {
           onClose={close}
         />
       )}
+      {!isLoading && !isError && !ref && <WorkReplay nodes={nodes} releases={releases} />}
       {dialog?.kind === "merge" && <MergeDialog key={dialog.target.pullRequest.id} target={dialog.target} onClose={closeDialog} />}
       {dialog?.kind === "combine" && <CombineDialog parts={dialog.parts} onCombined={setArriving} onClose={closeDialog} />}
       {dialog?.kind === "split" && <SplitSharedDialog node={dialog.node} onClose={closeDialog} />}

@@ -291,5 +291,14 @@
     "change": "O que deve mudar aqui?",
     "send": "Criar subtarefa com captura",
     "location": "Commit {{sha}} · {{x}}% da esquerda, {{y}}% do topo"
+  },
+  "away": {
+    "title": "Enquanto você esteve fora",
+    "created": "Tarefa criada",
+    "changed": "Tarefa atualizada",
+    "merged": "Pull request integrado",
+    "released": "Versão registrada",
+    "list": "Ver lista",
+    "skip": "Voltar à árvore"
   }
 }

@@ -291,5 +291,14 @@
     "change": "What should change here?",
     "send": "Create sub-issue with screenshot",
     "location": "Commit {{sha}} · {{x}}% from the left, {{y}}% from the top"
+  },
+  "away": {
+    "title": "While you were away",
+    "created": "Issue created",
+    "changed": "Issue updated",
+    "merged": "Pull request merged",
+    "released": "Release recorded",
+    "list": "Show list",
+    "skip": "Back to tree"
   }
 }
