@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
   return {
     nav,
     tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0 },
-    api: { listWorkRuns: vi.fn(), startWorkRun: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
+    api: { uploadFile: vi.fn(), workRunPicture: vi.fn(), listWorkRuns: vi.fn(), startWorkRun: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -67,6 +67,10 @@ vi.mock("@multica/core/paths", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@multica/core/paths")>();
   return { ...actual, useWorkspacePaths: () => actual.paths.workspace("acme") };
 });
+vi.mock("@multica/core/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/platform")>()),
+  getCurrentWsId: () => "ws-1",
+}));
 vi.mock("@multica/core/permissions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@multica/core/permissions")>()),
   useCurrentMember: () => ({ userId: "me", role: "member" }),
@@ -477,6 +481,33 @@ describe("merging", () => {
     await waitFor(() => expect(h.api.startWorkRun).toHaveBeenCalledExactlyOnceWith("run-1", {
       install: "npm ci", start: "npm run preview", scripts_hash: "current",
     }));
+  });
+
+  it("attaches the reviewed picture and position only after the person submits", async () => {
+    h.tree.nodes = [node(1, { pullRequests: [summary(7, 1)] }, { workspace_id: "ws-1" })];
+    h.api.listWorkRuns.mockResolvedValue({
+      computers: [],
+      runs: [{
+        id: "run-1", pull_request_id: "pr-7", computer_name: "Studio", head_sha: "head-1", branch: "topic",
+        status: "running", picture_at: "2026-01-01T10:00:00Z",
+      }],
+    });
+    h.api.workRunPicture.mockResolvedValue({ arrayBuffer: async () => Uint8Array.of(255, 216, 255).buffer });
+    h.api.uploadFile.mockResolvedValue({ id: "att-1", workspace_id: "ws-1" });
+    await renderPage();
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Open" }));
+    const dialog = await screen.findByRole("dialog");
+    const picture = await within(dialog).findByRole("button", { name: "Select a spot in the screenshot" });
+    fireEvent.click(picture);
+    fireEvent.keyDown(picture, { key: "ArrowRight" });
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Align the title" } });
+    expect(h.api.uploadFile).not.toHaveBeenCalled();
+    expect(h.create).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create sub-issue with screenshot" }));
+    await waitFor(() => expect(h.create).toHaveBeenCalledWith(expect.objectContaining({
+      parent_issue_id: "i1", title: "Align the title", attachment_ids: ["att-1"],
+      description: "Commit head-1 · 51% from the left, 50% from the top",
+    })));
   });
 
   it("names what goes where and merges only what was shown", async () => {
