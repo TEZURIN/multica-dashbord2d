@@ -82,10 +82,10 @@ export function RunResult({ prs }: { prs: IssuePullRequestSummary[] }) {
   const active = run && run.status !== "failed" && run.status !== "stopped";
   const plan = run?.plan;
   const state = run ? t(($) => $.result.states[run.status]) : t(($) => $.result.idle);
-  return <div data-work-control="" className="flex min-w-0 items-center gap-1">
+  return <div data-work-control="" className="flex min-w-0 shrink-0 max-w-full items-center gap-1">
     <Button size="xs" variant="outline" onClick={() => setOpen(true)}>{t(($) => $.result.open)}</Button>
     {run?.status === "running" && run.picture_at && <div className="w-10 shrink-0"><Picture run={run} /></div>}
-    <span className="truncate text-label text-muted-foreground">{state}</span>
+    <span title={state} className="truncate text-label text-muted-foreground">{state}</span>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[85%] overflow-y-auto">
         <DialogHeader><DialogTitle>{pr.repo_owner}/{pr.repo_name} #{pr.number}</DialogTitle></DialogHeader>
