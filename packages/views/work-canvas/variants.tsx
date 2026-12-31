@@ -23,8 +23,8 @@ export function Variants({ node, childrenOfIssue, onClose }: {
   const resources = useQuery({ ...projectResourcesOptions(ws, project), enabled: !!project });
   const allowed = resources.data?.length === 1 && resources.data[0]?.resource_type === "github_repo";
   const { agents, defaultAgentId } = useWorkAgents(node.agentIds[0]);
-  const [first, setFirst] = useState(defaultAgentId);
-  const [second, setSecond] = useState(agents.find((a) => a.id !== first)?.id ?? null);
+  const [first, setFirst] = useState<string | null>(defaultAgentId);
+  const [second, setSecond] = useState<string | null>(agents.find((a) => a.id !== first)?.id ?? null);
   const [created, setCreated] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
