@@ -52,6 +52,8 @@ var projectScopedRouteParams = map[string]privateRouteResolver{
 	"shared/{sharedId}":                func(f *privateRouteFixture, _ string) string { return f.sharedPullRequest() },
 	"tasks/{taskId}":                   func(f *privateRouteFixture, _ string) string { return f.issueRun() },
 	"autopilots/{id}":                  func(f *privateRouteFixture, _ string) string { return f.autopilot() },
+	"runs/{workRunId}":                 func(f *privateRouteFixture, caller string) string { return f.workRun(caller) },
+	"commands/{commandId}":             func(f *privateRouteFixture, caller string) string { return f.workCommand(caller) },
 	"runs/{runId}":                     func(f *privateRouteFixture, _ string) string { return f.autopilotRun() },
 	"triggers/{triggerId}":             func(f *privateRouteFixture, _ string) string { return f.autopilotTrigger() },
 	"deliveries/{deliveryId}":          func(f *privateRouteFixture, _ string) string { return f.webhookDelivery() },
@@ -295,6 +297,32 @@ func (f *privateRouteFixture) environmentCommand() string {
 			"workspace_id": f.fx.WorkspaceID, "issue_id": f.issue(), "runtime_id": f.shared.runtimeID,
 			"environment_id": f.environment(), "action": "logs", "actor_type": "member", "actor_id": f.shared.insiderID,
 		})
+	})
+}
+
+// Each caller owns a run, so ownership alone cannot make the probe pass.
+func (f *privateRouteFixture) workRun(caller string) string {
+	return f.once("workRun"+caller, func() string {
+		id := uuid.NewString()
+		f.fx.InsertNoID(f.t, "work_run", dbfx.Cols{
+			"id": id, "workspace_id": f.fx.WorkspaceID, "user_id": caller, "pull_request_id": f.pullRequest(),
+			"runtime_id": f.shared.runtimeID, "daemon_id": "sample", "repo_url": "sample", "branch": "topic", "head_sha": "head",
+			"status": "running", "picture": []byte{255, 216, 255},
+		}, "workspace_id=$1 AND id=$2", f.fx.WorkspaceID, id)
+		f.t.Cleanup(func() {
+			f.fx.Exec(f.t, "DELETE FROM work_run_command WHERE workspace_id=$1 AND run_id=$2", f.fx.WorkspaceID, id)
+		})
+		return id
+	})
+}
+
+func (f *privateRouteFixture) workCommand(caller string) string {
+	return f.once("workCommand"+caller, func() string {
+		id := uuid.NewString()
+		f.fx.InsertNoID(f.t, "work_run_command", dbfx.Cols{
+			"id": id, "workspace_id": f.fx.WorkspaceID, "run_id": f.workRun(caller), "runtime_id": f.shared.runtimeID, "action": "log",
+		}, "workspace_id=$1 AND id=$2", f.fx.WorkspaceID, id)
+		return id
 	})
 }
 
