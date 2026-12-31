@@ -6,7 +6,7 @@ import { useWorkspaceId } from "@multica/core/hooks";
 import { useInboxUnreadCount } from "@multica/core/inbox/queries";
 import { useCanonicalIssue } from "@multica/core/issues/canonical-id";
 import { issueRouteRef, useWorkspacePaths } from "@multica/core/paths";
-import type { Issue } from "@multica/core/types";
+import type { Issue, WorkReleaseItem } from "@multica/core/types";
 import { isImeComposing } from "@multica/core/utils";
 import { TREE_ZOOM_STEP, resolveContainers, useWorkTreeStore } from "@multica/core/work-tree";
 import { useActorName } from "@multica/core/workspace/hooks";
@@ -23,12 +23,21 @@ import { useT } from "../i18n";
 import { PageHeader } from "../layout/page-header";
 import { AppLink, useNavigation } from "../navigation";
 import { CommandBar, SubTaskForm } from "./create-work";
+import { MergeDialog } from "./merge-dialog";
+import { NextReleaseDialog, PastReleasesDialog, TakeOutDialog } from "./release-dialogs";
 import { TreeStage } from "./tree-stage";
-import { useWorkTree, type WorkNode } from "./use-work-tree";
-import { CLOSE_UP_LIMIT, WorkCanvas } from "./work-canvas";
+import { openPullRequests, useWorkTree, type WorkNode } from "./use-work-tree";
+import { CLOSE_UP_LIMIT, WorkCanvas, type PullEnd } from "./work-canvas";
 import { WorkChat, useEscape } from "./work-chat";
 
 const ANYONE = "anyone";
+
+/** The one dialog over the tree. */
+type WorkDialog =
+  | { kind: "merge"; node: WorkNode }
+  | { kind: "next" }
+  | { kind: "past" }
+  | { kind: "take-out"; item: WorkReleaseItem };
 
 /**
  * The Work page: every open task of the workspace as one tree, from the last
@@ -63,7 +72,7 @@ function WorkTreePage() {
       return added.length > 0 ? [...current, ...added] : current;
     });
   }, []);
-  const { nodes, total, hidden, isLoading, isError, retry } = useWorkTree(closeUp, seen);
+  const { nodes, releases, total, hidden, isLoading, isError, retry } = useWorkTree(closeUp, seen);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.issue.id, node])), [nodes]);
 
   // ---- The open task, from the URL.
@@ -177,10 +186,38 @@ function WorkTreePage() {
     stage.setPull(null);
   }, [stage]);
 
+  // ---- Merging, releasing and taking back out are confirmed in a dialog.
+  const [dialog, setDialog] = useState<WorkDialog | null>(null);
+  const closeDialog = () => setDialog(null);
+  const takeOut = (item: WorkReleaseItem) => setDialog({ kind: "take-out", item });
+  const askMerge = useCallback(
+    (id: string) => {
+      const node = byId.get(id);
+      if (node) setDialog({ kind: "merge", node });
+    },
+    [byId],
+  );
+  const askTakeOut = useCallback(
+    (id: string) => {
+      const item = byId.get(id)?.inNext[0];
+      if (item) setDialog({ kind: "take-out", item });
+    },
+    [byId],
+  );
+  const toNextRelease = (id: string): PullEnd => {
+    const node = byId.get(id);
+    const issue = node?.issue.identifier ?? "";
+    const pr = node && openPullRequests(node)[0];
+    if (pr) return { text: t(($) => $.merge.drop, { issue, number: pr.number }), act: () => askMerge(id) };
+    return {
+      text: node?.state.kind === "merged" ? t(($) => $.merge.drop_merged, { issue }) : t(($) => $.merge.drop_nothing, { issue }),
+    };
+  };
+
   const moved = useWorkTreeStore((s) => Object.keys(s.offsets).length > 0);
   const tidyUp = useWorkTreeStore((s) => s.tidyUp);
 
-  useEscape(parent ? closeForm : ref ? close : null);
+  useEscape(dialog ? null : parent ? closeForm : ref ? close : null);
 
   let body: ReactNode;
   if (isError) {
@@ -203,6 +240,7 @@ function WorkTreePage() {
       <>
         <WorkCanvas
           nodes={nodes}
+          releases={releases}
           stage={stage}
           still={still}
           selectedId={openId}
@@ -212,6 +250,11 @@ function WorkTreePage() {
           onOpen={openById}
           onPull={setParentId}
           onPullStart={closeForm}
+          toNextRelease={toNextRelease}
+          onNextRelease={() => setDialog({ kind: "next" })}
+          onPastReleases={() => setDialog({ kind: "past" })}
+          onMerge={askMerge}
+          onTakeOut={askTakeOut}
         >
           {parent && (
             <SubTaskForm
@@ -315,6 +358,16 @@ function WorkTreePage() {
           onTree={() => open(openIssue, false)}
           onClose={close}
         />
+      )}
+      {dialog?.kind === "merge" && <MergeDialog key={dialog.node.issue.id} node={dialog.node} onClose={closeDialog} />}
+      {dialog?.kind === "next" && releases && (
+        <NextReleaseDialog releases={releases} onTakeOut={takeOut} onClose={closeDialog} />
+      )}
+      {dialog?.kind === "past" && releases && (
+        <PastReleasesDialog releases={releases} onTakeOut={takeOut} onClose={closeDialog} />
+      )}
+      {dialog?.kind === "take-out" && (
+        <TakeOutDialog key={dialog.item.pull_request_id} item={dialog.item} onCreated={onCreated} onClose={closeDialog} />
       )}
     </div>
   );

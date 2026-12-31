@@ -809,6 +809,7 @@
     "blocker_removed_hidden": "quitó un bloqueo",
     "pr_linked": "vinculó el PR {{pr}}",
     "pr_unlinked": "desvinculó el PR {{pr}}",
+    "pr_merged": "fusionó el PR {{pr}}",
     "property_set": "estableció {{name}} en {{value}}",
     "property_cleared": "borró {{name}}",
     "property_updated": "actualizó {{name}}",

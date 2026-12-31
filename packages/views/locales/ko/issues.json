@@ -802,6 +802,7 @@
     "blocker_removed_hidden": "차단 이슈를 제거했습니다",
     "pr_linked": "PR {{pr}}을(를) 연결했습니다",
     "pr_unlinked": "PR {{pr}} 연결을 해제했습니다",
+    "pr_merged": "PR {{pr}} 병합",
     "property_set": "{{name}}을(를) {{value}}(으)로 설정했습니다",
     "property_cleared": "{{name}}을(를) 지웠습니다",
     "property_updated": "{{name}}을(를) 업데이트했습니다",

@@ -140,7 +140,7 @@ function ActivityText({ entry, text }: { entry: TimelineEntry; text: string }) {
     }
   }
 
-  if (entry.action === "pr_linked" || entry.action === "pr_unlinked") {
+  if (entry.action === "pr_linked" || entry.action === "pr_unlinked" || entry.action === "pr_merged") {
     const details = (entry.details ?? {}) as Record<string, unknown>;
     const prRef = activityPRRef(details);
     const prUrl = typeof details.url === "string" ? details.url : undefined;
@@ -303,7 +303,7 @@ function ProcessEventRow({
     leadIcon = <GitBranch className="h-4 w-4 shrink-0 text-muted-foreground" />;
   } else if (entry.action === "blocker_added" || entry.action === "blocker_removed") {
     leadIcon = <Ban className="h-4 w-4 shrink-0 text-muted-foreground" />;
-  } else if (entry.action === "pr_linked" || entry.action === "pr_unlinked") {
+  } else if (entry.action === "pr_linked" || entry.action === "pr_unlinked" || entry.action === "pr_merged") {
     leadIcon = <GitPullRequest className="h-4 w-4 shrink-0 text-muted-foreground" />;
   } else if (entry.action === "property_changed") {
     leadIcon = <SlidersHorizontal className="h-4 w-4 shrink-0 text-muted-foreground" />;

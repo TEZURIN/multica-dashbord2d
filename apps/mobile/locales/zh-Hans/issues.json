@@ -210,6 +210,7 @@
     "blocker_removed_hidden": "移除了阻塞任务",
     "pr_linked": "关联了 PR {{pr}}",
     "pr_unlinked": "取消关联了 PR {{pr}}",
+    "pr_merged": "合并了 PR {{pr}}",
     "property_set": "将 {{name}} 设为 {{value}}",
     "property_cleared": "清除了 {{name}}",
     "property_updated": "更新了 {{name}}",

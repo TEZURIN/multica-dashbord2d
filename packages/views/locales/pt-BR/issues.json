@@ -831,6 +831,7 @@
     "blocker_removed_hidden": "removeu um bloqueio",
     "pr_linked": "vinculou o PR {{pr}}",
     "pr_unlinked": "desvinculou o PR {{pr}}",
+    "pr_merged": "mesclou o PR {{pr}}",
     "property_set": "definiu {{name}} como {{value}}",
     "property_cleared": "limpou {{name}}",
     "property_updated": "atualizou {{name}}",

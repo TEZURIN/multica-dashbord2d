@@ -12,19 +12,22 @@ import { useCreateWork, useWorkAgents } from "./use-create-work";
 
 const NO_AGENT = "none";
 
-function AgentSelect({
+export function AgentSelect({
   agentId,
   agents,
   onChange,
+  required = false,
 }: {
   agentId: string | null;
   agents: readonly { id: string; name: string }[];
   onChange: (agentId: string | null) => void;
+  /** Leaves out "No agent". */
+  required?: boolean;
 }) {
   const { t } = useT("work");
   const items = [
     ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
-    { value: NO_AGENT, label: t(($) => $.create.no_agent) },
+    ...(required ? [] : [{ value: NO_AGENT, label: t(($) => $.create.no_agent) }]),
   ];
   return (
     <Select

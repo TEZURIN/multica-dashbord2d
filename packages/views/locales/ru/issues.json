@@ -888,6 +888,7 @@
     "blocker_removed_hidden": "убрал блокер",
     "pr_linked": "привязал PR {{pr}}",
     "pr_unlinked": "отвязал PR {{pr}}",
+    "pr_merged": "слил(а) PR {{pr}}",
     "property_set": "установил {{name}}: {{value}}",
     "property_cleared": "очистил {{name}}",
     "property_updated": "обновил {{name}}",

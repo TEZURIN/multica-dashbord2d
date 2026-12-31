@@ -183,6 +183,8 @@ export function formatActivity(
       return t(($) => $.activity.pr_linked, { pr: activityPRRef(rawDetails) });
     case "pr_unlinked":
       return t(($) => $.activity.pr_unlinked, { pr: activityPRRef(rawDetails) });
+    case "pr_merged":
+      return t(($) => $.activity.pr_merged, { pr: activityPRRef(rawDetails) });
     case "property_changed": {
       const name = details.property_name || "?";
       if (details.op === "cleared") {

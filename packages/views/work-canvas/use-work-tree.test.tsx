@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
     listIssuePullRequests: vi.fn(),
     listTimeline: vi.fn(),
     listTasksByIssue: vi.fn(),
+    listWorkReleases: vi.fn(),
   },
 }));
 
@@ -73,6 +74,11 @@ function render(closeUp: string[] = []) {
 beforeEach(() => {
   for (const method of Object.values(h.api)) method.mockReset().mockResolvedValue([]);
   h.api.listIssuePullRequestSummaries.mockResolvedValue({ pull_requests: [] });
+  h.api.listWorkReleases.mockResolvedValue({
+    releases: [],
+    next: { items: [], hidden_count: 0, suggested_name: "1.0" },
+    can_release: true,
+  });
   h.api.listIssueTableRows.mockImplementation(async ({ query }: IssueTableRowsRequest) => {
     const issues = query.filters.statuses?.includes("done")
       ? [
@@ -118,5 +124,20 @@ describe("useWorkTree", () => {
         state: { kind: "run_failed", run: { id: "t1" } },
       }),
     );
+  });
+
+  it("drops finished work once it is released, and marks what the next release holds", async () => {
+    const pull = (id: string, issueId: string) => ({ issue_id: issueId, id, provider: "github", number: 1, state: "merged" });
+    const item = (id: string, issueId: string) => ({ pull_request_id: id, issues: [{ id: issueId }] });
+    h.api.listIssuePullRequestSummaries.mockResolvedValue({ pull_requests: [pull("pr-4", "i4"), pull("pr-5", "i5")] });
+    h.api.listWorkReleases.mockResolvedValue({
+      releases: [{ name: "1.0", items: [item("pr-4", "i4")], hidden_count: 0 }],
+      next: { items: [item("pr-5", "i5")], hidden_count: 0, suggested_name: "1.1" },
+      can_release: true,
+    });
+    const result = render();
+    await waitFor(() => expect(result.current.nodes.map((node) => node.issue.id)).toEqual(["i1", "i3", "i5"]));
+    expect(result.current.nodes[2]!.inNext).toHaveLength(1);
+    expect(result.current.nodes[0]!.inNext).toHaveLength(0);
   });
 });

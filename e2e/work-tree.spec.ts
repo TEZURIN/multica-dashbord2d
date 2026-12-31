@@ -110,3 +110,38 @@ test("keeps a dragged branch after a reload and opens its chat", async ({ page }
   await page.getByRole("button", { name: "Close the chat" }).click();
   await expect(page).not.toHaveURL(/issue=/);
 });
+
+test("says why a pull request cannot be merged, and releases what is merged", async ({ page }) => {
+  const stamp = Date.now();
+  const open = await api.createIssue(`Not mergeable ${stamp}`);
+  const merged = await api.createIssue(`Already merged ${stamp}`);
+  const pull = await api.seedPullRequest(open.id, `Open change ${stamp}`, "open");
+  const shipped = await api.seedPullRequest(merged.id, `Merged change ${stamp}`, "merged");
+  const slug = await loginAsDefault(page);
+  await page.goto(`/${slug}/work`, { waitUntil: "domcontentloaded" });
+
+  // No GitHub App covers the repository: the reason is shown and there is nothing to confirm.
+  const card = page.locator(`[data-work-card="${open.id}"]`);
+  await expect(card).toBeVisible();
+  await settled(card);
+  await card.getByRole("button", { name: "Merge", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(`#${pull.number}`);
+  await expect(dialog).toContainText("The GitHub App of this workspace does not cover e2e-example/app");
+  await expect(dialog.getByRole("button", { name: "Merge", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  const name = `Release ${stamp}`;
+  await page.locator("[data-work-release=next]").click();
+  await expect(dialog.getByRole("link", { name: new RegExp(`#${shipped.number}`) })).toBeVisible();
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByRole("button", { name: /^Release: / }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const last = page.locator("[data-work-release=last]");
+  await expect(last).toContainText(name);
+  await last.click();
+  await expect(dialog.getByRole("link", { name: new RegExp(`#${shipped.number}`) })).toBeVisible();
+});

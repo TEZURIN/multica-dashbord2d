@@ -217,6 +217,7 @@
     "blocker_removed_hidden": "removed a blocker",
     "pr_linked": "linked PR {{pr}}",
     "pr_unlinked": "unlinked PR {{pr}}",
+    "pr_merged": "merged PR {{pr}}",
     "property_set": "set {{name}} to {{value}}",
     "property_cleared": "cleared {{name}}",
     "property_updated": "updated {{name}}",

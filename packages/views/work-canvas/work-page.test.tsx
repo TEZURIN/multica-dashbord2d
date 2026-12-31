@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Agent, AgentTask, Issue } from "@multica/core/types";
+import { ApiError } from "@multica/core/api";
+import type { Agent, AgentTask, Issue, WorkMergePreview, WorkReleaseItem, WorkReleases } from "@multica/core/types";
 import { agentTaskSnapshotKeys } from "@multica/core/agents";
 import { useWorkTreeStore } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
@@ -25,7 +26,15 @@ const h = vi.hoisted(() => {
       return () => void listeners.delete(listener);
     },
   };
-  return { nav, tree: { nodes: [] as unknown[], hidden: 0 }, create: vi.fn(), cancel: vi.fn(), retry: vi.fn(), comment: vi.fn() };
+  return {
+    nav,
+    tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown },
+    api: { getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn() },
+    create: vi.fn(),
+    cancel: vi.fn(),
+    retry: vi.fn(),
+    comment: vi.fn(),
+  };
 });
 
 vi.mock("../navigation", () => ({
@@ -39,6 +48,10 @@ vi.mock("../navigation", () => ({
     const url = new URL(path, "https://example.test");
     return { pathname: url.pathname, searchParams: url.searchParams, push: h.nav.go, replace: h.nav.go };
   },
+}));
+vi.mock("@multica/core/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/core/api")>()),
+  api: h.api,
 }));
 vi.mock("@multica/core/appearance", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@multica/core/appearance")>()),
@@ -97,9 +110,11 @@ vi.mock("../issues/components/issue-detail", () => ({
     </div>
   ),
 }));
-vi.mock("./use-work-tree", () => ({
+vi.mock("./use-work-tree", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./use-work-tree")>()),
   useWorkTree: () => ({
     nodes: h.tree.nodes,
+    releases: h.tree.releases,
     total: h.tree.nodes.length + h.tree.hidden,
     hidden: h.tree.hidden,
     isLoading: false,
@@ -131,6 +146,8 @@ const node = (number: number, patch: Partial<WorkNode> = {}, fields: Partial<Iss
   changed: null,
   added: null,
   failedChecks: [],
+  pullRequests: [],
+  inNext: [],
   read: false,
   ...patch,
 });
@@ -158,7 +175,8 @@ async function renderPage() {
 
 beforeEach(() => {
   h.nav.path = "/acme/work";
-  h.tree = { nodes: [node(1), node(2, {}, { parent_issue_id: "i1" }), node(3)], hidden: 0 };
+  h.tree = { nodes: [node(1), node(2, {}, { parent_issue_id: "i1" }), node(3)], hidden: 0, releases: undefined };
+  for (const method of Object.values(h.api)) method.mockReset();
   h.create.mockReset();
   h.create.mockImplementation(async (data: { title: string }) => issue(90, { title: data.title }));
   useWorkTreeStore.setState({ folded: [], offsets: {}, agentId: null });
@@ -253,9 +271,9 @@ describe("the tree", () => {
   });
 
   it("invents no release, and says when issues are left out", async () => {
-    h.tree = { nodes: [node(1, { finished: true, state: { kind: "merged", tone: "ok" } })], hidden: 12 };
+    h.tree = { nodes: [node(1, { finished: true, state: { kind: "merged", tone: "ok" } })], hidden: 12, releases: undefined };
     await renderPage();
-    expect(screen.getByText("Releases are not recorded yet")).toBeInTheDocument();
+    expect(screen.getByText("Releases are not loaded")).toBeInTheDocument();
     expect(screen.getByText("Merged: 1")).toBeInTheDocument();
     expect(screen.getByText("Showing the newest 1 of 13 open issues")).toBeInTheDocument();
   });
@@ -385,5 +403,220 @@ describe("creating tasks", () => {
     fireEvent.keyDown(within(screen.getByRole("dialog")).getByRole("textbox"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(h.create).not.toHaveBeenCalled();
+  });
+});
+
+const summary = (number: number, issueNumber: number, state = "open") => ({
+  issue_id: `i${issueNumber}`,
+  id: `pr-${number}`,
+  provider: "github",
+  repo_owner: "acme",
+  repo_name: "app",
+  number,
+  title: `Change ${number}`,
+  state,
+  html_url: `https://github.com/acme/app/pull/${number}`,
+});
+const preview = (patch: Partial<WorkMergePreview> = {}): WorkMergePreview => ({
+  pull_request: {
+    id: "pr-7", number: 7, title: "Change 7", html_url: "https://github.com/acme/app/pull/7",
+    repo_owner: "acme", repo_name: "app", branch: "b7", base: "main", head_sha: "head-1", state: "open",
+  },
+  issues: [{ id: "i1", identifier: "MUL-1", title: "Task 1", project_id: null }],
+  checks_total: 3,
+  methods: ["merge", "squash"],
+  blockers: [],
+  ...patch,
+});
+const refusal = (code: string, extra: object = {}) => new ApiError("refused", 409, "Conflict", { code, error: "Needs a review", ...extra });
+
+describe("merging", () => {
+  beforeEach(() => {
+    h.tree.nodes = [
+      node(1, { state: { kind: "ready_to_merge", tone: "ok" }, pullRequests: [summary(9, 1), summary(7, 1)] }),
+      node(3),
+    ];
+    h.api.getWorkMerge.mockImplementation(async () => preview());
+    h.api.mergeWork.mockResolvedValue(undefined);
+  });
+  const ask = async () => {
+    await renderPage();
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Merge" }));
+    return screen.findByRole("dialog");
+  };
+
+  it("names what goes where and merges only what was shown", async () => {
+    const dialog = await ask();
+    expect(await within(dialog).findByText("Merge #7 into main?")).toBeVisible();
+    expect(dialog).toHaveTextContent("main (acme/app)");
+    expect(dialog).toHaveTextContent("other open pull requests: 1");
+    expect(h.api.mergeWork).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Merge" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(h.api.mergeWork).toHaveBeenCalledExactlyOnceWith("pr-7", { head_sha: "head-1", base: "main", method: "merge" });
+  });
+
+  it("offers no merge while something is in the way, and hands the agent what it can mend", async () => {
+    h.api.getWorkMerge.mockResolvedValue(
+      preview({ blockers: [{ code: "checks_failed", details: ["lint"] }, { code: "conflict", details: [] }, { code: "from_the_future", details: [] }] }),
+    );
+    h.comment.mockReset().mockResolvedValue({});
+    const dialog = await ask();
+    expect(await within(dialog).findByText("Checks failed: lint")).toBeVisible();
+    expect(dialog).toHaveTextContent("It conflicts with main");
+    // A reason this version does not know still means no.
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(dialog).queryByRole("button", { name: "Merge" })).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Give to the agent" }));
+    await waitFor(() => expect(h.comment).toHaveBeenCalled());
+    expect(h.comment.mock.calls[0]![1]).toContain("lint");
+    expect(h.comment.mock.calls[0]![1]).toContain("up to date with main");
+  });
+
+  it("shows the new state when the pull request changed, and asks again", async () => {
+    const newer = preview();
+    newer.pull_request.head_sha = "head-2";
+    h.api.mergeWork.mockRejectedValueOnce(refusal("changed", { preview: newer }));
+    const dialog = await ask();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Merge" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("changed since you looked");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Merge" }));
+    await waitFor(() => expect(h.api.mergeWork).toHaveBeenCalledTimes(2));
+    expect(h.api.mergeWork.mock.calls[1]![1]).toMatchObject({ head_sha: "head-2" });
+  });
+
+  it("does not claim that nothing happened when the answer was lost", async () => {
+    h.api.mergeWork.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const dialog = await ask();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Merge" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("not clear whether the merge went through");
+  });
+
+  it("repeats GitHub's own words when it refuses, and says when GitHub is away", async () => {
+    h.api.mergeWork.mockRejectedValueOnce(refusal("refused"));
+    const dialog = await ask();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Merge" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("GitHub refused: Needs a review");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    h.api.getWorkMerge.mockRejectedValue(new Error("offline"));
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Merge" }));
+    expect(await screen.findByText(/GitHub did not answer/)).toBeVisible();
+    expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Merge" })).toBeNull();
+  });
+});
+
+describe("releases", () => {
+  const item: WorkReleaseItem = {
+    pull_request_id: "pr-7", provider: "github", repo_owner: "acme", repo_name: "app", number: 7, title: "Change 7",
+    html_url: "https://github.com/acme/app/pull/7", merged_at: "2026-12-20T10:00:00Z",
+    issues: [{ id: "i1", identifier: "MUL-1", title: "Task 1", project_id: "p-1" }],
+  };
+  const releases = (patch: Partial<WorkReleases> = {}): WorkReleases => ({
+    releases: [],
+    next: { items: [item], hidden_count: 0, suggested_name: "1.0" },
+    can_release: true,
+    ...patch,
+  });
+  const next = () => document.querySelector<HTMLButtonElement>("[data-work-release=next]")!;
+  const last = () => document.querySelector<HTMLButtonElement>("[data-work-release=last]")!;
+
+  it("says that nothing was released, and releases what was shown on a confirmed click", async () => {
+    h.tree.releases = releases();
+    h.api.createWorkRelease.mockResolvedValue(undefined);
+    await renderPage();
+    expect(last()).toHaveTextContent("Nothing released yet");
+    expect(last()).toBeDisabled();
+    expect(next()).toHaveTextContent("Merged: 1");
+
+    fireEvent.click(next());
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("starts no workflow and creates no tag");
+    expect(h.api.createWorkRelease).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Winter" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Release: 1" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(h.api.createWorkRelease).toHaveBeenCalledExactlyOnceWith({ name: "Winter", pull_request_ids: ["pr-7"] });
+  });
+
+  it("explains a refused release and keeps the dialog", async () => {
+    h.tree.releases = releases();
+    h.api.createWorkRelease.mockRejectedValue(refusal("name_taken"));
+    await renderPage();
+    fireEvent.click(next());
+    fireEvent.click(await screen.findByRole("button", { name: "Release: 1" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("already a release with this name");
+  });
+
+  it("shows a member what is in it without the release button", async () => {
+    h.tree.releases = releases({ can_release: false });
+    await renderPage();
+    fireEvent.click(next());
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Only owners and admins can release");
+    expect(within(dialog).queryByRole("button", { name: /^Release/ })).toBeNull();
+    expect(within(dialog).getByRole("link", { name: "#7 Change 7" })).toBeVisible();
+  });
+
+  it("asks an agent to undo one change of a past release, in the project it came from", async () => {
+    h.tree.releases = releases({
+      releases: [{ name: "1.0", released_at: "2026-12-20T10:00:00Z", released_by_id: "me", released_by_name: "Ada Moss", items: [item], hidden_count: 2 }],
+      next: { items: [], hidden_count: 0, suggested_name: "1.1" },
+    });
+    await renderPage();
+    expect(last()).toHaveTextContent("Pull requests: 3");
+    expect(next()).toBeDisabled();
+    fireEvent.click(last());
+    fireEvent.click(await screen.findByRole("button", { name: "Take out #7" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Prepare the undo" }));
+    await waitFor(() => expect(h.create).toHaveBeenCalled());
+    expect(h.create.mock.calls[0]![0]).toMatchObject({
+      title: "Undo #7: Change 7",
+      assignee_id: "agent-1",
+      project_id: "p-1",
+      description: expect.stringContaining("Do not merge it"),
+    });
+  });
+
+  it("takes a merged card back out before it is released", async () => {
+    h.tree.nodes = [node(1, { state: { kind: "merged", tone: "ok" }, inNext: [item], pullRequests: [summary(7, 1, "merged")] })];
+    h.tree.releases = releases();
+    await renderPage();
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Take out" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Take #7 back out?");
+    expect(h.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("pulling a line to the next release", () => {
+  const pullToNext = async () => {
+    const next = document.querySelector<HTMLElement>("[data-work-release=next]")!;
+    document.elementFromPoint = () => next;
+    const port = card(1).querySelector<HTMLElement>("[data-work-port]")!;
+    fireEvent.pointerDown(port, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(port, { pointerId: 1, clientX: 60, clientY: 90 });
+    const hint = await screen.findByText(/MUL-1/, { selector: "[role=status]" });
+    const text = hint.textContent;
+    fireEvent.pointerUp(port, { pointerId: 1, clientX: 60, clientY: 90 });
+    return text;
+  };
+  afterEach(() => void Reflect.deleteProperty(document, "elementFromPoint"));
+
+  it("says it will ask to merge, and asks", async () => {
+    h.tree.nodes = [node(1, { pullRequests: [summary(7, 1)] })];
+    h.api.getWorkMerge.mockResolvedValue(preview());
+    await renderPage();
+    expect(await pullToNext()).toBe("Let go to merge #7 of MUL-1");
+    expect(await screen.findByText("Merge #7 into main?")).toBeVisible();
+    expect(h.api.mergeWork).not.toHaveBeenCalled();
+  });
+
+  it("says why it cannot, and opens nothing", async () => {
+    h.tree.nodes = [node(1)];
+    await renderPage();
+    expect(await pullToNext()).toBe("MUL-1 has no open pull request to merge");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

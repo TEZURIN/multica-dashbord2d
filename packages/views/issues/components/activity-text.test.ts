@@ -113,6 +113,8 @@ describe("human & issue-structure activities (MUL-10886)", () => {
       .toBe('activity.pr_linked{"pr":"#1234"}');
     expect(formatActivity(act("pr_unlinked", { pr_number: "1234" }), t, "en", names))
       .toBe('activity.pr_unlinked{"pr":"#1234"}');
+    expect(formatActivity(act("pr_merged", { pr_number: "1234" }), t, "en", names))
+      .toBe('activity.pr_merged{"pr":"#1234"}');
 
     expect(formatActivity(act("property_changed", { property_name: "Effort", property_type: "select", op: "set", value: "M" }), t, "en", names))
       .toBe('activity.property_set{"name":"Effort","value":"M"}');

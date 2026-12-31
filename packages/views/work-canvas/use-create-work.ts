@@ -27,6 +27,13 @@ export function useWorkAgents(preferred?: string | null) {
   return { agents, defaultAgentId: usable(preferred) ?? usable(lastUsed) ?? agents[0]?.id ?? null };
 }
 
+/** The open issue that already has the refused title, or null for any other failure. */
+export function duplicateOf(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const parsed = DuplicateIssueErrorBodySchema.safeParse(error.body);
+  return parsed.success ? parsed.data.issue.identifier : null;
+}
+
 export interface FailedTitle {
   title: string;
   reason: string;
@@ -56,13 +63,10 @@ export function useCreateWork() {
             }),
           );
         } catch (error) {
-          const duplicate =
-            error instanceof ApiError && error.status === 409 ? DuplicateIssueErrorBodySchema.safeParse(error.body) : null;
+          const issue = duplicateOf(error);
           failed.push({
             title,
-            reason: duplicate?.success
-              ? t(($) => $.create.duplicate, { issue: duplicate.data.issue.identifier })
-              : t(($) => $.create.failed),
+            reason: issue ? t(($) => $.create.duplicate, { issue }) : t(($) => $.create.failed),
           });
         }
       }

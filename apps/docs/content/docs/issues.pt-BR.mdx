@@ -163,12 +163,15 @@ Ao criar ou editar uma subtarefa, abra **Etapa** e escolha de 1 a 10 ou digite u
 
 ## Ver todo o trabalho aberto em uma árvore [#work-tree]
 
-Selecione **Trabalho** na barra lateral para abrir a árvore. Ela vai da última versão, no topo, até a próxima, embaixo: cada tarefa aberta é um cartão, e as subtarefas saem da tarefa principal. As tarefas concluídas ficam por 14 dias. O Multica não registra versões, então **Próxima versão** conta apenas as tarefas da árvore cujos pull requests foram mesclados.
+Selecione **Trabalho** na barra lateral para abrir a árvore. Ela vai da última versão, no topo, até a próxima, embaixo: cada tarefa aberta é um cartão, e as subtarefas saem da tarefa principal. As tarefas concluídas ficam por 14 dias. As tarefas lançadas em uma versão saem da árvore.
 
 - **Navegar**: arraste uma área vazia ou role para mover; use o gesto de pinça ou role segurando `Ctrl` / `⌘` para ampliar. Ao arrastar um cartão, as subtarefas vão junto; **Organizar** coloca tudo de volta. As posições e os ramos recolhidos ficam salvos neste dispositivo.
 - **Abrir a conversa**: clique em um cartão para abrir a tarefa ao lado da árvore ou clique duas vezes para abri-la em tela cheia. Acima do campo de comentário, você vê para quem o comentário vai e pode escolher outra pessoa.
 - **Encontrar o que depende de você**: **Esperando por mim** percorre as tarefas que precisam da sua resposta, da sua revisão ou de uma nova execução.
 - **Consertar uma linha rompida**: uma linha vermelha com **!** indica uma execução ou verificações que falharam. Clique no **!** para executar de novo ou pedir ao agente que corrija as verificações.
+- **Mesclar**: clique em **Mesclar** em um cartão ou puxe uma linha dele até **Próxima versão**. Uma janela mostra o pull request, suas tarefas e o branch de destino; nada é mesclado sem a sua confirmação. Se não for possível mesclar, por exemplo por verificações com falha, conflito, alterações solicitadas ou falta de permissão de escrita no repositório, a janela explica o motivo. Aqui só é possível mesclar pull requests do GitHub, somente por pessoas, e o GitHub App precisa de permissão de escrita em conteúdo e pull requests.
+- **Lançar**: **Próxima versão** reúne os pull requests mesclados das suas tarefas. Clique para ver o que há nela; proprietários e administradores podem dar um nome e lançá-la. Uma versão é um registro no Multica: não inicia nenhum workflow nem cria tags. **Última versão** mostra o conteúdo das versões anteriores.
+- **Retirar uma alteração**: clique em **Retirar** em um cartão mesclado ou ao lado de um pull request em uma versão. Isso cria uma tarefa para o agente escolhido, que prepara um pull request desfazendo a alteração. Uma pessoa faz a mesclagem.
 - **Adicionar trabalho**: escreva na linha de baixo para criar tarefas para o agente escolhido. Se uma frase puder conter várias tarefas, a lista aparece antes de qualquer criação. Para adicionar uma subtarefa, puxe uma linha de um cartão até uma área vazia.
 
 ## Visualizações e configurações de exibição [#switch-views]
