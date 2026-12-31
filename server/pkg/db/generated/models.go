@@ -1217,6 +1217,7 @@ type GithubPullRequest struct {
 	ChecksRollupState   pgtype.Text        `json:"checks_rollup_state"`
 	SnapshotHeadSha     string             `json:"snapshot_head_sha"`
 	SnapshotFetchedAt   pgtype.Timestamptz `json:"snapshot_fetched_at"`
+	BaseRef             pgtype.Text        `json:"base_ref"`
 }
 
 type GithubPullRequestCheckRun struct {
@@ -2859,6 +2860,21 @@ type WeixinLoginSession struct {
 	LeaseExpiresAt  pgtype.Timestamptz `json:"lease_expires_at"`
 	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
+type WorkRelease struct {
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	Name          string             `json:"name"`
+	ReleasedBy    pgtype.UUID        `json:"released_by"`
+	ReleasedAt    pgtype.Timestamptz `json:"released_at"`
+	CollectsSince pgtype.Timestamptz `json:"collects_since"`
+}
+
+type WorkReleaseItem struct {
+	WorkspaceID   pgtype.UUID `json:"workspace_id"`
+	PullRequestID pgtype.UUID `json:"pull_request_id"`
+	Provider      string      `json:"provider"`
+	ReleaseName   string      `json:"release_name"`
 }
 
 type Workspace struct {

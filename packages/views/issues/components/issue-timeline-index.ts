@@ -177,6 +177,7 @@ function buildIndex(
     "blocker_removed",
     "pr_linked",
     "pr_unlinked",
+    "pr_merged",
     "property_changed",
     "task_cancelled",
     "task_rerun",

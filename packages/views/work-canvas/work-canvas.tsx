@@ -11,6 +11,8 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { toast } from "sonner";
+import type { WorkReleases } from "@multica/core/types";
 import {
   WORK_TREE_METRICS,
   isFarZoom,
@@ -19,8 +21,10 @@ import {
   useWorkTreeStore,
   type TreeOffset,
 } from "@multica/core/work-tree";
+import { buttonVariants } from "@multica/ui/components/ui/button";
 import { cn } from "@multica/ui/lib/utils";
 import { useT } from "../i18n";
+import { useReleaseLabel } from "./release-dialogs";
 import { AlertBadge, WorkCard, lineColor } from "./work-card";
 import type { StageCard, TreeStage } from "./tree-stage";
 import type { WorkNode } from "./use-work-tree";
@@ -33,7 +37,7 @@ const DRAG_THRESHOLD = 6;
 const NO_CARDS: readonly string[] = [];
 /** How often cards coming into view are looked up while the camera moves. */
 const LOOK_MS = 200;
-/** Finished cards have no buttons to leave room for. */
+/** Finished cards without a pull request have no buttons to leave room for. */
 const FINISHED_HEIGHT = 104;
 
 type Gesture =
@@ -41,8 +45,16 @@ type Gesture =
   | { kind: "move"; id: string; x: number; y: number; from: TreeOffset }
   | { kind: "pull"; id: string };
 
+/** Where a pulled line ends, and what letting go there does. */
+export interface PullEnd {
+  /** What will happen, or why nothing will. */
+  text: string;
+  act?: () => void;
+}
+
 export interface WorkCanvasProps {
   nodes: readonly WorkNode[];
+  releases: WorkReleases | undefined;
   stage: TreeStage;
   still: boolean;
   selectedId: string | null;
@@ -55,11 +67,18 @@ export interface WorkCanvasProps {
   /** A line was pulled out of a card and let go in empty space. */
   onPull: (id: string) => void;
   onPullStart: () => void;
+  /** What a line from this card to the next release does. */
+  toNextRelease: (id: string) => PullEnd;
+  onNextRelease: () => void;
+  onPastReleases: () => void;
+  onMerge: (id: string) => void;
+  onTakeOut: (id: string) => void;
   children?: ReactNode;
 }
 
 export function WorkCanvas({
   nodes,
+  releases,
   stage,
   still,
   selectedId,
@@ -69,6 +88,11 @@ export function WorkCanvas({
   onOpen,
   onPull,
   onPullStart,
+  toNextRelease,
+  onNextRelease,
+  onPastReleases,
+  onMerge,
+  onTakeOut,
   children,
 }: WorkCanvasProps) {
   const { t } = useT("work");
@@ -78,6 +102,8 @@ export function WorkCanvas({
   const setFolded = useWorkTreeStore((s) => s.setFolded);
   const setOffset = useWorkTreeStore((s) => s.setOffset);
   const [drag, setDrag] = useState<{ id: string; offset: TreeOffset } | null>(null);
+  const [pullEnd, setPullEnd] = useState<PullEnd | null>(null);
+  const releaseLabel = useReleaseLabel();
   const [panning, setPanning] = useState(false);
   const [far, setFar] = useState(false);
 
@@ -88,10 +114,10 @@ export function WorkCanvas({
   );
   const cards = useMemo(
     () =>
-      nodes.map(({ issue, finished }) => ({
+      nodes.map(({ issue, finished, inNext }) => ({
         id: issue.id,
         parentId: issue.parent_issue_id,
-        ...(finished ? { height: FINISHED_HEIGHT } : {}),
+        ...(finished && inNext.length === 0 ? { height: FINISHED_HEIGHT } : {}),
       })),
     [nodes],
   );
@@ -113,10 +139,18 @@ export function WorkCanvas({
           broken: state.tone === "bad",
           faint: state.kind === "stopped" || state.kind === "not_started" || state.kind === "in_progress" || state.kind === "no_agent",
           dimmed: !matching.has(issue.id) && !(isFolded && place.descendants.some((id) => matching.has(id))),
-          joins: state.kind === "merged" ? "merged" : shownBelow ? null : "open",
+          joins:
+            state.kind !== "merged"
+              ? shownBelow
+                ? null
+                : "open"
+              : // Without a release record, merged is all there is to go by.
+                !releases || node.inNext.length > 0
+                ? "merged"
+                : null,
         };
       }),
-    [nodes, layout, folded, matching],
+    [nodes, layout, folded, matching, releases],
   );
 
   // Which cards are on screen, and whether they can be read there. Asked a few
@@ -203,6 +237,10 @@ export function WorkCanvas({
   const isCanvasEvent = (event: PointerEvent | MouseEvent) =>
     event.currentTarget.contains(event.target as Node) && !(event.target as Element).closest("[data-work-control]");
 
+  /** Capture retargets pointer events, so look up what is under the pointer. */
+  const isNextRelease = (at: { x: number; y: number }) =>
+    !!document.elementFromPoint?.(at.x, at.y)?.closest("[data-work-release=next]");
+
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !isCanvasEvent(event)) return;
     const at = { x: event.clientX, y: event.clientY };
@@ -213,6 +251,7 @@ export function WorkCanvas({
       gesture.current = null;
       stage.hold(null);
       stage.setPull(null);
+      setPullEnd(null);
       setDrag(null);
       return;
     }
@@ -255,8 +294,11 @@ export function WorkCanvas({
     }
     const { action } = current;
     if (action.kind === "pan") stage.pan(at.x - before.x, at.y - before.y);
-    else if (action.kind === "pull") stage.setPull({ from: action.id, to: stage.toWorld(at.x, at.y) });
-    else setDrag({ id: action.id, offset: stage.dragged(action.from, at.x - action.x, at.y - action.y) });
+    else if (action.kind === "pull") {
+      stage.setPull({ from: action.id, to: stage.toWorld(at.x, at.y) });
+      const end = isNextRelease(at) ? toNextRelease(action.id) : null;
+      setPullEnd((current) => (current?.text === end?.text ? current : end));
+    } else setDrag({ id: action.id, offset: stage.dragged(action.from, at.x - action.x, at.y - action.y) });
   };
 
   const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
@@ -274,7 +316,14 @@ export function WorkCanvas({
         setOffset(action.id, stage.dragged(action.from, event.clientX - action.x, event.clientY - action.y));
       }
     } else if (action.kind === "pull") {
-      // Capture retargets the event, so look up what is under the pointer.
+      setPullEnd(null);
+      if (!cancelled && isNextRelease({ x: event.clientX, y: event.clientY })) {
+        stage.setPull(null);
+        const end = toNextRelease(action.id);
+        if (end.act) end.act();
+        else toast(end.text);
+        return;
+      }
       const under = document.elementFromPoint?.(event.clientX, event.clientY);
       if (cancelled || cardOf(under ?? null)) stage.setPull(null);
       else onPull(action.id);
@@ -308,7 +357,10 @@ export function WorkCanvas({
 
   const openBeside = useCallback((id: string) => onOpen(id, false), [onOpen]);
   const onFocus = useCallback((id: string) => stage.reveal(id), [stage]);
-  const merged = nodes.filter((node) => node.state.kind === "merged").length;
+  const last = releases?.releases[0];
+  const merged = releases
+    ? releases.next.items.length + releases.next.hidden_count
+    : nodes.filter((node) => node.state.kind === "merged").length;
 
   return (
     // The cards inside carry the keyboard; the canvas itself only pans.
@@ -359,13 +411,29 @@ export function WorkCanvas({
           })}
           <path ref={stage.ref("pull")} className="stroke-foreground" strokeWidth={3} strokeDasharray="6 8" />
         </svg>
-        <ReleaseNode className="-left-30" far={far} title={t(($) => $.release.last)} detail={t(($) => $.release.untracked)} />
+        <ReleaseNode
+          className="-left-30"
+          far={far}
+          title={last?.name ?? t(($) => $.release.last)}
+          detail={last ? releaseLabel(last) : releases ? t(($) => $.release.none_yet) : t(($) => $.release.not_loaded)}
+          action={last ? t(($) => $.release.show) : undefined}
+          onClick={onPastReleases}
+        />
         <ReleaseNode
           ref={stage.ref("next")}
           far={far}
           open
           title={t(($) => $.release.next)}
           detail={merged > 0 ? t(($) => $.release.merged, { count: merged }) : t(($) => $.release.nothing_merged)}
+          action={
+            !releases || merged === 0
+              ? undefined
+              : releases.can_release
+                ? t(($) => $.release.make)
+                : t(($) => $.release.show)
+          }
+          onClick={onNextRelease}
+          aimed={!!pullEnd}
         />
         {nodes.map((node) => {
           const { id } = node.issue;
@@ -384,6 +452,8 @@ export function WorkCanvas({
               selected={selectedId === id}
               onFold={setFolded}
               onFocus={onFocus}
+              onMerge={onMerge}
+              onTakeOut={onTakeOut}
             />
           );
         })}
@@ -394,6 +464,17 @@ export function WorkCanvas({
             ),
         )}
       </div>
+      {pullEnd && (
+        <p
+          role="status"
+          className={cn(
+            "pointer-events-none absolute top-3 left-1/2 max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-md border bg-popover px-3 py-1.5 text-label text-popover-foreground shadow-floating",
+            !pullEnd.act && "text-destructive",
+          )}
+        >
+          {pullEnd.text}
+        </p>
+      )}
       {children}
     </div>
   );
@@ -405,20 +486,35 @@ function ReleaseNode({
   open = false,
   title,
   detail,
+  action,
+  onClick,
+  aimed = false,
   className,
 }: {
-  ref?: (element: HTMLDivElement | null) => void;
+  ref?: (element: HTMLElement | null) => void;
   far: boolean;
   /** The next release: still collecting work. */
   open?: boolean;
   title: string;
   detail: string;
+  /** What a click does. Without one the release cannot be opened. */
+  action?: string;
+  onClick: () => void;
+  /** A pulled line is over it. */
+  aimed?: boolean;
   className?: string;
 }) {
   return (
-    <div
+    <button
       ref={ref}
+      type="button"
+      data-work-control=""
+      data-work-release={open ? "next" : "last"}
+      disabled={!action}
+      onClick={onClick}
       className={cn(
+        "enabled:cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        aimed && "ring-4 ring-ring/40",
         "absolute top-0 flex min-h-14.5 w-60 flex-col items-center justify-center rounded-lg border px-3 py-1.5 text-center",
         open ? "left-0 border-dashed border-muted-foreground bg-card text-card-foreground" : "bg-primary text-primary-foreground",
         className,
@@ -426,6 +522,9 @@ function ReleaseNode({
     >
       <span className={cn("font-medium", far ? "text-display-sm" : "text-body")}>{title}</span>
       <span className={cn("opacity-80", far ? "sr-only" : "text-caption")}>{detail}</span>
-    </div>
+      {action && !far && (
+        <span className={buttonVariants({ size: "xs", variant: open ? "default" : "secondary", className: "mt-1" })}>{action}</span>
+      )}
+    </button>
   );
 }

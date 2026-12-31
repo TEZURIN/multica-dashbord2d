@@ -1,0 +1,90 @@
+/** An issue as the Work page names it on a pull request or in a release. */
+export interface WorkIssueRef {
+  id: string;
+  identifier: string;
+  title: string;
+  project_id: string | null;
+}
+
+/** One merged pull request of a release. */
+export interface WorkReleaseItem {
+  pull_request_id: string;
+  provider: string;
+  repo_owner: string;
+  repo_name: string;
+  number: number;
+  title: string;
+  html_url: string;
+  merged_at: string | null;
+  issues: WorkIssueRef[];
+}
+
+export interface WorkRelease {
+  name: string;
+  released_at: string;
+  released_by_id: string;
+  /** Empty once that person left the workspace. */
+  released_by_name: string;
+  items: WorkReleaseItem[];
+  /** Items on issues in private projects the viewer cannot open. */
+  hidden_count: number;
+}
+
+export interface WorkReleases {
+  /** Newest first. */
+  releases: WorkRelease[];
+  /** What a release made now would hold. */
+  next: Pick<WorkRelease, "items" | "hidden_count"> & {
+    /** Empty when the last name has no number to raise. */
+    suggested_name: string;
+  };
+  can_release: boolean;
+}
+
+export type WorkMergeBlockerCode =
+  | "provider_unsupported"
+  | "app_missing"
+  | "github_off"
+  | "app_permission"
+  | "connect_github"
+  | "no_repo_access"
+  | "merged"
+  | "closed"
+  | "draft"
+  | "conflict"
+  | "checks_failed"
+  | "checks_running"
+  | "changes_requested"
+  | "behind"
+  | "rules"
+  | "unknown";
+
+export interface WorkMergeBlocker {
+  /** A newer server may send others; they still mean "cannot be merged". */
+  code: WorkMergeBlockerCode | (string & {});
+  /** Failed checks, or the people who asked for changes. */
+  details: string[];
+}
+
+export type WorkMergeMethod = "merge" | "squash" | "rebase";
+
+/** A pull request read from GitHub just now, and what stands in its way. */
+export interface WorkMergePreview {
+  pull_request: {
+    id: string;
+    number: number;
+    title: string;
+    html_url: string;
+    repo_owner: string;
+    repo_name: string;
+    branch: string;
+    base: string;
+    head_sha: string;
+    state: string;
+  };
+  issues: WorkIssueRef[];
+  /** Zero when the repository runs no checks on it. */
+  checks_total: number;
+  methods: WorkMergeMethod[];
+  blockers: WorkMergeBlocker[];
+}

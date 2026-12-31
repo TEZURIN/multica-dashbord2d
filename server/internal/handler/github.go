@@ -1687,6 +1687,9 @@ type ghPullRequestPayload struct {
 			Ref string `json:"ref"`
 			SHA string `json:"sha"`
 		} `json:"head"`
+		Base struct {
+			Ref string `json:"ref"`
+		} `json:"base"`
 		User struct {
 			Login     string `json:"login"`
 			AvatarURL string `json:"avatar_url"`
@@ -2038,6 +2041,7 @@ func (h *Handler) mirrorPullRequestForWorkspace(ctx context.Context, wsID pgtype
 		Additions:           p.PullRequest.Additions,
 		Deletions:           p.PullRequest.Deletions,
 		ChangedFiles:        p.PullRequest.ChangedFiles,
+		BaseRef:             ptrToText(strPtrOrNil(p.PullRequest.Base.Ref)),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A stale redelivery: the stored row is newer, and the newer event

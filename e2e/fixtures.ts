@@ -74,6 +74,7 @@ export class TestApiClient {
   private createdIssueIds: string[] = [];
   private createdProjectIds: string[] = [];
   private createdAgentIds: string[] = [];
+  private seededPullRequestIds: string[] = [];
   private createdDocIds: string[] = [];
   private createdDocFolderIds: string[] = [];
   private seededIssueIds: string[] = [];
@@ -461,6 +462,31 @@ export class TestApiClient {
     }
   }
 
+  /** Link a mirrored GitHub pull request to an issue, as its webhook would. No GitHub App covers its repository. */
+  async seedPullRequest(issueId: string, title: string, state: "open" | "merged"): Promise<{ id: string; number: number }> {
+    const client = new pg.Client(DATABASE_URL);
+    await client.connect();
+    try {
+      const number = 1 + Math.floor(Math.random() * 1_000_000_000);
+      const result = await client.query(
+        `WITH pull AS (
+           INSERT INTO github_pull_request (workspace_id, installation_id, repo_owner, repo_name, pr_number, title, state,
+             html_url, branch, base_ref, merged_at, pr_created_at, pr_updated_at)
+           VALUES ($1, 0, 'e2e-example', 'app', $2::int, $3, $4, $5, 'change-' || $2::int, 'main',
+             CASE WHEN $4 = 'merged' THEN now() END, now(), now())
+           RETURNING id
+         )
+         INSERT INTO issue_pull_request (issue_id, pull_request_id) SELECT $6, id FROM pull RETURNING pull_request_id AS id`,
+        [this.workspaceId, number, title, state, `https://github.com/e2e-example/app/pull/${number}`, issueId],
+      );
+      const id = result.rows[0].id as string;
+      this.seededPullRequestIds.push(id);
+      return { id, number };
+    } finally {
+      await client.end();
+    }
+  }
+
   /** Create an agent on a seeded runtime. Nothing picks up its tasks. */
   async createAgent(name: string): Promise<{ id: string; name: string }> {
     const res = await this.authedFetch("/api/agents", {
@@ -562,6 +588,24 @@ export class TestApiClient {
     this.createdDocIds = [];
     for (const id of this.createdDocFolderIds.reverse()) await this.authedFetch(`/api/doc-folders/${id}`, {method: "DELETE"});
     this.createdDocFolderIds = [];
+
+    if (this.seededPullRequestIds.length > 0) {
+      const client = new pg.Client(DATABASE_URL);
+      await client.connect();
+      try {
+        // With the releases that hold them, or later tests would see those as the last release.
+        for (const sql of [
+          `DELETE FROM work_release r USING work_release_item i
+           WHERE i.workspace_id = r.workspace_id AND i.release_name = r.name AND i.pull_request_id = ANY($1::uuid[])`,
+          `DELETE FROM work_release_item WHERE pull_request_id = ANY($1::uuid[])`,
+          `DELETE FROM issue_pull_request WHERE pull_request_id = ANY($1::uuid[])`,
+          `DELETE FROM github_pull_request WHERE id = ANY($1::uuid[])`,
+        ]) await client.query(sql, [this.seededPullRequestIds]);
+      } finally {
+        await client.end();
+      }
+      this.seededPullRequestIds = [];
+    }
 
     if (this.seededIssueIds.length > 0 && this.workspaceId) {
       const client = new pg.Client(DATABASE_URL);

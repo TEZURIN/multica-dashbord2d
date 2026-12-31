@@ -17,7 +17,7 @@ import { formatCompactClock } from "../issues/components/issue-agent-header-chip
 import { TerminateTaskConfirmDialog } from "../issues/components/terminate-task-confirm-dialog";
 import type { TreeStage } from "./tree-stage";
 import { useRefreshRuns, useRepair } from "./use-repair";
-import type { WorkNode } from "./use-work-tree";
+import { openPullRequests, type WorkNode } from "./use-work-tree";
 
 /** Hues that cannot be taken for the red of a failure or the amber of a question. */
 const LINE_HUES = [255, 145, 305, 195, 345, 115] as const;
@@ -183,6 +183,8 @@ export interface WorkCardProps {
   selected: boolean;
   onFold: (id: string, folded: boolean) => void;
   onFocus: (id: string) => void;
+  onMerge: (id: string) => void;
+  onTakeOut: (id: string) => void;
 }
 
 export const WorkCard = memo(function WorkCard({
@@ -197,6 +199,8 @@ export const WorkCard = memo(function WorkCard({
   selected,
   onFold,
   onFocus,
+  onMerge,
+  onTakeOut,
 }: WorkCardProps) {
   const { t } = useT("work");
   const label = useStateLabel();
@@ -206,6 +210,9 @@ export const WorkCard = memo(function WorkCard({
   const tone = collapsed && waiting > 0 && !node.waits ? "ask" : state.tone;
   const canStop = !!state.run && (state.kind === "working" || state.kind === "queued" || state.kind === "held");
   const canHandOver = state.kind === "checks_failed" && node.agentIds.length > 0;
+  const canMerge =
+    (state.kind === "ready_to_merge" || state.kind === "ready_for_review") && openPullRequests(node).length > 0;
+  const canTakeOut = state.kind === "merged" && node.inNext.length > 0;
   const canResume = !!state.run && (state.kind === "stopped" || state.kind === "run_failed");
 
   return (
@@ -275,9 +282,19 @@ export const WorkCard = memo(function WorkCard({
           <div className="truncate text-label text-muted-foreground">
             <LastMessage node={node} />
           </div>
-          {(canStop || canResume || canHandOver) && (
+          {(canStop || canResume || canHandOver || canMerge || canTakeOut) && (
             <div data-work-control="" className="mt-auto flex gap-1.5 pb-2">
               {canHandOver && <GiveToAgentButton node={node} />}
+              {canMerge && (
+                <Button size="xs" variant={state.kind === "ready_to_merge" ? "default" : "outline"} onClick={() => onMerge(issue.id)}>
+                  {t(($) => $.merge.submit)}
+                </Button>
+              )}
+              {canTakeOut && (
+                <Button size="xs" variant="outline" onClick={() => onTakeOut(issue.id)}>
+                  {t(($) => $.undo.take_out)}
+                </Button>
+              )}
               {canStop && <StopButton run={state.run!} />}
               {canResume && <ResumeButton run={state.run!} />}
             </div>

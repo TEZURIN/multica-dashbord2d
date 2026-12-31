@@ -149,6 +149,8 @@ export function formatActivity(
       return t("issues:activity.pr_linked", { pr: details.pr_number ? `#${details.pr_number}` : "?" });
     case "pr_unlinked":
       return t("issues:activity.pr_unlinked", { pr: details.pr_number ? `#${details.pr_number}` : "?" });
+    case "pr_merged":
+      return t("issues:activity.pr_merged", { pr: details.pr_number ? `#${details.pr_number}` : "?" });
     case "property_changed": {
       const name = details.property_name || "?";
       if (details.op === "cleared") return t("issues:activity.property_cleared", { name });

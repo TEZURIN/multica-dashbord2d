@@ -9,13 +9,23 @@ import { issueTasksOptions, issueTimelineOptions, sidebarIssuesOptions } from "@
 import { issueStatusCategory } from "@multica/core/issues";
 import { issueUnreadOptions } from "@multica/core/issues/unread";
 import { useCurrentMember } from "@multica/core/permissions";
-import type { AgentTask, InboxItem, Issue, IssueStatusCategory, IssueTableQuerySpec, TimelineEntry } from "@multica/core/types";
+import type {
+  AgentTask,
+  InboxItem,
+  Issue,
+  IssuePullRequestSummary,
+  IssueStatusCategory,
+  IssueTableQuerySpec,
+  TimelineEntry,
+  WorkReleaseItem,
+} from "@multica/core/types";
 import {
   addedLines,
   changedLines,
   lastMessage,
   waitsForViewer,
   workCardState,
+  workReleasesOptions,
   type WorkCardState,
 } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
@@ -23,7 +33,7 @@ import { agentListOptions } from "@multica/core/workspace/queries";
 /** Open tasks the tree shows at most; the page says so when there are more. */
 const OPEN_LIMIT = 300;
 const FINISHED_LIMIT = 50;
-/** Finished work stays on the tree this long: the product records no release to end it. */
+/** Finished work that no release has taken stays on the tree this long. */
 const FINISHED_DAYS = 14;
 /** Open pull requests whose checks are read. */
 const PULL_REQUEST_LIMIT = 30;
@@ -44,6 +54,10 @@ export interface WorkNode {
   added: number | null;
   /** Names of the checks that fail on its open pull requests. */
   failedChecks: readonly string[];
+  /** Its linked pull requests, newest first. */
+  pullRequests: readonly IssuePullRequestSummary[];
+  /** Its merged work that the next release will hold. */
+  inNext: readonly WorkReleaseItem[];
   /** The last comment; undefined until the card has been looked at up close. */
   last?: TimelineEntry;
   /** Its comments have been read, so no `last` means there are none. */
@@ -51,6 +65,10 @@ export interface WorkNode {
 }
 
 const EMPTY: never[] = [];
+
+/** The pull requests a merge can still take, oldest first. */
+export const openPullRequests = (node: Pick<WorkNode, "pullRequests">) =>
+  node.pullRequests.filter((pr) => pr.state !== "merged" && pr.state !== "closed").sort((a, b) => a.number - b.number);
 
 function groupByIssue<T>(items: readonly T[], issueId: (item: T) => string | null | undefined): Map<string, T[]> {
   const groups = new Map<string, T[]>();
@@ -77,7 +95,7 @@ const dataOf = <T,>(results: UseQueryResult<T>[]) => results.map((result) => res
 export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[]) {
   const wsId = useWorkspaceId();
   const catalog = useIssueStatuses(wsId);
-  const { userId } = useCurrentMember(wsId);
+  const { userId, role } = useCurrentMember(wsId);
 
   const request = (categories: IssueStatusCategory[], sort: IssueTableQuerySpec["sort"]) => ({
     table: {
@@ -117,18 +135,29 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
   const { data: unread = EMPTY } = useQuery(issueUnreadOptions(wsId));
   const { data: agents = EMPTY } = useQuery(agentListOptions(wsId));
   const { data: summaries } = useQuery(issuePullRequestSummariesOptions(wsId));
+  const { data: releases } = useQuery({ ...workReleasesOptions(wsId), enabled: role !== "guest" });
+
+  /** Pull requests that are out; an issue whose merged ones all are has left the tree. */
+  const released = useMemo(
+    () => new Set((releases?.releases ?? EMPTY).flatMap((release) => release.items.map((item) => item.pull_request_id))),
+    [releases],
+  );
 
   const issues = useMemo(() => {
     const openIssues = open.data?.issues ?? EMPTY;
     const parents = new Set(openIssues.map((issue) => issue.parent_issue_id));
     const since = Date.now() - FINISHED_DAYS * 86_400_000;
+    const isOut = (id: string) => {
+      const merged = summaries?.[id]?.filter((pr) => pr.state === "merged") ?? EMPTY;
+      return merged.length > 0 && merged.every((pr) => released.has(pr.id));
+    };
     const recent = (finished.data?.issues ?? EMPTY).filter(
-      (issue) => parents.has(issue.id) || Date.parse(issue.updated_at) > since,
+      (issue) => parents.has(issue.id) || (Date.parse(issue.updated_at) > since && !isOut(issue.id)),
     );
     const byId = new Map([...recent, ...openIssues].map((issue) => [issue.id, issue]));
     // Oldest first, so a new task joins at the end and nothing else moves.
     return [...byId.values()].sort((a, b) => a.number - b.number);
-  }, [open.data, finished.data]);
+  }, [open.data, finished.data, summaries, released]);
 
   const withOpenPullRequest = useMemo(
     () =>
@@ -161,6 +190,10 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
     const unreadById = new Map(unread.map((item) => [item.issue_id, item]));
     const detailAt = new Map(withOpenPullRequest.map((id, index) => [id, index]));
     const seenAt = new Map(seen.map((id, index) => [id, index]));
+    const inNext = new Map<string, WorkReleaseItem[]>();
+    for (const item of releases?.next.items ?? EMPTY) {
+      for (const { id } of item.issues) inNext.set(id, [...(inNext.get(id) ?? EMPTY), item]);
+    }
     const ownAgentIds = new Set(agents.filter((agent) => agent.owner_id === userId).map((agent) => agent.id));
 
     return issues.map((issue): WorkNode => {
@@ -200,11 +233,13 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
         added: addedLines(details),
         failedChecks:
           state.kind === "checks_failed" ? [...new Set((details ?? []).flatMap((pr) => pr.failed_check_names ?? []))] : EMPTY,
+        pullRequests: summary ?? EMPTY,
+        inNext: inNext.get(issue.id) ?? EMPTY,
         last: lastMessage(timeline),
         read: timeline !== undefined,
       };
     });
-  }, [issues, snapshot, inbox, unread, agents, summaries, withOpenPullRequest, pullRequests, seen, timelines, runs, userId]);
+  }, [issues, snapshot, inbox, unread, agents, summaries, releases, withOpenPullRequest, pullRequests, seen, timelines, runs, userId]);
 
   const { refetch: refetchOpen } = open;
   const { refetch: refetchFinished } = finished;
@@ -219,6 +254,8 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
   const shownOpen = open.data?.issues.length ?? 0;
   return {
     nodes,
+    /** Undefined until read, and on a server that keeps no releases. */
+    releases,
     /** Every open task, and how many of them the tree leaves out. */
     total: open.data?.total ?? 0,
     hidden: Math.max(0, (open.data?.total ?? 0) - shownOpen),

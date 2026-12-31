@@ -304,6 +304,16 @@ export type {
   GitHubConnectResponse,
 } from "./github";
 export type {
+  WorkIssueRef,
+  WorkMergeBlocker,
+  WorkMergeBlockerCode,
+  WorkMergeMethod,
+  WorkMergePreview,
+  WorkRelease,
+  WorkReleaseItem,
+  WorkReleases,
+} from "./work";
+export type {
   DeclaredEnvironment,
   IssueEnvironment,
   IssueEnvironmentAction,

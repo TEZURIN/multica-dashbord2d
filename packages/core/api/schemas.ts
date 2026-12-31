@@ -86,6 +86,8 @@ import type {
   IssuePullRequestsResponse,
   IssueEnvironmentsResponse,
   IssuePullRequestSummariesResponse,
+  WorkMergePreview,
+  WorkReleases,
   InboxItem,
   SnoozedInboxIssue,
   InboxWorkspaceUnread,
@@ -666,6 +668,85 @@ export const IssuePullRequestSummariesResponseSchema = z.object({
 export const EMPTY_ISSUE_PULL_REQUEST_SUMMARIES_RESPONSE: IssuePullRequestSummariesResponse = {
   pull_requests: [],
 };
+
+const WorkIssueRefSchema = z.object({
+  id: z.string(),
+  identifier: z.string(),
+  title: z.string().optional().default(""),
+  project_id: z.string().nullable().optional().default(null),
+}).loose();
+
+const WorkReleaseItemSchema = z.object({
+  pull_request_id: z.string(),
+  provider: z.string().optional().default("github"),
+  repo_owner: z.string().optional().default(""),
+  repo_name: z.string().optional().default(""),
+  number: z.number(),
+  title: z.string().optional().default(""),
+  html_url: z.string().optional().default(""),
+  merged_at: z.string().nullable().optional().default(null),
+  issues: lenientArray(WorkIssueRefSchema),
+}).loose();
+
+const WorkReleaseSchema = z.object({
+  name: z.string(),
+  released_at: z.string().optional().default(""),
+  released_by_id: z.string().optional().default(""),
+  released_by_name: z.string().optional().default(""),
+  items: lenientArray(WorkReleaseItemSchema),
+  hidden_count: z.number().optional().default(0),
+}).loose();
+
+export const WorkReleasesSchema = z.object({
+  releases: lenientArray(WorkReleaseSchema),
+  next: z.object({
+    items: lenientArray(WorkReleaseItemSchema),
+    hidden_count: z.number().optional().default(0),
+    suggested_name: z.string().optional().default(""),
+  }).loose(),
+  can_release: z.boolean().optional().default(false),
+}).loose();
+
+export const EMPTY_WORK_RELEASES: WorkReleases = {
+  releases: [],
+  next: { items: [], hidden_count: 0, suggested_name: "" },
+  can_release: false,
+};
+
+export const WorkMergePreviewSchema = z.object({
+  pull_request: z.object({
+    id: z.string(),
+    number: z.number(),
+    title: z.string().optional().default(""),
+    html_url: z.string().optional().default(""),
+    repo_owner: z.string().optional().default(""),
+    repo_name: z.string().optional().default(""),
+    branch: z.string().optional().default(""),
+    base: z.string().optional().default(""),
+    head_sha: z.string().optional().default(""),
+    state: z.string().optional().default("open"),
+  }).loose(),
+  issues: lenientArray(WorkIssueRefSchema),
+  checks_total: z.number().optional().default(0),
+  methods: lenientArray(z.enum(["merge", "squash", "rebase"])),
+  // Not lenient: a blocker that cannot be read must not read as "nothing blocks".
+  blockers: z.array(z.object({ code: z.string(), details: lenientArray(z.string()) }).loose()),
+}).loose();
+
+/** Stands in for an unreadable answer: nothing may be merged on it. */
+export const UNREADABLE_WORK_MERGE_PREVIEW: WorkMergePreview = {
+  pull_request: { id: "", number: 0, title: "", html_url: "", repo_owner: "", repo_name: "", branch: "", base: "", head_sha: "", state: "open" },
+  issues: [],
+  checks_total: 0,
+  methods: [],
+  blockers: [{ code: "unknown", details: [] }],
+};
+
+export const WorkMergeRefusalSchema = z.object({
+  code: z.string(),
+  error: z.string().optional().default(""),
+  preview: WorkMergePreviewSchema.optional().catch(undefined),
+}).loose();
 
 // Label responses are consumed by settings tables and resource pickers. Keep
 // the resource type lenient so newer server scopes do not break older clients,

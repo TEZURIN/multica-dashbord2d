@@ -802,6 +802,7 @@
     "blocker_removed_hidden": "移除了阻塞任務",
     "pr_linked": "關聯了 PR {{pr}}",
     "pr_unlinked": "取消關聯了 PR {{pr}}",
+    "pr_merged": "合併了 PR {{pr}}",
     "property_set": "將 {{name}} 設為 {{value}}",
     "property_cleared": "清除了 {{name}}",
     "property_updated": "更新了 {{name}}",

@@ -2552,6 +2552,18 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 				r.Post("/changes", h.ListSearchIndexChanges)
 			})
 
+			// Work page. Merging and releasing are a person's decision, so no
+			// agent or machine credential reaches them.
+			r.Route("/api/work", func(r chi.Router) {
+				r.Get("/releases", h.ListWorkReleases)
+				r.Group(func(r chi.Router) {
+					r.Use(handler.RequireHumanActor)
+					r.Post("/releases", h.CreateWorkRelease)
+					r.Get("/pull-requests/{prId}/merge", h.GetWorkMerge)
+					r.Post("/pull-requests/{prId}/merge", h.MergeWorkPullRequest)
+				})
+			})
+
 			// Issues
 			r.Route("/api/issues", func(r chi.Router) {
 				r.Post("/table/groups", h.ListIssueTableGroups)

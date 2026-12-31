@@ -802,6 +802,7 @@
     "blocker_removed_hidden": "ブロッカーを解除しました",
     "pr_linked": "PR {{pr}} をリンクしました",
     "pr_unlinked": "PR {{pr}} のリンクを解除しました",
+    "pr_merged": "PR {{pr}} をマージしました",
     "property_set": "{{name}} を {{value}} に設定しました",
     "property_cleared": "{{name}} をクリアしました",
     "property_updated": "{{name}} を更新しました",

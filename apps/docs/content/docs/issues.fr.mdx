@@ -161,12 +161,15 @@ Lorsque vous créez ou modifiez une sous-tâche, ouvrez **Étape** et choisissez
 
 ## Voir tout le travail ouvert sous forme d'arbre [#work-tree]
 
-Sélectionnez **Travail** dans la barre de navigation pour ouvrir l'arbre. Il va de la dernière version, en haut, à la prochaine, en bas : chaque tâche ouverte est une carte, et les sous-tâches partent de leur tâche parente. Les tâches terminées restent affichées 14 jours. Multica n'enregistre pas les versions : **Prochaine version** compte seulement les tâches de l'arbre dont les pull requests sont fusionnées.
+Sélectionnez **Travail** dans la barre de navigation pour ouvrir l'arbre. Il va de la dernière version, en haut, à la prochaine, en bas : chaque tâche ouverte est une carte, et les sous-tâches partent de leur tâche parente. Les tâches terminées restent affichées 14 jours. Les tâches publiées dans une version quittent l'arbre.
 
 - **Se déplacer** : faites glisser une zone vide ou faites défiler pour bouger ; pincez, ou faites défiler en maintenant `Ctrl` / `⌘`, pour zoomer. Une carte se déplace avec ses sous-tâches ; **Ranger** remet tout en place. Les positions et les branches repliées sont conservées sur cet appareil.
 - **Ouvrir la discussion** : cliquez sur une carte pour ouvrir la tâche à côté de l'arbre, ou double-cliquez pour l'ouvrir en plein écran. Au-dessus du champ de commentaire, vous voyez à qui le commentaire s'adresse et pouvez choisir quelqu'un d'autre.
 - **Trouver ce qui vous attend** : **M'attendent** parcourt les tâches qui demandent votre réponse, votre revue ou une nouvelle exécution.
 - **Réparer une ligne rompue** : une ligne rouge avec **!** signale une exécution ou des vérifications en échec. Cliquez sur le **!** pour relancer l'exécution ou demander à l'agent de corriger les vérifications.
+- **Fusionner** : cliquez sur **Fusionner** sur une carte, ou tirez une ligne de la carte vers **Prochaine version**. Une fenêtre indique la pull request, ses tâches et la branche de destination ; rien n'est fusionné sans votre confirmation. Si la fusion est impossible, par exemple à cause de vérifications en échec, d'un conflit, de modifications demandées ou d'un dépôt où vous ne pouvez pas écrire, la fenêtre explique pourquoi. Seules les pull requests GitHub peuvent être fusionnées ici, uniquement par des personnes, et l'application GitHub doit pouvoir écrire le contenu et les pull requests.
+- **Publier** : **Prochaine version** rassemble les pull requests fusionnées de vos tâches. Cliquez dessus pour voir son contenu ; les propriétaires et administrateurs peuvent la nommer et la publier. Une version est un enregistrement dans Multica : elle ne lance aucun workflow et ne crée aucun tag. **Dernière version** montre le contenu des versions précédentes.
+- **Retirer une modification** : cliquez sur **Retirer** sur une carte fusionnée ou à côté d'une pull request dans une version. Une tâche est créée pour l'agent choisi, qui prépare une pull request annulant la modification. Une personne la fusionne.
 - **Ajouter du travail** : écrivez dans la ligne du bas pour créer des tâches pour l'agent choisi. Si une phrase peut contenir plusieurs tâches, la liste s'affiche avant toute création. Pour ajouter une sous-tâche, tirez une ligne d'une carte vers une zone vide.
 
 ## Vues et affichage [#changer-de-vue]

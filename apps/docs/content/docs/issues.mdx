@@ -163,12 +163,15 @@ When creating or editing a sub-issue, open **Stage** to choose from stages 1–1
 
 ## See all open work as a tree [#work-tree]
 
-Select **Work** in the app rail to open the tree. It runs from the last release at the top to the next one at the bottom: every open issue is a card, and sub-issues branch off their parent. Finished issues stay for 14 days. Multica does not record releases, so **Next release** only counts the issues on the tree whose pull requests are merged.
+Select **Work** in the app rail to open the tree. It runs from the last release at the top to the next one at the bottom: every open issue is a card, and sub-issues branch off their parent. Finished issues stay for 14 days. Issues that went out with a release leave the tree.
 
 - **Look around**: drag empty space or scroll to move, and pinch or hold `Ctrl` / `⌘` while scrolling to zoom. Drag a card to move it with its sub-issues; **Tidy up** puts everything back. Positions and folded branches are remembered on this device.
 - **Open the chat**: click a card to open its issue beside the tree, or double-click to open it full screen. **To:** above the comment box shows who the comment goes to and lets you choose someone else.
 - **Find what needs you**: **Waiting for me** steps through the issues that need your answer, your review, or a new run.
 - **Mend a broken line**: a red line with **!** marks a failed run or failed checks. Select the **!** to start the run again, or to ask the agent to fix the checks.
+- **Merge**: select **Merge** on a card, or pull a line from it to **Next release**. A window names the pull request, its issues and the branch it goes into; nothing is merged until you confirm. If it cannot be merged, for example because checks fail, it conflicts, changes were requested, or you may not write to the repository, the window says why. Only GitHub pull requests can be merged here, only by people, and the GitHub App needs write access to contents and pull requests.
+- **Release**: **Next release** collects the merged pull requests of your issues. Select it to see what is in it; owners and admins can name it and release it. A release is a record in Multica: it starts no workflow and creates no tag. **Last release** shows what earlier releases held.
+- **Take a change back out**: select **Take out** on a merged card or beside a pull request in a release. This creates an issue for the agent you choose, which prepares a pull request that undoes the change. A person merges it.
 - **Add work**: type in the line at the bottom to create issues for the selected agent. If one phrase may hold several issues, you see the list before anything is created. To add a sub-issue, pull a line from a card into empty space.
 
 ## Views and display settings [#switch-views]
