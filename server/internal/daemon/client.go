@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/multica-ai/multica/server/internal/daemon/localenv"
@@ -99,6 +100,8 @@ func isRuntimeNotFoundError(err error) bool {
 
 // Client handles HTTP communication with the Multica server daemon API.
 type Client struct {
+	// branchRunsOff: this daemon opens no results, see branchRunsAllowed.
+	branchRunsOff   atomic.Bool
 	restartInstance func() *protocol.RestartInstance
 	baseURL         string
 	token           string
@@ -196,7 +199,16 @@ func (c *Client) setIdentityHeaders(req *http.Request) {
 	if c.os != "" {
 		req.Header.Set("X-Client-OS", c.os)
 	}
-	req.Header.Set("X-Client-Capabilities", daemonHTTPClientCapabilities())
+	req.Header.Set("X-Client-Capabilities", c.capabilities(daemonHTTPClientCapabilities()))
+}
+
+// capabilities tells the server when this daemon opens no results on purpose,
+// which an update would not change.
+func (c *Client) capabilities(all string) string {
+	if c.branchRunsOff.Load() {
+		return strings.Replace(all, protocol.DaemonCapabilityBranchRunV1, protocol.DaemonCapabilityBranchRunOffV1, 1)
+	}
+	return all
 }
 
 // daemonClientCapabilities is the X-Client-Capabilities value the daemon

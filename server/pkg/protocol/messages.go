@@ -137,6 +137,10 @@ const (
 	// for its owner from the Work page and handles PendingWorkKindBranchRun. The
 	// server offers "Open" on no other daemon and asks to update those instead.
 	DaemonCapabilityBranchRunV1 = "branch-run-v1"
+	// DaemonCapabilityBranchRunOffV1 replaces it on a computer that opens no
+	// results on purpose: it runs the Multica server, or its owner turned them
+	// off. The server says so instead of asking for an update.
+	DaemonCapabilityBranchRunOffV1 = "branch-run-off-v1"
 
 	TaskSupplementFailureTurnNotStarted   = "turn_not_started"
 	TaskSupplementFailureProviderRejected = "provider_rejected"

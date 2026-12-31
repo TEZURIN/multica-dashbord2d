@@ -2394,6 +2394,10 @@ func (d *Daemon) run(ctx context.Context, healthLn net.Listener) error {
 		logFields = append(logFields, "profile", d.cfg.Profile)
 	}
 	d.logger.Info("starting daemon", logFields...)
+	if !d.branchRunsAllowed(ctx) {
+		d.client.branchRunsOff.Store(true)
+		d.logger.Info("results of the Work page do not open on this computer: it runs the Multica server, or MULTICA_BRANCH_RUNS is off")
+	}
 	if d.cfg.CodexInheritUserHooks {
 		d.logger.Info("Codex user hook inheritance enabled for all Codex tasks; scripts and dependencies must be accessible to the daemon, hooks/ is not copied")
 	}

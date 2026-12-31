@@ -30,7 +30,8 @@ import { ClashLabel } from "./clash";
 import { AlertBadge, WorkCard, lineColor } from "./work-card";
 import type { StageCard, TreeStage } from "./tree-stage";
 import { SharedCard } from "./shared-card";
-import type { SharedNode, WorkNode } from "./use-work-tree";
+import { picturedPullRequests, useResults } from "./run-result";
+import { openPullRequests, type SharedNode, type WorkNode } from "./use-work-tree";
 
 /** Waits this long for a second click before one click opens the chat beside the tree. */
 export const DOUBLE_CLICK_MS = 230;
@@ -42,6 +43,8 @@ const NO_CARDS: readonly string[] = [];
 const LOOK_MS = 200;
 /** Finished cards without a pull request have no buttons to leave room for. */
 const FINISHED_HEIGHT = 104;
+/** A card whose result is running shows its picture. */
+const PICTURED_HEIGHT = 238;
 /** A shared card always says what is inside. */
 const SHARED_MERGED_HEIGHT = 118;
 
@@ -150,12 +153,15 @@ export function WorkCanvas({
     () => (drag ? { ...savedOffsets, [drag.id]: drag.offset } : savedOffsets),
     [savedOffsets, drag],
   );
+  const { data: results } = useResults(false);
+  const pictured = useMemo(() => picturedPullRequests(results?.runs), [results]);
   const cards = useMemo(
     () => [
-      ...nodes.map(({ issue, finished, inNext }) => ({
-        id: issue.id,
-        parentId: issue.parent_issue_id,
-        ...(finished && inNext.length === 0 ? { height: FINISHED_HEIGHT } : {}),
+      ...nodes.map((node) => ({
+        id: node.issue.id,
+        parentId: node.issue.parent_issue_id,
+        ...(node.finished && node.inNext.length === 0 ? { height: FINISHED_HEIGHT }
+          : openPullRequests(node).some((pr) => pictured.has(pr.id)) ? { height: PICTURED_HEIGHT } : {}),
       })),
       ...shared.map(({ shared: { id }, state, cardIds }) => ({
         id,
@@ -164,7 +170,7 @@ export function WorkCanvas({
         ...(state.kind === "merged" ? { height: SHARED_MERGED_HEIGHT } : {}),
       })),
     ],
-    [nodes, shared],
+    [nodes, shared, pictured],
   );
   const layout = useMemo(() => layoutWorkTree({ cards, folded, offsets }), [cards, folded, offsets]);
 

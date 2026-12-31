@@ -365,6 +365,7 @@ Linux와 macOS에서 Pi 또는 omp 실행을 취소하면 런타임은 2초 동�
 | `MULTICA_GC_REPO_MAINTENANCE_ENABLED` | `true` | 오래된 에이전트 브랜치를 지운 뒤 유휴 저장소 캐시에 `git reflog expire`와 `git gc`를 실행할지. `false`면 이 단계만 끔 |
 | `MULTICA_GC_REPO_PRUNE_AGE` | `7d` | bare 저장소 유지 보수 시 `git reflog expire`와 `git gc --prune`에 적용되는 만료 기간 |
 | `MULTICA_REPO_PARTIAL_CLONE` | `true` | 새 bare 저장소 캐시에 `--filter=blob:none` 부분 클론을 사용할지(원격 미지원 시 전체 클론으로 자동 폴백) |
+| `MULTICA_BRANCH_RUNS` | `true` | `false`로 설정하면 작업 페이지의 결과를 이 컴퓨터에서 열지 않습니다. Multica 서버를 실행하는 컴퓨터는 주소로 구분합니다. 프록시 뒤처럼 구분할 수 없을 때 사용하세요 |
 | `MULTICA_GC_CODEX_SESSION_TTL` | `14d` | 사용하지 않은 Codex 세션 기록을 삭제하기까지의 시간. `0`이면 삭제하지 않음 |
 | `MULTICA_GC_CLAUDE_SESSION_TTL` | `14d` | 대응하는 Multica 작업 디렉터리가 사라진 Claude Code 고아 프로젝트 기록(`~/.claude/projects/` 또는 `$CLAUDE_CONFIG_DIR/projects/`)을 삭제하기까지의 미사용 시간. `0`이면 삭제하지 않음 |
 | `MULTICA_GC_HERMES_SESSION_TTL` | `14d` | 사용하지 않은 Hermes 세션 기록을 삭제하기까지의 시간. `0`이면 삭제하지 않음 |

@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
   return {
     nav,
     tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0 },
-    api: { uploadFile: vi.fn(), workRunPicture: vi.fn(), listWorkRuns: vi.fn(), startWorkRun: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
+    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -459,6 +459,39 @@ describe("merging", () => {
     fireEvent.click(within(card(1)).getByRole("button", { name: "Merge" }));
     return screen.findByRole("dialog");
   };
+
+  it("says why a result failed and which computers cannot open one", async () => {
+    h.api.listWorkRuns.mockResolvedValue({
+      computers: [
+        { id: "c-1", name: "Laptop", state: "update" },
+        { id: "c-2", name: "Server", state: "blocked" },
+      ],
+      runs: [{
+        id: "run-1", pull_request_id: "pr-7", computer_name: "Laptop", head_sha: "head-1", branch: "topic",
+        status: "failed", reason: "exposed", detail: "port 3001",
+      }],
+    });
+    await renderPage();
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Open" }));
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog).toHaveTextContent("other devices could reach it"));
+    expect(dialog).toHaveTextContent("port 3001");
+    expect(within(dialog).getByRole("button", { name: "Laptop · Update Multica" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Server · Not available here" })).toBeDisabled();
+  });
+
+  it("shows the picture of a running result on a taller card", async () => {
+    h.api.listWorkRuns.mockResolvedValue({
+      computers: [],
+      runs: [{ id: "run-1", pull_request_id: "pr-7", computer_name: "Laptop", head_sha: "head-1", branch: "topic", status: "running", picture_at: "2026-12-30T10:00:00Z", url: "" }],
+    });
+    h.api.workRunPicture.mockResolvedValue(new Blob([new Uint8Array([255, 216, 255])]));
+    await renderPage();
+    const open = await within(card(1)).findByRole("button", { name: "Open the result of Task 1" });
+    await waitFor(() => expect(open.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,/9j/"));
+    fireEvent.click(open);
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Running");
+  });
 
   it("shows the computer and commands before running the approved edit", async () => {
     h.api.listWorkRuns.mockResolvedValue({
