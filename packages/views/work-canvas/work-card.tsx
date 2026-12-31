@@ -153,6 +153,7 @@ export function AlertBadge({ node, stage, onOpen }: { node: WorkNode; stage: Tre
       aria-label={label}
       disabled={repair.isPending}
       onClick={repair.act ?? (() => onOpen(node.issue.id))}
+      // eslint-disable-next-line no-restricted-syntax -- a dot on the line of the tree
       className="absolute top-0 left-0 z-2 grid size-6.5 cursor-pointer place-items-center rounded-full bg-destructive text-body font-semibold text-background outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
     >
       !
