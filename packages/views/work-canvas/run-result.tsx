@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@multica/core/api";
 import { useCurrentMember } from "@multica/core/permissions";
 import { useWorkspaceId } from "@multica/core/hooks";
+import { isImeComposing } from "@multica/core/utils";
 import type { IssuePullRequestSummary } from "@multica/core/types";
 import { Button } from "@multica/ui/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@multica/ui/components/ui/dialog";
@@ -70,7 +71,7 @@ function Command({ label, ...props }: { label: string; name: string; defaultValu
     spellCheck={false}
     className="min-h-0 resize-none break-all"
     onKeyDown={(event) => {
-      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+      if (isImeComposing(event) || event.key !== "Enter") return;
       event.preventDefault();
       event.currentTarget.form?.requestSubmit();
     }}
