@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Agent, Issue } from "@multica/core/types";
+import type { Agent, AgentTask, Issue } from "@multica/core/types";
+import { agentTaskSnapshotKeys } from "@multica/core/agents";
 import { useWorkTreeStore } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
 import { TooltipProvider } from "@multica/ui/components/ui/tooltip";
@@ -24,7 +25,7 @@ const h = vi.hoisted(() => {
       return () => void listeners.delete(listener);
     },
   };
-  return { nav, tree: { nodes: [] as unknown[], hidden: 0 }, create: vi.fn() };
+  return { nav, tree: { nodes: [] as unknown[], hidden: 0 }, create: vi.fn(), cancel: vi.fn(), retry: vi.fn() };
 });
 
 vi.mock("../navigation", () => ({
@@ -67,6 +68,8 @@ vi.mock("@multica/core/issues/canonical-id", async (importOriginal) => ({
 vi.mock("@multica/core/issues/mutations", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@multica/core/issues/mutations")>()),
   useCreateIssue: () => ({ mutateAsync: h.create }),
+  useCancelIssueRun: () => ({ mutateAsync: h.cancel, isPending: false }),
+  useRetryIssueRun: () => ({ mutateAsync: h.retry, isPending: false }),
 }));
 vi.mock("@multica/core/workspace/hooks", () => ({
   useActorName: () => ({ getActorName: (_type: string, id: string) => (id === "agent-1" ? "Ada" : "Bo") }),
@@ -144,7 +147,7 @@ async function renderPage() {
   );
   const view = renderWithI18n(ui());
   await waitFor(() => expect(document.querySelector<HTMLElement>("[data-slot=work-canvas] > div")!.style.transform).not.toBe(""));
-  return { ...view, update: () => view.rerender(ui()) };
+  return { ...view, client, update: () => view.rerender(ui()) };
 }
 
 beforeEach(() => {
@@ -246,6 +249,33 @@ describe("the tree", () => {
     expect(screen.getByText("Releases are not recorded yet")).toBeInTheDocument();
     expect(screen.getByText("Merged: 1")).toBeInTheDocument();
     expect(screen.getByText("Showing the newest 1 of 13 open issues")).toBeInTheDocument();
+  });
+});
+
+describe("stopping a run", () => {
+  const run = { id: "t1", issue_id: "i1", agent_id: "agent-1", status: "queued" } as AgentTask;
+
+  it("asks first, then stops the run and reads the runs again", async () => {
+    h.cancel.mockReset().mockResolvedValue(undefined);
+    h.tree.nodes = [node(1, { state: { kind: "queued", tone: "line", run } })];
+    const { client } = await renderPage();
+    const refresh = vi.spyOn(client, "invalidateQueries");
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Stop" }));
+    expect(h.cancel).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Stop run" }));
+    expect(h.cancel).toHaveBeenCalledWith("t1");
+    await waitFor(() => expect(refresh).toHaveBeenCalledWith({ queryKey: agentTaskSnapshotKeys.list("ws-1") }));
+    expect(h.nav.path).toBe("/acme/work");
+  });
+
+  it("resumes a stopped run", async () => {
+    h.retry.mockReset().mockResolvedValue(undefined);
+    h.tree.nodes = [node(1, { state: { kind: "stopped", tone: "muted", run: { ...run, status: "cancelled" } } })];
+    const { client } = await renderPage();
+    const refresh = vi.spyOn(client, "invalidateQueries");
+    fireEvent.click(within(card(1)).getByRole("button", { name: "Resume" }));
+    expect(h.retry).toHaveBeenCalledWith("t1");
+    await waitFor(() => expect(refresh).toHaveBeenCalledWith({ queryKey: agentTaskSnapshotKeys.list("ws-1") }));
   });
 });
 
