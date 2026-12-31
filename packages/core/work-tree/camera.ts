@@ -18,10 +18,10 @@ export const MIN_TREE_ZOOM = 0.12;
 export const MAX_TREE_ZOOM = 1.8;
 export const TREE_ZOOM_STEP = 1.25;
 /** Opening on a big tree stops here: smaller cards cannot be read. */
-export const MIN_FIT_ZOOM = 0.3;
+export const MIN_OPEN_ZOOM = 0.5;
 
-const FAR_BELOW = 0.54;
-const NEAR_ABOVE = 0.58;
+const FAR_BELOW = 0.62;
+const NEAR_ABOVE = 0.66;
 
 /** Two thresholds, so zooming around one of them does not flicker the cards. */
 export function isFarZoom(zoom: number, wasFar: boolean): boolean {
@@ -37,13 +37,18 @@ export function zoomAt(camera: TreeCamera, factor: number, at: { x: number; y: n
   return { zoom, x: at.x - (at.x - camera.x) * ratio, y: at.y - (at.y - camera.y) * ratio };
 }
 
-/** Shows the whole tree, or its top when it does not fit at a readable size. */
-export function fitTree(bounds: TreeBounds, viewport: TreeViewport, bottomInset = 0): TreeCamera {
+/** Shows the whole tree, or its top when that takes a smaller zoom than `minZoom`. */
+export function fitTree(
+  bounds: TreeBounds,
+  viewport: TreeViewport,
+  bottomInset = 0,
+  minZoom = MIN_TREE_ZOOM,
+): TreeCamera {
   const margin = 26;
   const width = bounds.right - bounds.left + margin * 2;
   const height = bounds.bottom - bounds.top + margin * 2;
   const free = { width: Math.max(1, viewport.width), height: Math.max(1, viewport.height - bottomInset) };
-  const zoom = clamp(Math.min(free.width / width, free.height / height), MIN_FIT_ZOOM, 1);
+  const zoom = clamp(Math.min(free.width / width, free.height / height), minZoom, 1);
   const x = free.width / 2 - ((bounds.left + bounds.right) / 2) * zoom;
   const y =
     height * zoom > free.height

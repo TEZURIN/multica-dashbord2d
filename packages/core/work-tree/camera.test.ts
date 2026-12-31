@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { MAX_TREE_ZOOM, MIN_FIT_ZOOM, cardsInView, centerOnCard, fitTree, isFarZoom, zoomAt } from "./camera";
+import { MAX_TREE_ZOOM, MIN_OPEN_ZOOM, cardsInView, centerOnCard, fitTree, isFarZoom, zoomAt } from "./camera";
 import { WORK_TREE_METRICS, layoutWorkTree } from "./layout";
 
 const viewport = { width: 1000, height: 800 };
@@ -16,16 +16,17 @@ describe("work tree camera", () => {
   });
 
   it("does not flip detail back and forth around one zoom level", () => {
-    expect(isFarZoom(0.56, false)).toBe(false);
-    expect(isFarZoom(0.56, true)).toBe(true);
+    expect(isFarZoom(0.64, false)).toBe(false);
+    expect(isFarZoom(0.64, true)).toBe(true);
   });
 
   it("shows a small tree whole and the top of a big one", () => {
     const small = fitTree({ left: -200, right: 200, top: 0, bottom: 500 }, viewport);
     expect(small).toMatchObject({ zoom: 1, x: 500 });
-    const tall = fitTree({ left: -200, right: 200, top: 0, bottom: 50_000 }, viewport);
-    expect(tall.zoom).toBe(MIN_FIT_ZOOM);
+    const tall = fitTree({ left: -200, right: 200, top: 0, bottom: 5_000 }, viewport, 0, MIN_OPEN_ZOOM);
+    expect(tall.zoom).toBe(MIN_OPEN_ZOOM);
     expect(tall.y).toBeGreaterThan(0);
+    expect(fitTree({ left: -200, right: 200, top: 0, bottom: 5_000 }, viewport).zoom).toBeLessThan(MIN_OPEN_ZOOM);
   });
 
   it("centres a card and lists only what is on screen", () => {

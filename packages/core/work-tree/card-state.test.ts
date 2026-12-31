@@ -38,7 +38,8 @@ describe("workCardState", () => {
     expect(workCardState(issue(), { activeRuns: [run("queued", 2), running] })).toMatchObject({ kind: "working", run: running });
     expect(kind({ activeRuns: [run("queued", 1)] })).toBe("queued");
     expect(kind({ activeRuns: [run("deferred", 1, { needs_verification_from: "me" })] })).toBe("held");
-    expect(kind({})).toBe("not_started");
+    expect(kind({})).toBe("in_progress");
+    expect(kind({}, { status: "todo" })).toBe("not_started");
     expect(kind({ lastOutcome: run("completed", 1) })).toBe("agent_done");
     expect(kind({}, { assignee_type: null, assignee_id: null })).toBe("no_agent");
   });
@@ -52,7 +53,7 @@ describe("workCardState", () => {
         inbox: [notice("agent_question")],
         timeline: [entry({ question, question_answered_at: "2026-01-01T00:01:00Z" })],
       }),
-    ).toBe("not_started");
+    ).toBe("in_progress");
   });
 
   it("shows a failure until a newer run replaces it", () => {
@@ -77,7 +78,7 @@ describe("workCardState", () => {
   it("reads pull request checks, and calls nothing ready that it cannot see", () => {
     expect(kind({ pullRequestDetails: [pr({ checks_rollup: "failure" })] })).toBe("checks_failed");
     expect(kind({ pullRequestDetails: [pr({ merge_state_status: "clean" })] })).toBe("ready_to_merge");
-    expect(kind({ pullRequestDetails: [pr({ merge_state_status: "clean", snapshot_available: false })] })).toBe("not_started");
+    expect(kind({ pullRequestDetails: [pr({ merge_state_status: "clean", snapshot_available: false })] })).toBe("in_progress");
     expect(kind({}, { status: "in_review" })).toBe("ready_for_review");
   });
 

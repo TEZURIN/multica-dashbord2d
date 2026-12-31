@@ -1,3 +1,6 @@
+/**
+ * @vitest-environment jsdom
+ */
 import { beforeEach, describe, expect, it } from "vitest";
 import { setCurrentWorkspace } from "../platform/workspace-storage";
 import { useWorkTreeStore } from "./store";

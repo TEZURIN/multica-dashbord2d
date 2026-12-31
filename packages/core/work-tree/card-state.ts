@@ -33,8 +33,10 @@ export type WorkCardStateKind =
   | "ready_for_review"
   | "merged"
   | "done"
-  /** An agent is assigned and has not run. */
+  /** An agent is assigned and the issue is still to do. */
   | "not_started"
+  /** Under way, with no sign of how the last run went: finished run lists are read per issue. */
+  | "in_progress"
   /** An agent is assigned, its last run finished, and the issue is still open. */
   | "agent_done"
   | "no_agent";
@@ -55,6 +57,7 @@ const TONES: Record<WorkCardStateKind, WorkCardTone> = {
   merged: "ok",
   done: "ok",
   not_started: "muted",
+  in_progress: "muted",
   agent_done: "muted",
   no_agent: "muted",
 };
@@ -169,7 +172,9 @@ export function workCardState(issue: Issue, signals: WorkCardSignals): WorkCardS
   const last = signals.runs ? latestRun(signals.runs) : signals.lastOutcome;
   if (last?.status === "cancelled") return of("stopped", last);
   if (last?.status === "completed") return of("agent_done", last);
-  if (issue.assignee_type === "agent" || issue.assignee_type === "squad") return of("not_started");
+  if (issue.assignee_type === "agent" || issue.assignee_type === "squad") {
+    return of(category === "started" ? "in_progress" : "not_started");
+  }
   return of("no_agent");
 }
 
