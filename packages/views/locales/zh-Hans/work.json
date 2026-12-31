@@ -55,7 +55,7 @@
     "resume": "继续",
     "try_again": "重试",
     "pull": "拖到空白处以添加子任务",
-    "pull_for": "为“{{task}}”添加子任务"
+    "pull_for": "为\"{{task}}\"添加子任务"
   },
   "create": {
     "placeholder": "要做什么？可以一次写几件事",
@@ -64,7 +64,7 @@
     "preview": "将创建以下任务，请先确认：",
     "truncated": "只列出前 {{max}} 个。",
     "task_number": "任务 {{number}}",
-    "remove": "去掉“{{task}}”",
+    "remove": "去掉\"{{task}}\"",
     "back": "返回",
     "cancel": "取消",
     "submit": "创建",

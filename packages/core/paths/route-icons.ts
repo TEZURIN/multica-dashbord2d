@@ -27,7 +27,7 @@ export type RouteIconName =
   | "ListTodo"
   | "FolderKanban"
   | "Layers"
-  | "GitBranch"
+  | "Network"
   | "Zap"
   | "Bot"
   | "Users"
@@ -104,7 +104,7 @@ export const WORKSPACE_PAGES: Record<WorkspacePageKey, WorkspacePage> = {
   issues: { segment: "issues", icon: "ListTodo", navKey: "issues" },
   projects: { segment: "projects", icon: "FolderKanban", navKey: "projects" },
   views: { segment: "views", icon: "Layers", navKey: "views" },
-  work: { segment: "work", icon: "GitBranch", navKey: "work" },
+  work: { segment: "work", icon: "Network", navKey: "work" },
   autopilots: { segment: "autopilots", icon: "Zap", navKey: "autopilots" },
   agents: { segment: "agents", icon: "Bot", navKey: "agents" },
   squads: { segment: "squads", icon: "Users", navKey: "squads" },

@@ -495,7 +495,7 @@ export function AppRail({
                   <RailSpaceLink
                     space={id}
                     {...items[id]}
-                    href={id === "work" ? workHref : (shell?.spaceHref(id, items[id].href) ?? items[id].href)}
+                    href={id === "work" ? items[id].href : (shell?.spaceHref(id, items[id].href) ?? items[id].href)}
                     active={space === id}
                     badge={badges[id]}
                     showLabel={showLabels}

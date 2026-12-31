@@ -29,7 +29,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { motion } from "motion/react";
 import {
-  GitBranch,
+  Network,
   ArrowRight,
   BarChart3,
   Bot,
@@ -1865,7 +1865,7 @@ function V1WorkspaceSidebarContent({
             </AppLink>
           </li>
           {wsId && !roleLoading && !guest ? (
-            <TopNavRow href={p.work()} icon={GitBranch} label={t(($) => $.nav.work)} active={onWork} />
+            <TopNavRow href={p.work()} icon={Network} label={t(($) => $.nav.work)} active={onWork} />
           ) : null}
           {wsId && !roleLoading && !guest ? (
             <TopNavRow
@@ -2517,7 +2517,7 @@ function V1CollapsedRailContent({
               aria-current={onWork ? "page" : undefined}
               className={railItemClass(onWork)}
             >
-              <GitBranch aria-hidden="true" className="size-[16px]" />
+              <Network aria-hidden="true" className="size-[16px]" />
             </AppLink>
           </TooltipHint>
         ) : null}

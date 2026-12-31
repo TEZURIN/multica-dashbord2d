@@ -157,6 +157,7 @@ vi.mock("@multica/core/paths", () => ({
   }),
   useWorkspacePaths: () => ({
     inbox: () => "/acme/inbox",
+    work: () => "/acme/work",
     chat: () => "/acme/chat",
     agents: () => "/acme/agents",
     newAgent: () => "/acme/agents/new",
