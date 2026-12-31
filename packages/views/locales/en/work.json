@@ -285,5 +285,11 @@
       "unanswered": "No response",
       "unknown": "Unknown"
     }
+  },
+  "point": {
+    "choose": "Select a spot in the screenshot",
+    "change": "What should change here?",
+    "send": "Create sub-issue with screenshot",
+    "location": "Commit {{sha}} · {{x}}% from the left, {{y}}% from the top"
   }
 }

@@ -285,5 +285,11 @@
       "unanswered": "Sin respuesta",
       "unknown": "Desconocido"
     }
+  },
+  "point": {
+    "choose": "Elige un punto de la captura",
+    "change": "¿Qué debería cambiar aquí?",
+    "send": "Crear subtarea con captura",
+    "location": "Commit {{sha}} · {{x}}% desde la izquierda, {{y}}% desde arriba"
   }
 }

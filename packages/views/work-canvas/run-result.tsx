@@ -3,17 +3,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@multica/core/api";
 import { useCurrentMember } from "@multica/core/permissions";
 import { useWorkspaceId } from "@multica/core/hooks";
-import type { IssuePullRequestSummary } from "@multica/core/types";
+import type { Issue, IssuePullRequestSummary } from "@multica/core/types";
 import { Button } from "@multica/ui/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@multica/ui/components/ui/dialog";
 import { Input } from "@multica/ui/components/ui/input";
+import { PointResult } from "./point-result";
 import { useT } from "../i18n";
 import { useLocalDaemonStatus } from "../platform/use-local-daemon-status";
 import { openExternal } from "../platform";
 
 type Run = Awaited<ReturnType<typeof api.listWorkRuns>>["runs"][number];
 
-function Picture({ run }: { run: Run }) {
+function Picture({ run, parent }: { run: Run; parent?: Issue }) {
   const ws = useWorkspaceId();
   const picture = useQuery({
     queryKey: ["work", ws, "picture", run.id, run.picture_at],
@@ -27,6 +28,7 @@ function Picture({ run }: { run: Run }) {
     staleTime: Infinity,
     gcTime: 0,
   });
+  if (parent && picture.data) return <PointResult key={run.id} parent={parent} src={picture.data} sha={run.head_sha} />;
   return picture.data ? <img alt="" className="max-h-60 rounded-md object-contain" src={picture.data} /> : null;
 }
 
@@ -54,7 +56,7 @@ function Phone({ id }: { id: string }) {
   </>;
 }
 
-export function RunResult({ prs }: { prs: IssuePullRequestSummary[] }) {
+export function RunResult({ prs, parent }: { parent: Issue; prs: IssuePullRequestSummary[] }) {
   const { t } = useT("work");
   const ws = useWorkspaceId();
   const { userId: user } = useCurrentMember(ws);
@@ -116,7 +118,7 @@ export function RunResult({ prs }: { prs: IssuePullRequestSummary[] }) {
           <Button type="submit" disabled={action.isPending}>{t(($) => $.result.allow)}</Button>
         </form>}
         {run?.status === "running" && <>
-          {run.picture_at && <Picture run={run} />}
+          {run.picture_at && <Picture run={run} parent={parent} />}
           {run.url && (!daemonId || daemonId === run.computer_id) && <Button onClick={() => openExternal(run.url)}>{t(($) => $.result.local)}</Button>}
           <Phone key={run.id} id={run.id} />
         </>}

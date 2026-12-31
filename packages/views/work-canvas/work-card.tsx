@@ -319,7 +319,7 @@ export const WorkCard = memo(function WorkCard({
       {!far && !collapsed && (
         <>
           <div className="flex min-w-0 items-center gap-1.5">
-            {openPRs.length > 0 && <RunResult prs={openPRs} />}
+            {openPRs.length > 0 && <RunResult parent={node.issue} prs={openPRs} />}
             <div className="truncate text-label text-muted-foreground">
               <LastMessage node={node} />
             </div>
