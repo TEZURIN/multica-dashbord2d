@@ -145,7 +145,10 @@ export function RunResult({ title, prs, far, children }: { title: string; prs: I
           <Button key={p.id} size="xs" variant={p.id === pr.id ? "default" : "outline"} onClick={() => select(p.id)}>#{p.number}</Button>)}</div>}
         {query.isLoading && <p>{t(($) => $.page.loading)}</p>}
         {(query.isError || action.isError) && <p role="alert">{t(($) => $.result.error)}</p>}
-        {run && <p className="wrap-anywhere">{run.computer_name} · {run.branch} · {run.head_sha.slice(0, 8)} · {state}</p>}
+        {run && <div className="flex items-start justify-between gap-3">
+          <p className="min-w-0 wrap-anywhere">{run.computer_name} · {run.branch} · {run.head_sha.slice(0, 8)} · {state}</p>
+          {active && <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate(() => api.stopWorkRun(run.id))}>{t(($) => $.result.stop)}</Button>}
+        </div>}
         {run?.outdated && <p>{t(($) => $.result.old)}</p>}
         {run && !active && code && <p role="status">{t(($) => $.result.reasons[code])}</p>}
         {run?.status === "failed" && run.detail && <pre className="max-h-40 overflow-auto rounded-md bg-muted p-2 text-label whitespace-pre-wrap break-all">{run.detail}</pre>}
@@ -175,7 +178,6 @@ export function RunResult({ title, prs, far, children }: { title: string; prs: I
           {run.url && (!daemonId || daemonId === run.computer_id) && <Button onClick={() => openExternal(run.url)}>{t(($) => $.result.local)}</Button>}
           <Phone key={run.id} id={run.id} />
         </>}
-        {active && <Button variant="outline" disabled={action.isPending} onClick={() => action.mutate(() => api.stopWorkRun(run.id))}>{t(($) => $.result.stop)}</Button>}
       </DialogContent>
     </Dialog>
   </>;
