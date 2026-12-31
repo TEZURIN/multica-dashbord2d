@@ -12,10 +12,11 @@ import (
 func TestWorkRunAccessIsPersonal(t *testing.T) {
 	f := newWorkFixture(t)
 	other := newWorkFixture(t)
+	prID, _ := f.pullRequest(12, "open", nil)
 	id := uuidToString(dbid.NewV7())
 	dbfx.Exec(t, `INSERT INTO work_run(workspace_id,id,user_id,pull_request_id,runtime_id,daemon_id,repo_url,branch,head_sha,status,plan)
  VALUES($1,$2,$3,$4,$5,'sample','sample','topic','head','ready','{"source":"package","scripts_hash":"current"}')`,
-		f.workspaceID, id, f.owner, dbid.NewV7(), dbid.NewV7())
+		f.workspaceID, id, f.owner, prID, dbid.NewV7())
 	t.Cleanup(func() {
 		testPool.Exec(context.Background(), `DELETE FROM work_run WHERE workspace_id=$1 AND id=$2`, f.workspaceID, id)
 	})
@@ -30,7 +31,7 @@ func TestWorkRunAccessIsPersonal(t *testing.T) {
 		{f, f.owner, http.StatusConflict},
 	} {
 		req := tc.fixture.request(tc.user, "POST", "/api/work/runs/"+id+"/start", map[string]string{"scripts_hash": "old", "start": "echo sample"})
-		res := testutil.Call(t, testHandler.StartWorkRun, withURLParam(req, "runId", id))
+		res := testutil.Call(t, testHandler.StartWorkRun, withURLParam(req, "workRunId", id))
 		if res.Code != tc.want {
 			t.Fatalf("start returned %d, want %d", res.Code, tc.want)
 		}
