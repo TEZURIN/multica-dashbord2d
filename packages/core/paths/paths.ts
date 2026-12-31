@@ -104,6 +104,10 @@ function workspaceScoped(slug: string) {
     myIssues: () => `${ws}/my-issues`,
     myAgents: () => `${ws}/my-issues?scope=${MY_AGENTS_SCOPE}`,
     views: () => `${ws}/views`,
+    work: () => `${ws}/work`,
+    // The tree with one issue's conversation open, beside it or full screen.
+    workIssue: (ref: IssueRouteRef, full = false) =>
+      `${ws}/work?issue=${encode(ref)}${full ? "&view=full" : ""}`,
     runtimes: () => `${ws}/runtimes`,
     runtimeDetail: (id: string) => `${ws}/runtimes/${encode(id)}`,
     runtimeSettings: (machineId: string, runtimeId: string) =>
