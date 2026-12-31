@@ -308,5 +308,11 @@
       "daemon_stopped": "Multica a été fermé sur cet ordinateur.",
       "stop_pending": "Cet ordinateur est hors ligne. Il arrêtera la branche à son retour, ou quand le temps sera écoulé."
     }
+  },
+  "point": {
+    "choose": "Choisissez un point sur la capture",
+    "change": "Que faut-il modifier ici ?",
+    "send": "Créer une sous-tâche avec la capture",
+    "location": "Commit {{sha}} · {{x}} % depuis la gauche, {{y}} % depuis le haut"
   }
 }

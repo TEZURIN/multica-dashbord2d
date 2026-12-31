@@ -4,18 +4,20 @@ import { api } from "@multica/core/api";
 import { useCurrentMember } from "@multica/core/permissions";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { isImeComposing } from "@multica/core/utils";
-import type { IssuePullRequestSummary } from "@multica/core/types";
+import type { Issue, IssuePullRequestSummary } from "@multica/core/types";
 import { Button } from "@multica/ui/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@multica/ui/components/ui/dialog";
 import { Textarea } from "@multica/ui/components/ui/textarea";
 import { cn } from "@multica/ui/lib/utils";
+import { PointResult } from "./point-result";
 import { useT } from "../i18n";
 import { useLocalDaemonStatus } from "../platform/use-local-daemon-status";
 import { openExternal } from "../platform";
 
 type Run = Awaited<ReturnType<typeof api.listWorkRuns>>["runs"][number];
 
-function Picture({ run, className }: { run: Run; className: string }) {
+/** The picture of a result. With a parent, a click on it starts a sub-issue about that spot. */
+function Picture({ run, className, parent }: { run: Run; className?: string; parent?: Issue }) {
   const ws = useWorkspaceId();
   const picture = useQuery({
     queryKey: ["work", ws, "picture", run.id, run.picture_at],
@@ -29,6 +31,7 @@ function Picture({ run, className }: { run: Run; className: string }) {
     staleTime: Infinity,
     gcTime: 0,
   });
+  if (parent && picture.data) return <PointResult key={run.id} parent={parent} src={picture.data} sha={run.head_sha} />;
   return picture.data ? <img alt="" className={className} src={picture.data} /> : null;
 }
 
@@ -99,7 +102,7 @@ export function picturedPullRequests(runs: readonly Run[] | undefined): Readonly
 }
 
 /** The result of a card's branch: how it stands, its picture, and the window to open it. `children` share its line. */
-export function RunResult({ title, prs, far, children }: { title: string; prs: IssuePullRequestSummary[]; far: boolean; children: ReactNode }) {
+export function RunResult({ parent, prs, far, children }: { parent: Issue; prs: IssuePullRequestSummary[]; far: boolean; children: ReactNode }) {
   const { t } = useT("work");
   const [open, setOpen] = useState(false);
   const [selected, select] = useState("");
@@ -125,7 +128,7 @@ export function RunResult({ title, prs, far, children }: { title: string; prs: I
     {show && <button
       type="button"
       data-work-control=""
-      aria-label={t(($) => $.result.open_for, { task: title })}
+      aria-label={t(($) => $.result.open_for, { task: parent.title })}
       onClick={() => setOpen(true)}
       className="relative z-1 h-20 w-full shrink-0 overflow-hidden rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
@@ -175,7 +178,7 @@ export function RunResult({ title, prs, far, children }: { title: string; prs: I
           <Button type="submit" disabled={action.isPending}>{t(($) => $.result.allow)}</Button>
         </form>}
         {run?.status === "running" && <>
-          {run.picture_at && <Picture run={run} className="max-h-96 w-full rounded-md object-contain" />}
+          {run.picture_at && <Picture run={run} parent={parent} />}
           {run.url && (!daemonId || daemonId === run.computer_id) && <Button onClick={() => openExternal(run.url)}>{t(($) => $.result.local)}</Button>}
           <Phone key={run.id} id={run.id} />
         </>}

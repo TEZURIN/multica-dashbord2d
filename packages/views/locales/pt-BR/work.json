@@ -308,5 +308,11 @@
       "daemon_stopped": "O Multica foi fechado nesse computador.",
       "stop_pending": "Esse computador está offline. Ele vai parar a branch quando voltar ou quando o tempo acabar."
     }
+  },
+  "point": {
+    "choose": "Selecione um ponto na captura",
+    "change": "O que deve mudar aqui?",
+    "send": "Criar subtarefa com captura",
+    "location": "Commit {{sha}} · {{x}}% da esquerda, {{y}}% do topo"
   }
 }

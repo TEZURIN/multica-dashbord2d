@@ -317,7 +317,7 @@ export const WorkCard = memo(function WorkCard({
         )}
       </div>
       {!collapsed && openPRs.length > 0 && (
-        <RunResult title={issue.title} prs={openPRs} far={far}>
+        <RunResult parent={issue} prs={openPRs} far={far}>
           <span className="min-w-0 truncate">
             <LastMessage node={node} />
           </span>

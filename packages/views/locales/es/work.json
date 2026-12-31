@@ -308,5 +308,11 @@
       "daemon_stopped": "Multica se cerró en ese equipo.",
       "stop_pending": "Ese equipo está sin conexión. Detendrá la rama cuando vuelva o cuando se acabe el tiempo."
     }
+  },
+  "point": {
+    "choose": "Elige un punto de la captura",
+    "change": "¿Qué debería cambiar aquí?",
+    "send": "Crear subtarea con captura",
+    "location": "Commit {{sha}} · {{x}}% desde la izquierda, {{y}}% desde arriba"
   }
 }
