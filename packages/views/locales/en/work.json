@@ -250,5 +250,40 @@
     "asked": "The agent is preparing a proposal",
     "failed": "That did not work for: {{names}}",
     "request": "Propose how to split this issue into sub-issues that can each be done and reviewed on their own. Only propose them:\n\n- Create each one with this issue as its parent, the status `backlog` and nobody assigned.\n- Then mark it with `multica issue metadata set <issue> --key {{key}} --value true`.\n- Do not start any of them. A person accepts or removes each one on the Work page."
+  },
+  "result": {
+    "open": "Open",
+    "idle": "Not started",
+    "phone": "Get a one-time Tailscale link",
+    "unshare": "Turn off phone access",
+    "visit": "Open on this device",
+    "network": "Check that both devices are signed in to Tailscale with the same account.",
+    "error": "Could not update the result. Check the branch and computer, then try again.",
+    "old": "The branch has newer changes.",
+    "offline": "Start Multica on your computer and connect its daemon to this workspace.",
+    "warning": "Only run code you trust. It can read your files and use the network. Future clicks reuse these commands on this computer until the project scripts change.",
+    "install": "Install command",
+    "start": "Start command",
+    "static": "Leave both commands empty to serve the static site.",
+    "allow": "Approve and run",
+    "local": "Open in the browser on this computer",
+    "stop": "Stop result",
+    "computer": {
+      "ready": "Prepare branch",
+      "offline": "Offline",
+      "update": "Update Multica"
+    },
+    "states": {
+      "preparing": "Preparing",
+      "ready": "Awaiting approval",
+      "installing": "Installing",
+      "starting": "Starting",
+      "running": "Running",
+      "stopped": "Stopped",
+      "failed": "Failed",
+      "unreachable": "Computer offline",
+      "unanswered": "No response",
+      "unknown": "Unknown"
+    }
   }
 }

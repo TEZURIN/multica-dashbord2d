@@ -250,5 +250,40 @@
     "asked": "El agente está preparando una propuesta",
     "failed": "No ha funcionado con: {{names}}",
     "request": "Propón cómo dividir esta tarea en subtareas que se puedan hacer y revisar por separado. Solo proponlas:\n\n- Crea cada una con esta tarea como principal, el estado `backlog` y sin nadie asignado.\n- Después márcala con `multica issue metadata set <issue> --key {{key}} --value true`.\n- No empieces ninguna. Una persona acepta o quita cada una en la página Trabajo."
+  },
+  "result": {
+    "open": "Abrir",
+    "idle": "Sin iniciar",
+    "phone": "Obtener enlace de un solo uso de Tailscale",
+    "unshare": "Desactivar acceso móvil",
+    "visit": "Abrir en este dispositivo",
+    "network": "Inicia sesión con la misma cuenta de Tailscale en ambos dispositivos.",
+    "error": "Comprueba la rama y el equipo e inténtalo de nuevo.",
+    "old": "La rama tiene cambios nuevos.",
+    "offline": "Inicia Multica en tu equipo y conecta su demonio a este espacio.",
+    "warning": "Ejecuta solo código de confianza. Puede leer archivos y usar la red. Los próximos clics reutilizarán estos comandos en este equipo hasta que cambien los scripts.",
+    "install": "Comando de instalación",
+    "start": "Comando de inicio",
+    "static": "Deja ambos campos vacíos para un sitio estático.",
+    "allow": "Autorizar y ejecutar",
+    "local": "Abrir en el navegador de este equipo",
+    "stop": "Detener resultado",
+    "computer": {
+      "ready": "Preparar rama",
+      "offline": "Sin conexión",
+      "update": "Actualizar Multica"
+    },
+    "states": {
+      "preparing": "Preparando",
+      "ready": "Esperando aprobación",
+      "installing": "Instalando",
+      "starting": "Iniciando",
+      "running": "En ejecución",
+      "stopped": "Detenido",
+      "failed": "Error",
+      "unreachable": "Equipo sin conexión",
+      "unanswered": "Sin respuesta",
+      "unknown": "Desconocido"
+    }
   }
 }

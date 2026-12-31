@@ -250,5 +250,40 @@
     "asked": "智能体正在准备提议",
     "failed": "以下操作未成功：{{names}}",
     "request": "请提议如何把此任务拆分为可以各自完成和审查的子任务。只做提议：\n\n- 创建每个子任务时，以此任务为父任务，状态为 `backlog`，不分配负责人。\n- 然后用 `multica issue metadata set <issue> --key {{key}} --value true` 标记它。\n- 不要开始任何一个。由人在工作页面上逐个接受或移除。"
+  },
+  "result": {
+    "open": "打开",
+    "idle": "尚未启动",
+    "phone": "获取一次性 Tailscale 链接",
+    "unshare": "关闭手机访问",
+    "visit": "在此设备上打开",
+    "network": "请在两台设备上登录同一个 Tailscale 账号。",
+    "error": "请检查分支和电脑后重试。",
+    "old": "分支有新更改。",
+    "offline": "请在电脑上启动 Multica 并将守护进程连接到此工作区。",
+    "warning": "只运行可信代码。代码可以读取文件和访问网络。再次点击时，这台电脑会沿用这些命令，直到项目脚本发生变化。",
+    "install": "安装命令",
+    "start": "启动命令",
+    "static": "静态站点请将两个命令都留空。",
+    "allow": "允许并运行",
+    "local": "在这台电脑的浏览器中打开",
+    "stop": "停止运行",
+    "computer": {
+      "ready": "准备分支",
+      "offline": "离线",
+      "update": "更新 Multica"
+    },
+    "states": {
+      "preparing": "准备中",
+      "ready": "等待批准",
+      "installing": "安装中",
+      "starting": "启动中",
+      "running": "运行中",
+      "stopped": "已停止",
+      "failed": "失败",
+      "unreachable": "电脑离线",
+      "unanswered": "无响应",
+      "unknown": "未知"
+    }
   }
 }
