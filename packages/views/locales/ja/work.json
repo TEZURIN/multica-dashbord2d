@@ -65,10 +65,6 @@
     "no_agent": "エージェントなし"
   },
   "card": {
-    "fold": "ブランチを折りたたむ",
-    "unfold": "ブランチを展開",
-    "sub_tasks": "サブタスク: {{count}}",
-    "waiting_inside": "あなた待ち: {{total}} 件中 {{waiting}} 件",
     "no_messages": "メッセージはまだありません",
     "stop": "停止",
     "stop_note": "エージェントを停止します。後でカードから再開できます。",
@@ -224,7 +220,8 @@
       "over_limit": "まとめられるプルリクエストは最大 {{max}} 件です。",
       "failed": "うまくいきませんでした。何も変更されていません。",
       "unclear": "完了したかどうか確認できませんでした。もう一度試す前にツリーを確認してください。"
-    }
+    },
+    "no_card": "カードなし: {{names}}"
   },
   "clash": {
     "lines": "同じ行：{{file}}",
@@ -354,5 +351,22 @@
     "close": "{{issue}} をキャンセル",
     "failed": "失敗しました。作成したサブタスク数は {{made}} です。",
     "task": "自分のブランチで {{issue}} の別案を実装し、このサブタスクに紐づくプルリクエストをレビュー用に作成してください。マージしないでください。"
+  },
+  "parts": {
+    "done": "完了 {{done}}/{{total}}",
+    "close": "折りたたむ",
+    "close_named": "{{title}} を折りたたむ",
+    "take_out_title": "{{name}} を共有 PR #{{number}} から外しますか？",
+    "take_out_about": "共有 PR #{{number}} は閉じられ、残りは新しい PR にまとめられます。コミットは失われません。",
+    "stays": "まとめたまま: {{names}}",
+    "taken_out": "{{name}} を外しました。残りは共有 PR #{{number}} にあります",
+    "rest_apart": "共有 PR #{{number}} は分割されましたが、残りをまとめ直せませんでした。{{problem}}"
+  },
+  "steps": {
+    "title": "ステップ",
+    "done": "完了",
+    "now": "作業中",
+    "next": "次",
+    "count": "ステップ: {{done}}/{{total}}"
   }
 }

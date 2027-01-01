@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Issue, IssueTableRowsRequest } from "@multica/core/types";
-import { useWorkTree } from "./use-work-tree";
+import { treeInputs, useWorkTree } from "./use-work-tree";
 
 const h = vi.hoisted(() => ({
   api: {
@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
     listWorkReleases: vi.fn(),
     listWorkShared: vi.fn(),
     listWorkClashes: vi.fn(),
+    getChildIssueProgress: vi.fn(),
+    listChildrenByParents: vi.fn(),
   },
 }));
 
@@ -76,6 +78,8 @@ function render(closeUp: string[] = []) {
 beforeEach(() => {
   for (const method of Object.values(h.api)) method.mockReset().mockResolvedValue([]);
   h.api.listIssuePullRequestSummaries.mockResolvedValue({ pull_requests: [] });
+  h.api.getChildIssueProgress.mockResolvedValue({ progress: [] });
+  h.api.listChildrenByParents.mockResolvedValue({ issues: [] });
   h.api.listWorkShared.mockResolvedValue([]);
   h.api.listWorkClashes.mockResolvedValue({ clashes: [], unchecked: 0 });
   h.api.listWorkReleases.mockResolvedValue({
@@ -104,6 +108,27 @@ describe("useWorkTree", () => {
       "done",
       "in_progress",
       "todo",
+    ]);
+  });
+
+  it("adds the finished parts of a task that are no longer on the lists, but not cancelled ones", async () => {
+    h.api.getChildIssueProgress.mockResolvedValue({ progress: [{ parent_issue_id: "i1", done: 1, total: 2 }, { parent_issue_id: "i99", done: 0, total: 5 }] });
+    h.api.listChildrenByParents.mockResolvedValue({
+      issues: [issue(3, "todo", { parent_issue_id: "i1" }), issue(6, "done", { parent_issue_id: "i1" }), issue(7, "cancelled", { parent_issue_id: "i1" })],
+    });
+    const result = render();
+    await waitFor(() => expect(result.current.nodes.map((node) => node.issue.number)).toEqual([1, 3, 4, 5, 6]));
+    expect(h.api.listChildrenByParents.mock.calls.map(([ids]) => ids)).toEqual([["i1"]]);
+  });
+
+  it("puts parts after their blockers, and a shared pull request after what is in it", () => {
+    const parts = [issue(1, "todo"), issue(2, "todo", { parent_issue_id: "i1" }), issue(3, "todo", { parent_issue_id: "i1", blocked_by: [{ id: "i2" }] as Issue["blocked_by"] })];
+    const shared = { shared: { id: "s1" }, cardIds: ["i2", "i3"] } as unknown as Parameters<typeof treeInputs>[1][number];
+    expect(treeInputs(parts.map((one) => ({ issue: one })), [shared]).map(({ id, after }) => [id, after])).toEqual([
+      ["i1", undefined],
+      ["i2", []],
+      ["i3", ["i2"]],
+      ["s1", ["i2", "i3"]],
     ]);
   });
 

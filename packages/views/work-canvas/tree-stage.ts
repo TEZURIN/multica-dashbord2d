@@ -7,7 +7,6 @@ import {
   lineLength,
   linePath,
   zoomAt,
-  type PlacedCard,
   type TreeCamera,
   type TreeLayout,
   type TreeOffset,
@@ -16,16 +15,12 @@ import {
 /** How a card's lines are drawn. Colours live in the markup. */
 export interface StageCard {
   id: string;
-  parentId: string | null;
   lineWidth: number;
-  /** The line from its parent has a gap: the work failed. */
+  /** The line to it has a gap: the work failed. */
   broken: boolean;
   faint: boolean;
   dimmed: boolean;
-  /**
-   * Its line down, to the shared card it is in or to the next release: solid
-   * when it is in there, loose while it only could be.
-   */
+  /** Its line to the next release: solid when it is in there, loose while it only could be. */
   joins: "solid" | "loose" | null;
 }
 
@@ -41,12 +36,14 @@ interface Point {
 }
 
 interface Body extends Point {
+  /** Of the card. `width` is how thick its line is. */
+  across: number;
   height: number;
   opacity: number;
   scale: number;
   gap: number;
   width: number;
-  /** 0 to 1: how much of the parent line and of the release line is drawn. */
+  /** 0 to 1: how much of the line to it and of the one to the release is drawn. */
   grown: number;
   joined: number;
   /** What its lines pass through right now, on the way to where the layout wants them. */
@@ -56,8 +53,11 @@ interface Body extends Point {
 
 /** Elements one card owns on the stage. */
 type CardPart = "card" | "branch" | "release" | "spark" | "alert";
-type ClashPart = "clash" | "clash-label";
+type ClashPart = "clash" | "clash-label" | "link";
 type StagePart = "viewport" | "world" | "next" | "pull" | "popover";
+
+/** The name of the line between two parts of a frame. */
+export const linkId = (from: string, to: string) => `${from}:${to}`;
 
 const EASE_CARDS = 7;
 const EASE_CAMERA = 5;
@@ -69,8 +69,6 @@ const GRID = 26;
 /** Dash and gap of the lines that only point at the next release, in world units. */
 const LOOSE_DASH = 5;
 const LOOSE_GAP = 9;
-/** A card has one line down: into the shared card that joins it, else to the next release. */
-const downLine = ({ joinedBy, lines }: PlacedCard) => (joinedBy ? lines.join : lines.release);
 const smooth = (value: number) => value * value * (3 - 2 * value);
 
 /** Labels on the tree are not drawn smaller than this. */
@@ -86,12 +84,12 @@ function clashCurve(a: Body, b: Body): [Point, Point, Point] {
   const at = (x: number, y: number) => ({ x, y });
   const under = high.y + high.height;
   if (low.y - high.y < 90) {
-    const from = at(low.x + M.cardWidth * (right ? 0.72 : 0.28), low.y + low.height);
-    const to = at(high.x + M.cardWidth * (right ? 0.28 : 0.72), under);
+    const from = at(low.x + low.across * (right ? 0.72 : 0.28), low.y + low.height);
+    const to = at(high.x + high.across * (right ? 0.28 : 0.72), under);
     return [from, at((from.x + to.x) / 2, Math.max(from.y, to.y) + 60), to];
   }
-  const from = at(low.x + (right ? M.cardWidth : 0), low.y + low.height * 0.45);
-  const to = at(high.x + M.cardWidth * (right ? 0.3 : 0.7), under);
+  const from = at(low.x + (right ? low.across : 0), low.y + low.height * 0.45);
+  const to = at(high.x + high.across * (right ? 0.3 : 0.7), under);
   return [from, at(to.x + (right ? 30 : -30), Math.max(from.y, to.y + 46)), to];
 }
 
@@ -117,7 +115,7 @@ export class TreeStage {
   private refs = new Map<string, (element: HTMLElement | SVGElement | null) => void>();
   private nextY = 0;
   private held: string | null = null;
-  /** The branch moved last. It stays above the cards it was dropped on. */
+  /** The card moved last. It stays above the cards it was dropped on. */
   private raised: string | null = null;
   private pull: { from: string; to: Point } | null = null;
   private frame = 0;
@@ -163,6 +161,9 @@ export class TreeStage {
       for (const part of ["clash", "clash-label"]) this.refs.delete(`${part}:${id}`);
     }
     this.clashes = clashes;
+    for (const { from, to } of this.layout?.links ?? []) {
+      if (!layout.links.some((link) => link.from === from && link.to === to)) this.refs.delete(`link:${linkId(from, to)}`);
+    }
     this.layout = layout;
     this.cards = cards;
     const present = new Set(cards.map((card) => card.id));
@@ -175,7 +176,7 @@ export class TreeStage {
       if (this.bodies.has(card.id)) continue;
       const place = layout.cards.get(card.id);
       if (!place) continue;
-      const parent = card.parentId ? this.bodies.get(card.parentId) : undefined;
+      const parent = place.ancestors[0] ? this.bodies.get(place.ancestors[0]) : undefined;
       const spawn = this.spawns.get(card.id);
       this.spawns.delete(card.id);
       const start: Point = first
@@ -184,6 +185,7 @@ export class TreeStage {
       this.bodies.set(card.id, {
         x: start.x,
         y: start.y,
+        across: place.width,
         height: place.height,
         opacity: first ? 1 : 0,
         scale: first ? 1 : 0.4,
@@ -192,7 +194,7 @@ export class TreeStage {
         grown: first ? 1 : 0,
         joined: first && card.joins ? 1 : 0,
         branch: place.lines.branch,
-        release: downLine(place),
+        release: place.lines.release,
       });
     }
     if (first) this.nextY = layout.nextReleaseY;
@@ -239,12 +241,18 @@ export class TreeStage {
 
   reveal(id: string) {
     const card = this.layout?.cards.get(id);
-    if (card) this.moveCamera(centerOnCard(card, this.cameraTarget ?? this.camera, this.viewport()));
+    const shown = card?.foldedInto ? this.layout?.cards.get(card.foldedInto) : card;
+    if (shown) this.moveCamera(centerOnCard(shown, this.cameraTarget ?? this.camera, this.viewport(), BOTTOM_INSET));
   }
 
-  /** Hands the keyboard back to a card without scrolling the canvas box. */
+  /** Whether the card is on the tree itself, not folded into another one. */
+  shows(id: string) {
+    return this.layout?.cards.get(id)?.foldedInto === null;
+  }
+
+  /** Hands the keyboard back to a card, or the one it is folded into, without scrolling the canvas box. */
   focusCard(id: string) {
-    this.part("card", id)?.querySelector<HTMLElement>("[data-work-open]")?.focus({ preventScroll: true });
+    this.part("card", this.layout?.cards.get(id)?.foldedInto ?? id)?.querySelector<HTMLElement>("[data-work-open]")?.focus({ preventScroll: true });
   }
 
   pan(dx: number, dy: number) {
@@ -368,9 +376,11 @@ export class TreeStage {
       const place = layout.cards.get(card.id);
       if (!body || !place) continue;
       const shown = place.foldedInto === null;
-      const rate = this.held === card.id ? 1 : k;
+      // Under the pointer a card does not ease, and neither do the parts of a frame.
+      const rate = this.held !== null && (this.held === card.id || this.held === place.frame) ? 1 : k;
       body.x = ease(body.x, place.x, 0.3, rate);
       body.y = ease(body.y, place.y, 0.3, rate);
+      body.across = ease(body.across, place.width, 0.3);
       body.height = ease(body.height, place.height, 0.3);
       body.scale = ease(body.scale, shown ? 1 : 0.1, 0.005);
       body.opacity = ease(body.opacity, shown ? (card.dimmed ? 0.16 : 1) : 0, 0.005);
@@ -378,12 +388,12 @@ export class TreeStage {
       body.width = ease(body.width, card.lineWidth, 0.02);
       body.grown = advance(body.grown, 1);
       body.joined = advance(body.joined, card.joins ? 1 : 0);
-      // Under the pointer the cards do not ease either.
       const lineRate = this.held === null ? k : 1;
       body.branch = bend(body.branch, place.lines.branch, lineRate);
-      body.release = bend(body.release, downLine(place), lineRate);
+      body.release = bend(body.release, place.lines.release, lineRate);
     }
     for (const card of this.cards) this.draw(card, layout);
+    this.drawLinks();
     this.drawClashes();
     this.drawPull();
     return moving;
@@ -396,19 +406,17 @@ export class TreeStage {
     const element = this.part("card", card.id);
     if (element) {
       element.style.transform = `translate(${body.x}px, ${body.y}px) scale(${body.scale})`;
+      element.style.width = `${body.across}px`;
       element.style.height = `${body.height}px`;
       element.style.opacity = String(body.opacity);
       element.style.visibility = gone ? "hidden" : "";
-      // A dragged branch passes over the cards it crosses.
-      const raised =
-        this.raised !== null && (this.raised === card.id || !!layout.cards.get(card.id)?.ancestors.includes(this.raised));
-      element.style.zIndex = raised ? "1" : "";
+      // A card that was dragged passes over the others, and so does a frame with its parts.
+      const place = layout.cards.get(card.id);
+      const above = this.raised === card.id || layout.open === card.id || !!place?.frame;
+      element.style.zIndex = above ? "1" : "";
     }
-    const top = { x: body.x + M.cardWidth / 2, y: body.y };
-    const parent = card.parentId ? this.bodies.get(card.parentId) : undefined;
-    const source = parent
-      ? { x: parent.x + M.cardWidth / 2, y: parent.y + parent.height }
-      : { x: 0, y: M.rootHeight };
+    const top = { x: body.x + body.across / 2, y: body.y };
+    const source = { x: 0, y: M.rootHeight };
     const branch = this.part("branch", card.id);
     if (branch) {
       branch.setAttribute("d", linePath([source, ...body.branch, top]));
@@ -439,16 +447,23 @@ export class TreeStage {
       const solid = card.joins === "solid";
       release.setAttribute("opacity", String(shown ? body.opacity * (solid ? 1 : 0.22 * body.joined) : 0));
       if (shown) {
-        const joinedBy = layout.cards.get(card.id)?.joinedBy;
-        const into = joinedBy ? this.bodies.get(joinedBy) : undefined;
-        const end = into ? { x: into.x + M.cardWidth / 2, y: into.y } : { x: 0, y: this.nextY };
-        const points = [{ x: top.x, y: body.y + body.height }, ...body.release, end];
+        const points = [{ x: top.x, y: body.y + body.height }, ...body.release, { x: 0, y: this.nextY }];
         release.setAttribute("d", linePath(points));
         const length = Math.max(1, lineLength(points));
         release.setAttribute("stroke-width", String(solid ? body.width : 2));
         release.setAttribute("stroke-dasharray", solid ? "1 1" : `${LOOSE_DASH / length} ${LOOSE_GAP / length}`);
         release.setAttribute("stroke-dashoffset", String(solid ? 1 - smooth(body.joined) : 0));
       }
+    }
+  }
+
+  private drawLinks() {
+    for (const { from, to } of this.layout?.links ?? []) {
+      const [a, b] = [this.bodies.get(from), this.bodies.get(to)];
+      const line = this.part("link", linkId(from, to));
+      if (!a || !b || !line) continue;
+      line.setAttribute("d", linePath([{ x: a.x + a.across / 2, y: a.y + a.height }, { x: b.x + b.across / 2, y: b.y }]));
+      line.setAttribute("opacity", String(Math.min(a.opacity, b.opacity)));
     }
   }
 
@@ -484,7 +499,7 @@ export class TreeStage {
     const from = this.pull && this.bodies.get(this.pull.from);
     line.setAttribute("opacity", from ? "1" : "0");
     if (from && this.pull) {
-      line.setAttribute("d", linePath([{ x: from.x + M.cardWidth / 2, y: from.y + from.height }, this.pull.to]));
+      line.setAttribute("d", linePath([{ x: from.x + from.across / 2, y: from.y + from.height }, this.pull.to]));
     }
   }
 

@@ -65,10 +65,6 @@
     "no_agent": "에이전트 없음"
   },
   "card": {
-    "fold": "가지 접기",
-    "unfold": "가지 펼치기",
-    "sub_tasks": "하위 태스크: {{count}}",
-    "waiting_inside": "나를 기다림: {{total}}개 중 {{waiting}}개",
     "no_messages": "아직 메시지가 없습니다",
     "stop": "중지",
     "stop_note": "에이전트가 멈춥니다. 나중에 카드에서 다시 시작할 수 있습니다.",
@@ -224,7 +220,8 @@
       "over_limit": "풀 리퀘스트는 최대 {{max}}개까지 묶을 수 있습니다.",
       "failed": "작업하지 못했습니다. 바뀐 것은 없습니다.",
       "unclear": "완료되었는지 확인하지 못했습니다. 다시 시도하기 전에 트리를 확인하세요."
-    }
+    },
+    "no_card": "카드 없음: {{names}}"
   },
   "clash": {
     "lines": "같은 줄: {{file}}",
@@ -354,5 +351,22 @@
     "close": "{{issue}} 취소",
     "failed": "실패했습니다. 생성된 하위 태스크 수는 {{made}}개입니다.",
     "task": "별도 브랜치에서 {{issue}}의 독립 버전을 구현하세요. 검토를 위해 이 하위 태스크에 연결된 풀 리퀘스트를 열고 병합하지 마세요."
+  },
+  "parts": {
+    "done": "완료 {{done}}/{{total}}",
+    "close": "접기",
+    "close_named": "{{title}} 접기",
+    "take_out_title": "공유 PR #{{number}}에서 {{name}}을(를) 빼낼까요?",
+    "take_out_about": "공유 PR #{{number}}은(는) 닫히고 나머지는 새 PR로 묶입니다. 커밋은 사라지지 않습니다.",
+    "stays": "함께 유지: {{names}}",
+    "taken_out": "{{name}}을(를) 빼냈습니다. 나머지는 공유 PR #{{number}}에 있습니다",
+    "rest_apart": "공유 PR #{{number}}은(는) 나눴지만 나머지를 다시 묶지 못했습니다. {{problem}}"
+  },
+  "steps": {
+    "title": "단계",
+    "done": "완료",
+    "now": "진행 중",
+    "next": "다음",
+    "count": "단계: {{done}}/{{total}}"
   }
 }

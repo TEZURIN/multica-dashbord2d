@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
   return {
     nav,
     tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0 },
-    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn() },
+    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -187,14 +187,17 @@ async function renderPage() {
 
 beforeEach(() => {
   h.nav.path = "/acme/work";
-  h.tree = { nodes: [node(1), node(2, {}, { parent_issue_id: "i1" }), node(3)], hidden: 0, releases: undefined, shared: [], sharedOf: undefined, clashes: [], unchecked: 0 };
+  h.tree = { nodes: [node(1), node(2), node(3)], hidden: 0, releases: undefined, shared: [], sharedOf: undefined, clashes: [], unchecked: 0 };
   for (const method of Object.values(h.api)) method.mockReset();
   h.api.listWorkRuns.mockResolvedValue({ computers: [], runs: [] });
+  h.api.getIssue.mockImplementation(async (id: string) => ({ id, description: null }));
+  h.api.listTasksByIssue.mockResolvedValue([]);
+  h.api.listTaskMessages.mockResolvedValue([]);
   h.create.mockReset();
   h.comment.mockReset();
   h.update.mockReset();
   h.create.mockImplementation(async (data: { title: string }) => issue(90, { title: data.title }));
-  useWorkTreeStore.setState({ folded: [], offsets: {}, agentId: null, seenByUser: {} });
+  useWorkTreeStore.setState({ offsets: {}, agentId: null, seenByUser: {} });
   // A canvas large enough to show the small test tree at full size.
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1200);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(1000);
@@ -280,15 +283,6 @@ describe("while the viewer was away", () => {
 });
 
 describe("the tree", () => {
-  it("folds sub-issues into their task and says how many", async () => {
-    await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Fold the branch" }));
-    expect(within(card(1)).getByText("Sub-issues: 1")).toBeInTheDocument();
-    expect(card(2)).toHaveAttribute("inert");
-    await waitFor(() => expect(card(2).style.visibility).toBe("hidden"));
-    expect(h.nav.path).toBe("/acme/work");
-  });
-
   it("dims what the search does not match", async () => {
     await renderPage();
     fireEvent.change(screen.getByRole("searchbox", { name: "Find an issue" }), { target: { value: "mul-3" } });
@@ -303,8 +297,8 @@ describe("the tree", () => {
     fireEvent.pointerUp(title(1), { pointerId: 1, clientX: 150, clientY: 130 });
     fireEvent.click(title(1), { detail: 1 });
     expect(useWorkTreeStore.getState().offsets).toEqual({ i1: { x: 50, y: 30 } });
-    // The dropped branch stays above its neighbours.
-    await waitFor(() => expect(card(2).style.zIndex).toBe("1"));
+    // The dropped card stays above its neighbours.
+    await waitFor(() => expect(card(1).style.zIndex).toBe("1"));
     expect(card(3).style.zIndex).toBe("");
 
     fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
@@ -320,6 +314,129 @@ describe("the tree", () => {
     expect(screen.getByText("Releases are not loaded")).toBeInTheDocument();
     expect(screen.getByText("Merged: 1")).toBeInTheDocument();
     expect(screen.getByText("Showing the newest 1 of 13 open issues")).toBeInTheDocument();
+  });
+});
+
+describe("a task with parts", () => {
+  const child = { parent_issue_id: "i1" };
+  const isFrame = () => card(1).hasAttribute("data-work-frame");
+  beforeEach(() => {
+    h.tree.nodes = [
+      node(1),
+      node(2, { finished: true, state: { kind: "done", tone: "ok" } }, { ...child, stage: 1 }),
+      node(3, { waits: true, state: { kind: "question", tone: "ask" } }, { ...child, stage: 2 }),
+      node(4, { proposed: true }, child),
+      node(5, {}, { parent_issue_id: "i3" }),
+      node(6),
+    ];
+  });
+
+  it("is one card that says how far it is and what needs attention first", async () => {
+    await renderPage();
+    expect(card(1)).toHaveTextContent("Done 1 of 2");
+    expect(card(1)).toHaveTextContent("Waiting for an answer");
+    expect(card(1).querySelectorAll("[data-work-map] circle")).toHaveLength(3);
+    expect(title(1)).toHaveAttribute("aria-expanded", "false");
+    for (const part of [2, 3, 4, 5]) expect(card(part)).toHaveAttribute("inert");
+    await waitFor(() => expect(card(3).style.visibility).toBe("hidden"));
+  });
+
+  it("opens in place, shows its parts, and closes again", async () => {
+    await renderPage();
+    fireEvent.click(title(1), { detail: 1 });
+    expect(isFrame()).toBe(true);
+    expect(h.nav.path).toBe("/acme/work");
+    const collapse = screen.getByRole("button", { name: "Collapse Task 1" });
+    expect(collapse).toHaveFocus();
+    expect(card(3)).not.toHaveAttribute("inert");
+    // A part with sub-issues of its own is a card here, not another frame.
+    expect(card(3)).toHaveTextContent("Done 0 of 1");
+    expect(card(5)).toHaveAttribute("inert");
+    fireEvent.click(title(3), { detail: 0 });
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-3");
+    expect(isFrame()).toBe(true);
+
+    fireEvent.click(collapse);
+    expect(isFrame()).toBe(false);
+    expect(card(3)).toHaveAttribute("inert");
+    expect(title(1)).toHaveFocus();
+  });
+
+  it("leads to its own chat by its name, and closes on Escape after the chat", async () => {
+    await renderPage();
+    fireEvent.click(title(1), { detail: 0 });
+    fireEvent.click(card(1), { detail: 1 });
+    expect(h.nav.path).toBe("/acme/work");
+    fireEvent.click(title(1), { detail: 0 });
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-1");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(h.nav.path).toBe("/acme/work");
+    expect(isFrame()).toBe(true);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(isFrame()).toBe(false);
+  });
+
+  it("opens by itself for a part that is asked for", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Waiting for me: 1" }));
+    await waitFor(() => expect(isFrame()).toBe(true));
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-3");
+  });
+
+  it("moves as a whole when a part is dragged", async () => {
+    await renderPage();
+    fireEvent.click(title(1), { detail: 0 });
+    fireEvent.pointerDown(title(3), { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(title(3), { pointerId: 1, clientX: 150, clientY: 130 });
+    fireEvent.pointerUp(title(3), { pointerId: 1, clientX: 150, clientY: 130 });
+    expect(Object.keys(useWorkTreeStore.getState().offsets)).toEqual(["i1"]);
+  });
+
+  it("adds a sub-issue to a part when its line ends between the parts", async () => {
+    await renderPage();
+    fireEvent.click(title(1), { detail: 0 });
+    document.elementFromPoint = () => card(1);
+    const port = screen.getByRole("button", { name: "Add a sub-issue to Task 3" });
+    fireEvent.pointerDown(port, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(port, { pointerId: 1, clientX: 140, clientY: 220 });
+    fireEvent.pointerUp(port, { pointerId: 1, clientX: 140, clientY: 220 });
+    Reflect.deleteProperty(document, "elementFromPoint");
+    expect(screen.getByRole("dialog", { name: "Sub-issue of MUL-3" })).toBeInTheDocument();
+  });
+});
+
+describe("steps", () => {
+  const open = async () => {
+    await renderPage();
+    fireEvent.click(title(1), { detail: 0 });
+  };
+  const steps = () => screen.findByRole("region", { name: "Steps" });
+
+  it("shows the list the agent keeps", async () => {
+    const taskId = "11111111-1111-4111-8111-111111111111";
+    h.api.listTasksByIssue.mockResolvedValue([
+      { id: taskId, issue_id: "i1", agent_id: "agent-1", status: "completed", started_at: "2026-12-30T10:00:00Z", completed_at: "2026-12-30T11:00:00Z" },
+    ]);
+    h.api.listTaskMessages.mockResolvedValue([
+      {
+        task_id: taskId, seq: 1, type: "tool_use", tool: "TodoWrite",
+        input: { todos: [{ content: "Read the code", status: "completed" }, { content: "Write the fix", status: "in_progress" }] },
+      },
+    ]);
+    await open();
+    const region = await steps();
+    expect(within(region).getByRole("button", { name: "Steps: 1 of 2" })).toHaveAttribute("aria-expanded", "true");
+    // The run is over, so nothing is under way.
+    expect(within(region).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Done: Read the code", "Next: Write the fix"]);
+  });
+
+  it("falls back to the checklist of the issue, and shows nothing without one", async () => {
+    h.api.getIssue.mockImplementation(async (id: string) => ({ id, description: id === "i1" ? "- [x] One\n- [ ] Two" : "Just text" }));
+    await open();
+    expect(await steps()).toHaveTextContent("Steps: 1 of 2");
+    fireEvent.click(title(3), { detail: 0 });
+    await waitFor(() => expect(h.api.getIssue.mock.calls.some(([id]) => id === "i3")).toBe(true));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Steps" })).toBeNull());
   });
 });
 
@@ -813,7 +930,7 @@ describe("shared pull requests", () => {
     fireEvent.pointerUp(port, { pointerId: 1, clientX: 60, clientY: 90 });
     return text;
   };
-  const sharedCard = () => document.querySelector<HTMLElement>("[data-work-shared]")!;
+  const sharedCard = () => document.querySelector<HTMLElement>(`[data-work-card="s-20"]`)!;
   afterEach(() => void Reflect.deleteProperty(document, "elementFromPoint"));
   beforeEach(() => {
     h.tree.sharedOf = new Map();
@@ -860,6 +977,12 @@ describe("shared pull requests", () => {
     h.api.changeWorkShared.mockResolvedValue(undefined);
     await renderPage();
     expect(sharedCard()).toHaveTextContent("Inside: Task 1, Task 2 · you cannot see: 1");
+    expect(card(1)).toHaveAttribute("inert");
+    fireEvent.click(screen.getByRole("button", { name: "Shared PR #20" }), { detail: 1 });
+    expect(sharedCard()).toHaveAttribute("data-work-frame");
+    expect(card(1)).not.toHaveAttribute("inert");
+    // Not all of it is known, so it can only be split as a whole.
+    expect(within(card(1)).queryByRole("button", { name: "Take out" })).toBeNull();
     expect(within(card(1)).queryByRole("button", { name: "Merge" })).toBeNull();
 
     // A line from a card inside stands for the whole.
@@ -883,12 +1006,58 @@ describe("shared pull requests", () => {
     await waitFor(() => expect(h.api.changeWorkShared).toHaveBeenLastCalledWith("s-20", "split"));
   });
 
+  describe("taking a part out", () => {
+    const openShared = async (count: number) => {
+      const made = sharedNode({ hidden_count: 0 });
+      made.shared.sources = [7, 8, 9].slice(0, count).map((n) => ({ ...made.shared.sources[0]!, pull_request_id: `pr-${n}`, number: n, issue_ids: [`i${n - 6}`] }));
+      made.cardIds = ["i1", "i2", "i3"].slice(0, count);
+      h.tree.shared = [made];
+      h.api.changeWorkShared.mockResolvedValue(undefined);
+      await renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Shared PR #20" }), { detail: 1 });
+      fireEvent.click(within(card(2)).getByRole("button", { name: "Take out" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(dialog).toHaveTextContent("Take MUL-2 out of shared PR #20?");
+      expect(h.api.changeWorkShared).not.toHaveBeenCalled();
+      return dialog;
+    };
+
+    it("combines the rest again", async () => {
+      h.api.combineWork.mockResolvedValue({ id: "s-21", number: 21 });
+      const dialog = await openShared(3);
+      expect(dialog).toHaveTextContent("Stays together: #7, #9");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Take out" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(h.api.changeWorkShared).toHaveBeenCalledExactlyOnceWith("s-20", "split");
+      expect(h.api.combineWork).toHaveBeenCalledExactlyOnceWith(["pr-7", "pr-9"]);
+    });
+
+    it("only splits it when one pull request would be left", async () => {
+      const dialog = await openShared(2);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Take out" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(h.api.combineWork).not.toHaveBeenCalled();
+    });
+
+    it("says that it is split when the rest does not go together, and does not split twice", async () => {
+      h.api.combineWork.mockRejectedValueOnce(refusal("conflict", { details: ["#9"] })).mockResolvedValue({ id: "s-21", number: 21 });
+      const dialog = await openShared(3);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Take out" }));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("Shared PR #20 is split, but the rest could not be combined again. #9 conflicts");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Combine" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(h.api.changeWorkShared).toHaveBeenCalledOnce();
+      expect(h.api.combineWork).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("assembles a task with its sub-issues", async () => {
     const child = node(2, { pullRequests: [summary(8, 2)] });
     child.issue.parent_issue_id = "i1";
     h.tree.nodes = [node(1, { pullRequests: [summary(7, 1)] }), child, node(3)];
     await renderPage();
     expect(within(card(3)).queryByRole("button", { name: "Assemble" })).toBeNull();
+    fireEvent.click(title(1), { detail: 0 });
     fireEvent.click(within(card(1)).getByRole("button", { name: "Assemble" }));
     expect((await screen.findAllByRole("listitem")).map((item) => item.textContent)).toEqual(["#7 Change 7", "#8 Change 8"]);
   });
@@ -941,10 +1110,9 @@ describe("clashes", () => {
     await waitFor(() => expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["#7 Change 7", "#9 Change 9"]));
   });
 
-  it("shows no line inside a folded branch, and says what was not checked", async () => {
+  it("shows no line inside a closed card, and says what was not checked", async () => {
     h.tree.nodes = [node(1, { pullRequests: [summary(7, 1)] }), node(2, { pullRequests: [summary(9, 2)] }, { parent_issue_id: "i1" })];
     h.tree.unchecked = 4;
-    useWorkTreeStore.setState({ folded: ["i1"] });
     await renderPage();
     expect(label()).not.toBeVisible();
     expect(screen.getByText("Not checked for overlaps: 4")).toBeVisible();
@@ -973,6 +1141,7 @@ describe("splitting a task", () => {
       if (id === "i2") throw new Error("no");
     });
     await renderPage();
+    fireEvent.click(title(1), { detail: 0 });
     expect(within(card(1)).queryByRole("button", { name: "Split" })).toBeNull();
     expect(card(4).querySelector("[data-work-port]")).toBeNull();
     fireEvent.click(within(card(4)).getByRole("button", { name: "Remove" }));
@@ -1005,6 +1174,7 @@ describe("variant selection", () => {
     });
     h.api.workRunPicture.mockResolvedValue({ arrayBuffer: async () => Uint8Array.of(255, 216, 255).buffer });
     await renderPage();
+    fireEvent.click(title(1), { detail: 0 });
     fireEvent.click(within(card(1)).getByRole("button", { name: "Split" }));
     fireEvent.click(await screen.findByRole("button", { name: "Two variants" }));
     fireEvent.click(await screen.findByRole("button", { name: "MUL-2" }));

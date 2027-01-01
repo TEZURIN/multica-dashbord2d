@@ -65,10 +65,6 @@
     "no_agent": "No agent"
   },
   "card": {
-    "fold": "Fold the branch",
-    "unfold": "Unfold the branch",
-    "sub_tasks": "Sub-issues: {{count}}",
-    "waiting_inside": "Waiting for you: {{waiting}} of {{total}}",
     "no_messages": "No messages yet",
     "stop": "Stop",
     "stop_note": "The agent stops. You can resume it from the card later.",
@@ -224,7 +220,8 @@
       "over_limit": "At most {{max}} pull requests can be combined.",
       "failed": "That did not work. Nothing was changed.",
       "unclear": "It is not clear whether that worked. Look at the tree before you try again."
-    }
+    },
+    "no_card": "without a card: {{names}}"
   },
   "clash": {
     "lines": "Same lines: {{file}}",
@@ -354,5 +351,22 @@
     "close": "Cancel {{issue}}",
     "failed": "Could not finish. Sub-issues created here so far — {{made}}.",
     "task": "Implement an independent version of {{issue}} on your own branch. Open a pull request linked to this sub-issue for review. Do not merge."
+  },
+  "parts": {
+    "done": "Done {{done}} of {{total}}",
+    "close": "Collapse",
+    "close_named": "Collapse {{title}}",
+    "take_out_title": "Take {{name}} out of shared PR #{{number}}?",
+    "take_out_about": "Shared PR #{{number}} is closed and the rest is combined into a new one. No commit is lost.",
+    "stays": "Stays together: {{names}}",
+    "taken_out": "{{name}} is out. The rest is in shared PR #{{number}}",
+    "rest_apart": "Shared PR #{{number}} is split, but the rest could not be combined again. {{problem}}"
+  },
+  "steps": {
+    "title": "Steps",
+    "done": "Done",
+    "now": "Now",
+    "next": "Next",
+    "count": "Steps: {{done}} of {{total}}"
   }
 }

@@ -1,11 +1,17 @@
 import { useCallback, useMemo } from "react";
-import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { agentTaskSnapshotOptions } from "@multica/core/agents";
 import { issuePullRequestSummariesOptions, issuePullRequestsOptions } from "@multica/core/github/queries";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { inboxListOptions } from "@multica/core/inbox/queries";
 import { useIssueStatuses } from "@multica/core/issue-statuses/hooks";
-import { issueTasksOptions, issueTimelineOptions, sidebarIssuesOptions } from "@multica/core/issues/queries";
+import {
+  childIssueProgressOptions,
+  childrenByParentsOptions,
+  issueTasksOptions,
+  issueTimelineOptions,
+  sidebarIssuesOptions,
+} from "@multica/core/issues/queries";
 import { issueStatusCategory } from "@multica/core/issues";
 import { issueUnreadOptions } from "@multica/core/issues/unread";
 import { useCurrentMember } from "@multica/core/permissions";
@@ -27,6 +33,7 @@ import {
   isProposal,
   lastMessage,
   openSharedOf,
+  partOrder,
   waitsForViewer,
   workCardState,
   workClashesOptions,
@@ -34,6 +41,7 @@ import {
   workSharedOptions,
   workSharedState,
   type CardClash,
+  type TreeCardInput,
   type WorkCardState,
 } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
@@ -108,6 +116,19 @@ function groupByIssue<T>(items: readonly T[], issueId: (item: T) => string | nul
   return groups;
 }
 
+/** The cards as the layout takes them: what each is inside, and what it comes after. */
+export function treeInputs(nodes: readonly Pick<WorkNode, "issue">[], shared: readonly SharedNode[]): TreeCardInput[] {
+  const after = new Map(
+    [...groupByIssue(nodes, ({ issue }) => issue.parent_issue_id).values()].flatMap((parts) => [
+      ...partOrder(parts.map(({ issue }) => issue)),
+    ]),
+  );
+  return [
+    ...nodes.map(({ issue: { id, parent_issue_id: parentId } }) => ({ id, parentId, after: after.get(id) })),
+    ...shared.map(({ shared: { id }, cardIds }) => ({ id, parentId: null, sourceIds: cardIds, after: cardIds })),
+  ];
+}
+
 const dataOf = <T,>(results: UseQueryResult<T>[]) => results.map((result) => result.data);
 
 /**
@@ -174,7 +195,7 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
     [releases],
   );
 
-  const issues = useMemo(() => {
+  const onTree = useMemo(() => {
     const openIssues = open.data?.issues ?? EMPTY;
     const parents = new Set(openIssues.map((issue) => issue.parent_issue_id));
     const since = Date.now() - FINISHED_DAYS * 86_400_000;
@@ -186,9 +207,31 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
       (issue) => parents.has(issue.id) || (Date.parse(issue.updated_at) > since && !isOut(issue.id)),
     );
     const byId = new Map([...recent, ...openIssues].map((issue) => [issue.id, issue]));
+    return [...byId.values()];
+  }, [open.data, finished.data, summaries, released]);
+
+  // A task is shown with every part it has, also those finished long ago.
+  const client = useQueryClient();
+  const { data: progress } = useQuery(childIssueProgressOptions(wsId));
+  const partial = useMemo(() => {
+    const here = new Map<string, number>();
+    for (const { parent_issue_id: id } of onTree) if (id) here.set(id, (here.get(id) ?? 0) + 1);
+    return onTree.flatMap(({ id }) => ((progress?.get(id)?.total ?? 0) > (here.get(id) ?? 0) ? [id] : [])).sort();
+  }, [onTree, progress]);
+  const { data: parts } = useQuery({
+    ...childrenByParentsOptions(wsId, partial, client),
+    placeholderData: (previous) => previous,
+  });
+  const issues = useMemo(() => {
+    const byId = new Map(onTree.map((issue) => [issue.id, issue]));
+    for (const id of partial) {
+      for (const part of parts?.get(id) ?? EMPTY) {
+        if (!byId.has(part.id) && issueStatusCategory(part) !== "closed") byId.set(part.id, part);
+      }
+    }
     // Oldest first, so a new task joins at the end and nothing else moves.
     return [...byId.values()].sort((a, b) => a.number - b.number);
-  }, [open.data, finished.data, summaries, released]);
+  }, [onTree, partial, parts]);
 
   const withOpenPullRequest = useMemo(
     () =>

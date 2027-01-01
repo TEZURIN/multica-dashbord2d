@@ -65,10 +65,6 @@
     "no_agent": "没有智能体"
   },
   "card": {
-    "fold": "收起分支",
-    "unfold": "展开分支",
-    "sub_tasks": "子任务：{{count}}",
-    "waiting_inside": "等你处理：{{waiting}}/{{total}}",
     "no_messages": "还没有消息",
     "stop": "停止",
     "stop_note": "智能体会停止。之后可以在卡片上继续。",
@@ -224,7 +220,8 @@
       "over_limit": "最多可以组合 {{max}} 个 PR。",
       "failed": "操作未成功，没有任何改动。",
       "unclear": "无法确认是否成功。请先查看树状图，再决定是否重试。"
-    }
+    },
+    "no_card": "没有卡片：{{names}}"
   },
   "clash": {
     "lines": "相同的行：{{file}}",
@@ -354,5 +351,22 @@
     "close": "取消 {{issue}}",
     "failed": "操作失败。已创建的子任务数为 {{made}}。",
     "task": "在独立分支上实现 {{issue}} 的另一个方案，创建关联此子任务的拉取请求以供审核。请勿合并。"
+  },
+  "parts": {
+    "done": "已完成 {{done}}/{{total}}",
+    "close": "收起",
+    "close_named": "收起 {{title}}",
+    "take_out_title": "将 {{name}} 移出共享 PR #{{number}}？",
+    "take_out_about": "共享 PR #{{number}} 会关闭，其余部分会组合成一个新的 PR。不会丢失任何提交。",
+    "stays": "仍在一起：{{names}}",
+    "taken_out": "{{name}} 已移出。其余部分在共享 PR #{{number}} 中",
+    "rest_apart": "共享 PR #{{number}} 已拆分，但其余部分无法重新组合。{{problem}}"
+  },
+  "steps": {
+    "title": "步骤",
+    "done": "已完成",
+    "now": "进行中",
+    "next": "接下来",
+    "count": "步骤：{{done}}/{{total}}"
   }
 }

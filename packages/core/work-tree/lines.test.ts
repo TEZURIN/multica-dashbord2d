@@ -23,31 +23,18 @@ function randomTree(seed: number, size: number): TreeCardInput[] {
 
 /** Every drawn line as "card: line" when it runs behind a card it does not connect. */
 function linesBehindCards(layout: TreeLayout): string[] {
-  const obstacles = new LineObstacles(
-    layout.visible.map((id) => {
-      const { x, y, height } = layout.cards.get(id)!;
-      return { id, x, y, height, width: M.cardWidth };
-    }),
-  );
-  const middle = (id: string) => layout.cards.get(id)!.x + M.cardWidth / 2;
+  const top = layout.visible.filter((id) => layout.cards.get(id)!.frame === null);
+  const obstacles = new LineObstacles(top.map((id) => layout.cards.get(id)!));
   const behind: string[] = [];
   const check = (name: string, points: LinePoint[], ends: string[]) => {
     const box = obstacles.hit(points, new Set(ends));
     if (box) behind.push(`${name} behind ${box.id}`);
   };
-  for (const id of layout.visible) {
-    const card = layout.cards.get(id)!;
-    const parent = card.ancestors[0];
-    const above = parent ? layout.cards.get(parent)! : null;
-    const start = above ? { x: middle(parent!), y: above.y + above.height } : { x: 0, y: M.rootHeight };
-    const foot = { x: middle(id), y: card.y + card.height };
-    check(`${id} branch`, [start, ...card.lines.branch, { x: middle(id), y: card.y }], parent ? [id, parent] : [id]);
-    if (card.joinedBy) {
-      const join = layout.cards.get(card.joinedBy)!;
-      check(`${id} join`, [foot, ...card.lines.join, { x: middle(join.id), y: join.y }], [id, join.id]);
-    } else if (!card.descendants.some((other) => layout.cards.get(other)!.foldedInto === null)) {
-      check(`${id} release`, [foot, ...card.lines.release, { x: 0, y: layout.nextReleaseY }], [id]);
-    }
+  for (const id of top) {
+    const { x, y, width, height, lines } = layout.cards.get(id)!;
+    const middle = x + width / 2;
+    check(`${id} branch`, [{ x: 0, y: M.rootHeight }, ...lines.branch, { x: middle, y }], [id]);
+    check(`${id} release`, [{ x: middle, y: y + height }, ...lines.release, { x: 0, y: layout.nextReleaseY }], [id]);
   }
   return behind;
 }
@@ -64,9 +51,12 @@ describe("lines of the tidy tree", () => {
     expect(layout.cards.get("c0")!.lines.branch).toEqual([]);
   });
 
-  it("stay free with folded branches", () => {
+  it("stay free around an open card", () => {
     const cards = randomTree(11, 80);
-    expect(linesBehindCards(layoutWorkTree({ cards, folded: new Set(["c0", "c4", "c9"]) }))).toEqual([]);
+    const open = cards.find(({ id, parentId }) => parentId === null && cards.some((other) => other.parentId === id))!.id;
+    const layout = layoutWorkTree({ cards, open });
+    expect(layout.open).toBe(open);
+    expect(linesBehindCards(layout)).toEqual([]);
   });
 
   it("never turn upwards", () => {
@@ -81,42 +71,22 @@ describe("lines of the tidy tree", () => {
 
 describe("lines around moved cards", () => {
   it("go around a card dropped onto them", () => {
-    const cards: TreeCardInput[] = [
-      { id: "a", parentId: null },
-      { id: "a1", parentId: "a" },
-      { id: "b", parentId: null },
-    ];
+    const cards: TreeCardInput[] = [{ id: "a", parentId: null }, { id: "b", parentId: null }];
     const tidy = layoutWorkTree({ cards });
-    const a1 = tidy.cards.get("a1")!;
-    const b = tidy.cards.get("b")!;
-    // `b` lands between `a1` and the next release, with a1 pushed down to make room.
+    const [a, b] = [tidy.cards.get("a")!, tidy.cards.get("b")!];
+    // `b` lands between the last release and `a`, which is pushed down to make room.
     const offsets: Record<string, TreeOffset> = {
-      a1: { x: 0, y: 300 },
-      b: { x: a1.x - b.x, y: a1.y - b.y + 20 },
+      a: { x: -a.x - a.width / 2, y: 500 },
+      b: { x: -b.x - b.width / 2, y: 100 },
     };
     const moved = layoutWorkTree({ cards, offsets });
-    expect(moved.cards.get("a1")!.lines.branch.length).toBeGreaterThan(0);
+    expect(moved.cards.get("a")!.lines.branch.length).toBeGreaterThan(0);
     expect(linesBehindCards(moved)).toEqual([]);
   });
 
   it("keep the suggested way when nothing else is free", () => {
     const wall = Array.from({ length: 60 }, (_, i) => ({ id: `w${i}`, x: (i - 30) * 240, y: 100, width: 240, height: 100 }));
     expect(routeAround({ x: 1, y: 0 }, { x: 1, y: 300 }, [], new LineObstacles(wall), new Set())).toEqual([]);
-  });
-});
-
-describe("shared cards", () => {
-  it("get lines from their sources past the cards between them", () => {
-    const cards: TreeCardInput[] = [
-      { id: "a", parentId: null },
-      { id: "a1", parentId: "a" },
-      { id: "a2", parentId: "a" },
-      { id: "b", parentId: null },
-      { id: "pr", parentId: null, sourceIds: ["a", "b"] },
-    ];
-    const layout = layoutWorkTree({ cards });
-    expect(layout.cards.get("a")!.joinedBy).toBe("pr");
-    expect(linesBehindCards(layout)).toEqual([]);
   });
 });
 
