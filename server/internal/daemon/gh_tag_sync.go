@@ -21,14 +21,24 @@ const (
 	// ghTagMaxCommits is how many commits between two tags are looked through.
 	// What a longer stretch holds is reported as unknown.
 	ghTagMaxCommits = 500
+	// ghTagMaxPullPages is how many pages of 100 merged pull requests are read.
+	// Contents that would take more are reported as unknown.
+	ghTagMaxPullPages = 10
 )
+
+// ghTagContentsVersion tells the server how the contents of tags are read. The
+// server takes only the current way for known and asks again for the others.
+// Keep it equal to workTagContentsVersion in internal/handler.
+const ghTagContentsVersion = 2
 
 // versionTagRe is what counts as a release: "v1.4", "0.1.4.2.2", "2.0-rc.1".
 var versionTagRe = regexp.MustCompile(`^[vV]?\d+(\.\d+)+([-+.][0-9A-Za-z.+-]+)?$`)
 
 const ghTagsQuery = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){refs(refPrefix:"refs/tags/",first:50,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}){nodes{name target{oid ... on Commit{committedDate} ... on Tag{tagger{date} target{oid ... on Commit{committedDate}}}}}}}}`
 
-const ghTagCompareQuery = `query($owner:String!,$name:String!,$from:String!,$to:String!,$after:String){repository(owner:$owner,name:$name){ref(qualifiedName:$from){compare(headRef:$to){status aheadBy commits(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{oid associatedPullRequests(first:5){nodes{number state mergeCommit{oid} repository{nameWithOwner}}}}}}}}}`
+const ghTagCompareQuery = `query($owner:String!,$name:String!,$from:String!,$to:String!,$after:String){repository(owner:$owner,name:$name){ref(qualifiedName:$from){compare(headRef:$to){status aheadBy commits(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{oid committedDate}}}}}}`
+
+const ghMergedPullsQuery = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){pullRequests(states:MERGED,first:100,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{number updatedAt mergeCommit{oid}}}}}`
 
 // ghQueryFunc runs one GraphQL query and decodes its data into out.
 type ghQueryFunc func(ctx context.Context, query string, vars map[string]string, out any) error
@@ -167,6 +177,7 @@ func readGitHubTags(ctx context.Context, query ghQueryFunc, repo GitHubTagRepo) 
 			tags = append(tags, tag)
 		}
 	}
+	merged := &mergedPulls{query: query, repo: vars}
 	// The one after the last is only there to compare with.
 	for i := range min(len(tags), ghTagsKept) {
 		tag := tags[i]
@@ -180,7 +191,7 @@ func readGitHubTags(ctx context.Context, query ghQueryFunc, repo GitHubTagRepo) 
 			continue
 		}
 		if tag.Previous != "" {
-			numbers, known, err := mergedBetweenTags(ctx, query, vars, tag.Previous, tag.Name)
+			numbers, known, err := mergedBetweenTags(ctx, query, vars, merged, tag.Previous, tag.Name)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -194,22 +205,83 @@ func readGitHubTags(ctx context.Context, query ghQueryFunc, repo GitHubTagRepo) 
 	return names, changed, nil
 }
 
+// mergedPulls reads the merged pull requests of a repository, the last updated
+// first, and only as far back as they are needed. The pull requests GitHub
+// associates with a commit will not do: for what went into a release branch
+// they name only the one that merged that branch.
+type mergedPulls struct {
+	query ghQueryFunc
+	repo  map[string]string
+	pages int
+	after string
+	// back is how far the pages read so far reach; done is when there are no more.
+	back time.Time
+	done bool
+	// numbers by the merge commit, which pull requests can share.
+	numbers map[string][]int32
+}
+
+// reach reads until every pull request merged since then is known. It reports
+// false when that is too far back.
+func (m *mergedPulls) reach(ctx context.Context, since time.Time) (bool, error) {
+	// A merged pull request was last updated when it was merged or later.
+	for !m.done && (m.pages == 0 || !m.back.Before(since)) {
+		if m.pages == ghTagMaxPullPages {
+			return false, nil
+		}
+		var page struct {
+			Repository *struct {
+				PullRequests struct {
+					PageInfo ghPageInfo `json:"pageInfo"`
+					Nodes    []struct {
+						Number      int32     `json:"number"`
+						UpdatedAt   time.Time `json:"updatedAt"`
+						MergeCommit *struct {
+							OID string `json:"oid"`
+						} `json:"mergeCommit"`
+					} `json:"nodes"`
+				} `json:"pullRequests"`
+			} `json:"repository"`
+		}
+		vars := map[string]string{"owner": m.repo["owner"], "name": m.repo["name"]}
+		if m.after != "" {
+			vars["after"] = m.after
+		}
+		if err := m.query(ctx, ghMergedPullsQuery, vars, &page); err != nil {
+			return false, err
+		}
+		if page.Repository == nil {
+			return false, errors.New("repository not found")
+		}
+		if m.numbers == nil {
+			m.numbers = map[string][]int32{}
+		}
+		for _, pr := range page.Repository.PullRequests.Nodes {
+			m.back = pr.UpdatedAt
+			if pr.MergeCommit != nil {
+				m.numbers[pr.MergeCommit.OID] = append(m.numbers[pr.MergeCommit.OID], pr.Number)
+			}
+		}
+		info := page.Repository.PullRequests.PageInfo
+		if info.HasNextPage && (info.EndCursor == "" || info.EndCursor == m.after) {
+			return false, errors.New("pull requests do not page on")
+		}
+		m.pages, m.after, m.done = m.pages+1, info.EndCursor, !info.HasNextPage
+	}
+	return true, nil
+}
+
+type ghPageInfo struct {
+	HasNextPage bool   `json:"hasNextPage"`
+	EndCursor   string `json:"endCursor"`
+}
+
 // mergedBetweenTags lists the pull requests whose merge is among the commits
 // one tag has on top of another. known is false when the tags are not in line,
 // or are too far apart to look through.
-func mergedBetweenTags(ctx context.Context, query ghQueryFunc, repo map[string]string, from, to string) (numbers []int32, known bool, err error) {
-	type pull struct {
-		Number      int32  `json:"number"`
-		State       string `json:"state"`
-		MergeCommit *struct {
-			OID string `json:"oid"`
-		} `json:"mergeCommit"`
-		Repository struct {
-			NameWithOwner string `json:"nameWithOwner"`
-		} `json:"repository"`
-	}
-	commits := map[string]bool{}
-	var pulls []pull
+func mergedBetweenTags(ctx context.Context, query ghQueryFunc, repo map[string]string, merged *mergedPulls, from, to string) (numbers []int32, known bool, err error) {
+	var commits []string
+	var oldest time.Time
 	vars := map[string]string{"owner": repo["owner"], "name": repo["name"], "from": "refs/tags/" + from, "to": "refs/tags/" + to}
 	for {
 		var page struct {
@@ -219,15 +291,10 @@ func mergedBetweenTags(ctx context.Context, query ghQueryFunc, repo map[string]s
 						Status  string `json:"status"`
 						AheadBy int    `json:"aheadBy"`
 						Commits struct {
-							PageInfo struct {
-								HasNextPage bool   `json:"hasNextPage"`
-								EndCursor   string `json:"endCursor"`
-							} `json:"pageInfo"`
-							Nodes []struct {
-								OID                    string `json:"oid"`
-								AssociatedPullRequests struct {
-									Nodes []pull `json:"nodes"`
-								} `json:"associatedPullRequests"`
+							PageInfo ghPageInfo `json:"pageInfo"`
+							Nodes    []struct {
+								OID           string    `json:"oid"`
+								CommittedDate time.Time `json:"committedDate"`
 							} `json:"nodes"`
 						} `json:"commits"`
 					} `json:"compare"`
@@ -248,8 +315,10 @@ func mergedBetweenTags(ctx context.Context, query ghQueryFunc, repo map[string]s
 			return nil, false, nil
 		}
 		for _, commit := range compare.Commits.Nodes {
-			commits[commit.OID] = true
-			pulls = append(pulls, commit.AssociatedPullRequests.Nodes...)
+			commits = append(commits, commit.OID)
+			if oldest.IsZero() || commit.CommittedDate.Before(oldest) {
+				oldest = commit.CommittedDate
+			}
 		}
 		info := compare.Commits.PageInfo
 		if !info.HasNextPage {
@@ -260,13 +329,13 @@ func mergedBetweenTags(ctx context.Context, query ghQueryFunc, repo map[string]s
 		}
 		vars["after"] = info.EndCursor
 	}
-	name := repo["owner"] + "/" + repo["name"]
-	for _, pr := range pulls {
-		// A commit is also associated with pull requests it only passed through,
-		// and with those of a fork.
-		if pr.State == "MERGED" && pr.MergeCommit != nil && commits[pr.MergeCommit.OID] && strings.EqualFold(pr.Repository.NameWithOwner, name) {
-			numbers = append(numbers, pr.Number)
-		}
+	// None was merged before its merge commit was made. The hour is for a commit
+	// made on a computer whose clock is ahead.
+	if ok, err := merged.reach(ctx, oldest.Add(-time.Hour)); err != nil || !ok {
+		return nil, false, err
+	}
+	for _, commit := range commits {
+		numbers = append(numbers, merged.numbers[commit]...)
 	}
 	slices.Sort(numbers)
 	return slices.Compact(numbers), true, nil
