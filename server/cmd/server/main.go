@@ -996,7 +996,7 @@ func main() {
 	if err := schedulerMgr.Register(scheduler.IssueWakeupJob(&service.IssueWakeupService{Tasks: taskSvc})); err != nil {
 		slog.Error("scheduler: register issue wakeups", "error", err)
 	}
-	if err := schedulerMgr.Register(scheduler.WorkAutoJob(&service.WorkAutoService{Tasks: taskSvc})); err != nil {
+	if err := schedulerMgr.Register(scheduler.WorkAutoJob(&service.WorkAutoService{Tasks: taskSvc, Merge: h.MergeWorkAuto})); err != nil {
 		slog.Error("scheduler: register work without a person", "error", err)
 	}
 	if err := schedulerMgr.Register(scheduler.ChildEventSweepJob(&service.IssueWakeupService{Tasks: taskSvc})); err != nil {

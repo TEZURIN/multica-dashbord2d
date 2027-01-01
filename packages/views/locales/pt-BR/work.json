@@ -424,7 +424,7 @@
   },
   "auto": {
     "title": "Sem uma pessoa",
-    "about": "O desenvolvedor faz o trabalho e abre um pull request, o revisor verifica e o que ele encontra volta para o desenvolvedor, no máximo {{rounds}} vezes. As partes começam quando as que elas aguardam são mescladas. Mesclar fica com você. No máximo {{runs}} execuções por tarefa e {{tasks}} tarefas ao mesmo tempo.",
+    "about": "O desenvolvedor faz o trabalho e abre um pull request, o revisor verifica e o que ele encontra volta para o desenvolvedor, no máximo {{rounds}} vezes. As partes começam quando as que elas aguardam são mescladas. No máximo {{runs}} execuções por tarefa e {{tasks}} tarefas ao mesmo tempo.",
     "developer": "Desenvolvedor",
     "reviewer": "Revisor",
     "missing": "Um agente precisa do papel de desenvolvedor e outro do papel de revisor. Abra um agente, depois Configurações, Geral.",
@@ -444,6 +444,23 @@
     "starting": "Começa em instantes",
     "waits_merge": "Aguarda a mesclagem de {{names}}",
     "ready_no_checks": "Pronta, mas sem verificações",
+    "merges": {
+      "title": "Mesclar sem você",
+      "about": "Quando a revisão aprova o commit mais recente e as verificações passaram. As regras do repositório valem como sempre. Os lançamentos ficam com você.",
+      "without_checks": "Também quando não há verificações",
+      "no_github": "O GitHub não está conectado a este espaço de trabalho, então você mescla. Um proprietário ou administrador pode conectá-lo em Configurações, Código."
+    },
+    "unmerged": {
+      "line": "Não mesclada: {{reason}}",
+      "github": "GitHub não conectado",
+      "access": "sem permissão",
+      "rules": "regras do repositório",
+      "behind": "branch atrasada",
+      "conflict": "há conflito",
+      "changes": "pediram mudanças",
+      "several": "vários PRs",
+      "other": "GitHub recusou"
+    },
     "project": {
       "scope": "Onde",
       "only_issue": "Só esta tarefa",
@@ -464,6 +481,7 @@
       "blocked": "Aguarda a mesclagem de partes anteriores",
       "checks": "Aguarda as verificações",
       "tests": "Testes não verificados, tentará depois",
+      "merge": "Mescla sozinha",
       "ready": "Pronta, aguarda você mesclar",
       "done": "Mesclada"
     },

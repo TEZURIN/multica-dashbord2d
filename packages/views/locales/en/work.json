@@ -424,7 +424,7 @@
   },
   "auto": {
     "title": "Without a person",
-    "about": "The developer does the work and opens a pull request, the reviewer checks it, and what it finds goes back to the developer, at most {{rounds}} times. Parts start as the ones they wait for are merged. Merging stays with you. At most {{runs}} runs per issue and {{tasks}} issues at once.",
+    "about": "The developer does the work and opens a pull request, the reviewer checks it, and what it finds goes back to the developer, at most {{rounds}} times. Parts start as the ones they wait for are merged. At most {{runs}} runs per issue and {{tasks}} issues at once.",
     "developer": "Developer",
     "reviewer": "Reviewer",
     "missing": "One agent needs the developer role and another the reviewer role. Open an agent, then Settings, General.",
@@ -444,6 +444,23 @@
     "starting": "Starts in a moment",
     "waits_merge": "Waits for the merge of {{names}}",
     "ready_no_checks": "Ready, but there are no checks",
+    "merges": {
+      "title": "Merge by itself",
+      "about": "Once the review approves the newest commit and the checks passed. The rules of the repository apply as always. Releases stay with you.",
+      "without_checks": "Also when there are no checks",
+      "no_github": "GitHub is not connected to this workspace, so you merge. An owner or admin can connect it in Settings, Code."
+    },
+    "unmerged": {
+      "line": "Not merged: {{reason}}",
+      "github": "GitHub not connected",
+      "access": "no right to merge",
+      "rules": "repository rules",
+      "behind": "the branch is behind",
+      "conflict": "there is a conflict",
+      "changes": "changes requested",
+      "several": "several PRs",
+      "other": "GitHub refused"
+    },
     "project": {
       "scope": "Where",
       "only_issue": "Only this issue",
@@ -464,6 +481,7 @@
       "blocked": "Waits for the merge of earlier parts",
       "checks": "Waits for the checks",
       "tests": "Tests not checked, tries again later",
+      "merge": "Merges by itself",
       "ready": "Ready, waits for your merge",
       "done": "Merged"
     },

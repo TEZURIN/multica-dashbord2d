@@ -23,6 +23,8 @@ import (
 	"github.com/multica-ai/multica/server/internal/integrations/ghsnapshot"
 	"github.com/multica-ai/multica/server/internal/projectaccess"
 	"github.com/multica-ai/multica/server/internal/qoderruntime"
+	"github.com/multica-ai/multica/server/internal/service"
+	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 )
 
@@ -294,7 +296,23 @@ func (h *Handler) loadWorkMergeTarget(w http.ResponseWriter, r *http.Request) (w
 	if !ok {
 		return t, false
 	}
-	ctx := r.Context()
+	t, err := h.findWorkMergeTarget(r.Context(), member, hidden, id)
+	if err != nil {
+		slog.WarnContext(r.Context(), "merge: load pull request failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "failed to load the pull request")
+		return t, false
+	}
+	if len(t.preview.Issues) == 0 {
+		writeError(w, http.StatusNotFound, "pull request not found")
+		return t, false
+	}
+	return t, true
+}
+
+// findWorkMergeTarget names no issues for a pull request that does not exist
+// in the workspace or whose issues the member cannot see.
+func (h *Handler) findWorkMergeTarget(ctx context.Context, member db.Member, hidden projectaccess.Hidden, id pgtype.UUID) (workMergeTarget, error) {
+	t := workMergeTarget{member: member}
 	found, exists, err := h.findPullRequestByID(ctx, member.WorkspaceID, id)
 	if err == nil && exists {
 		t.github = found.github
@@ -310,11 +328,8 @@ func (h *Handler) loadWorkMergeTarget(w http.ResponseWriter, r *http.Request) (w
 		}
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "merge: load pull request failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "failed to load the pull request")
-		return t, false
+		return t, err
 	}
-	t.member = member
 	t.preview = WorkMergePreview{
 		PullRequest: WorkMergePullRequest{
 			ID: uuidToString(id), Number: found.Number, HtmlURL: found.URL,
@@ -331,8 +346,7 @@ func (h *Handler) loadWorkMergeTarget(w http.ResponseWriter, r *http.Request) (w
 			continue
 		}
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "failed to load the pull request")
-			return t, false
+			return t, err
 		}
 		if hidden.CanSeeProject(issue.ProjectID) {
 			t.preview.Issues = append(t.preview.Issues, WorkIssueRef{
@@ -341,11 +355,7 @@ func (h *Handler) loadWorkMergeTarget(w http.ResponseWriter, r *http.Request) (w
 			})
 		}
 	}
-	if len(t.preview.Issues) == 0 {
-		writeError(w, http.StatusNotFound, "pull request not found")
-		return t, false
-	}
-	return t, true
+	return t, nil
 }
 
 // checkWorkMerge fills the target's preview from GitHub as it is now. An error
@@ -606,27 +616,65 @@ func (h *Handler) MergeWorkPullRequest(w http.ResponseWriter, r *http.Request) {
 	// outcome unread.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*workMergeTimeout)
 	defer cancel()
-	api, installationID, err := h.checkWorkMerge(ctx, &t)
-	if err != nil {
+	problem, err := h.mergeWorkTarget(ctx, &t, req, nil)
+	switch {
+	case err != nil:
 		writeWorkGitHubUnavailable(w, r, err)
-		return
+	case problem.Code == "unclear":
+		writeErrorCode(w, http.StatusBadGateway, problem.Code, problem.Message)
+	case problem.Code != "":
+		writeJSON(w, http.StatusConflict, workMergeRefusal{Code: problem.Code, Error: problem.Message, Preview: t.preview})
+	default:
+		if problem.mergedNow {
+			for _, issueID := range t.issueIDs {
+				h.recordIssueActivity(ctx, t.member.WorkspaceID, issueID, "member", userID, "pr_merged", linkedGitHubPR(t.pr).activityDetails())
+			}
+		}
+		writeJSON(w, http.StatusOK, t.preview)
 	}
-	refuse := func(code, message string) {
-		writeJSON(w, http.StatusConflict, workMergeRefusal{Code: code, Error: message, Preview: t.preview})
+}
+
+// workMergeOutcome is merged when Code is empty.
+type workMergeOutcome struct {
+	Code, Message string
+	// mergedNow is false when it was merged already.
+	mergedNow bool
+}
+
+// mergeWorkTarget merges the commit that was confirmed if nothing stands in the
+// way. An error means GitHub did not answer and nothing was merged. lastLook,
+// when given, is asked right before the merge and returns why it must not
+// happen after all.
+func (h *Handler) mergeWorkTarget(ctx context.Context, t *workMergeTarget, req workMergeRequest, lastLook func() string) (workMergeOutcome, error) {
+	var out workMergeOutcome
+	refuse := func(code, message string) (workMergeOutcome, error) {
+		return workMergeOutcome{Code: code, Message: message}, nil
+	}
+	api, installationID, err := h.checkWorkMerge(ctx, t)
+	if err != nil {
+		return out, err
 	}
 	now := t.preview.PullRequest
 	merged := now.State == "merged"
 	switch {
 	case merged:
 	case len(t.preview.Blockers) > 0:
-		refuse("blocked", "the pull request cannot be merged now")
-		return
-	case now.HeadSHA != req.HeadSHA || now.Base != req.Base:
-		refuse("changed", "the pull request changed since you looked")
-		return
+		return refuse("blocked", "the pull request cannot be merged now")
+	case now.HeadSHA != req.HeadSHA || now.Base != req.Base && req.Base != "":
+		// Without webhooks nobody else says so about a pull request of the App.
+		if t.pr.InstallationID > 0 && now.HeadSHA != t.pr.HeadSha {
+			if pull, err := api.pullRequest(ctx, now.Number); err == nil {
+				h.mirrorGitHubPullRequest(ctx, installationID, api.owner, api.repo, "synchronize", pull)
+			}
+		}
+		return refuse("changed", "the pull request changed since you looked")
 	}
-	mergedNow := false
 	if !merged {
+		if lastLook != nil {
+			if code := lastLook(); code != "" {
+				return refuse(code, "")
+			}
+		}
 		method := t.preview.Methods[0]
 		for _, allowed := range t.preview.Methods {
 			if allowed == req.Method {
@@ -636,7 +684,7 @@ func (h *Handler) MergeWorkPullRequest(w http.ResponseWriter, r *http.Request) {
 		mergeErr := api.do(ctx, http.MethodPut, fmt.Sprintf("/pulls/%d/merge", now.Number), map[string]string{
 			"sha": req.HeadSHA, "merge_method": method,
 		}, nil)
-		mergedNow = mergeErr == nil
+		out.mergedNow = mergeErr == nil
 		if mergeErr != nil {
 			// The answer may have been lost, or someone else was first: only the
 			// pull request itself can tell.
@@ -644,21 +692,17 @@ func (h *Handler) MergeWorkPullRequest(w http.ResponseWriter, r *http.Request) {
 			after, readErr := api.pullRequest(ctx, now.Number)
 			switch {
 			case readErr != nil:
-				writeErrorCode(w, http.StatusBadGateway, "unclear", "GitHub did not say whether the merge went through; look at the pull request before trying again")
-				return
+				return refuse("unclear", "GitHub did not say whether the merge went through; look at the pull request before trying again")
 			case after.Merged:
 				// Merged after all, by this request or another one.
 			case after.Head.SHA != req.HeadSHA || githubRefusalStatus(mergeErr) == http.StatusConflict:
 				t.preview.PullRequest.HeadSHA = after.Head.SHA
-				refuse("changed", "the pull request changed since you looked")
-				return
+				return refuse("changed", "the pull request changed since you looked")
 			case githubRefusalStatus(mergeErr) >= 400 && githubRefusalStatus(mergeErr) < 500:
 				t.preview.block(mergeBlockedRules)
-				refuse("refused", firstNonEmpty(mergeErr.(*githubRefusal).Message, "GitHub refused the merge"))
-				return
+				return refuse("refused", firstNonEmpty(mergeErr.(*githubRefusal).Message, "GitHub refused the merge"))
 			default:
-				writeWorkGitHubUnavailable(w, r, mergeErr)
-				return
+				return out, mergeErr
 			}
 		}
 	}
@@ -669,12 +713,61 @@ func (h *Handler) MergeWorkPullRequest(w http.ResponseWriter, r *http.Request) {
 	} else {
 		h.mirrorGitHubPullRequest(ctx, installationID, api.owner, api.repo, "closed", after)
 	}
-	if mergedNow {
-		for _, issueID := range t.issueIDs {
-			h.recordIssueActivity(ctx, t.member.WorkspaceID, issueID, "member", userID, "pr_merged", linkedGitHubPR(t.pr).activityDetails())
-		}
-	}
 	t.preview.PullRequest.State = "merged"
 	t.preview.Blockers = []WorkMergeBlocker{}
-	writeJSON(w, http.StatusOK, t.preview)
+	return out, nil
+}
+
+// MergeWorkAuto merges for an issue that goes on without a person, with the
+// rights of whoever allowed it and under the same conditions as by hand. It
+// returns what stood in the way, or "".
+func (h *Handler) MergeWorkAuto(ctx context.Context, req service.WorkAutoMergeRequest) (string, error) {
+	id, err := util.ParseUUID(req.PullRequestID)
+	if err != nil {
+		return "", err
+	}
+	member, err := h.Queries.GetMemberByUserAndWorkspace(ctx, db.GetMemberByUserAndWorkspaceParams{UserID: req.UserID, WorkspaceID: req.WorkspaceID})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && projectaccess.IsGuestRole(member.Role) {
+		return mergeBlockedNotAllowed, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	hidden, err := projectaccess.ForPrincipals(ctx, h.Queries, req.WorkspaceID, req.UserID)
+	if err != nil {
+		return "", err
+	}
+	t, err := h.findWorkMergeTarget(ctx, member, hidden, id)
+	if err != nil {
+		return "", err
+	}
+	if len(t.preview.Issues) == 0 {
+		return mergeBlockedNotAllowed, nil
+	}
+	// A restart of the server must not leave the outcome unread.
+	ctx, cancel := context.WithTimeout(withMemberWakeupActor(context.WithoutCancel(ctx), req.UserID), 2*workMergeTimeout)
+	defer cancel()
+	out, err := h.mergeWorkTarget(ctx, &t, workMergeRequest{HeadSHA: req.Head}, func() string {
+		on, err := h.Queries.GetWorkAutoMerges(ctx, db.GetWorkAutoMergesParams{WorkspaceID: req.WorkspaceID, IssueID: req.IssueID})
+		switch {
+		case err != nil || !on.Merges:
+			return "stopped"
+		case t.preview.ChecksTotal == 0 && !on.MergesWithoutChecks:
+			return "no_checks"
+		}
+		return ""
+	})
+	switch {
+	case err != nil:
+		return "", err
+	case out.Code == "blocked":
+		return t.preview.Blockers[0].Code, nil
+	case out.Code == "refused":
+		return mergeBlockedRules, nil
+	case out.mergedNow:
+		for _, issueID := range t.issueIDs {
+			h.recordIssueActivity(ctx, req.WorkspaceID, issueID, "system", "", "pr_merged", linkedGitHubPR(t.pr).activityDetails())
+		}
+	}
+	return out.Code, nil
 }

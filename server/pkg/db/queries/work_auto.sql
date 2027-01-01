@@ -2,7 +2,7 @@
 
 -- name: ListWorkAuto :many
 SELECT a.issue_id, a.root_issue_id, a.enabled_by, a.developer_id, a.reviewer_id,
-       a.step, a.reason, a.fix_rounds, i.project_id,
+       a.step, a.reason, a.fix_rounds, a.merges, a.merges_without_checks, i.project_id,
        (SELECT count(*) FROM agent_task_queue t WHERE t.issue_id = a.issue_id AND t.created_at >= a.enabled_at)::int AS runs
 FROM work_auto a
 JOIN issue i ON i.id = a.issue_id AND i.workspace_id = a.workspace_id
@@ -37,7 +37,8 @@ WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = sqlc.arg('workspace_i
 ON CONFLICT (workspace_id, issue_id) DO UPDATE SET
     root_issue_id = EXCLUDED.root_issue_id, enabled = true, enabled_by = EXCLUDED.enabled_by, enabled_at = now(),
     developer_id = EXCLUDED.developer_id, reviewer_id = EXCLUDED.reviewer_id,
-    step = '', reason = '', fix_rounds = 0, acted_key = '', acted_at = NULL, wakeup_id = NULL, project_id = NULL;
+    step = '', reason = '', fix_rounds = 0, acted_key = '', acted_at = NULL, wakeup_id = NULL, project_id = NULL,
+    merges = false, merges_without_checks = false, merges_by = NULL, merge_tried_at = NULL;
 
 -- name: DropWorkAutoParts :exec
 -- The parts follow the issue above again. They get new rows on the next pass.
@@ -58,8 +59,8 @@ RETURNING *;
 -- name: AddWorkAutoParts :execrows
 -- Parts of what runs by itself run by themselves too, one level per pass. Not
 -- those an agent only proposed: a person has yet to accept them.
-INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, developer_id, reviewer_id)
-SELECT i.id, a.workspace_id, a.root_issue_id, true, a.enabled_by, a.developer_id, a.reviewer_id
+INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, developer_id, reviewer_id, merges, merges_without_checks, merges_by)
+SELECT i.id, a.workspace_id, a.root_issue_id, true, a.enabled_by, a.developer_id, a.reviewer_id, a.merges, a.merges_without_checks, a.merges_by
 FROM work_auto a
 JOIN issue i ON i.parent_issue_id = a.issue_id AND i.workspace_id = a.workspace_id
 WHERE a.workspace_id = $1 AND a.enabled
@@ -112,7 +113,7 @@ WHERE i.id = $1;
 
 -- name: ListWorkAutoProjects :many
 -- out_issue_ids are the issues the switch of the project does not bring in.
-SELECT p.project_id, p.enabled_by, p.developer_id, p.reviewer_id,
+SELECT p.project_id, p.enabled_by, p.developer_id, p.reviewer_id, p.merges, p.merges_without_checks,
        ARRAY(SELECT a.issue_id FROM work_auto a
              JOIN issue i ON i.id = a.issue_id AND i.workspace_id = a.workspace_id
              WHERE a.workspace_id = p.workspace_id AND i.project_id = p.project_id
@@ -130,7 +131,8 @@ WHERE p.workspace_id = sqlc.arg('workspace_id') AND p.id = sqlc.arg('project_id'
 FOR KEY SHARE OF p
 ON CONFLICT (workspace_id, project_id) DO UPDATE SET
     enabled_by = EXCLUDED.enabled_by, enabled_at = now(),
-    developer_id = EXCLUDED.developer_id, reviewer_id = EXCLUDED.reviewer_id;
+    developer_id = EXCLUDED.developer_id, reviewer_id = EXCLUDED.reviewer_id,
+    merges = false, merges_without_checks = false, merges_by = NULL;
 
 -- name: ForgetWorkAutoOfProject :exec
 -- Issues an earlier switch of the project brought in, and that are off now,
@@ -152,8 +154,8 @@ WHERE workspace_id = $1 AND project_id = $2 AND enabled;
 -- asked for themselves, not one an agent or a schedule caused, not an answer to
 -- a comment, and not a review. That run counts. The lock makes switching the
 -- project off wait, so it sees every issue that came in.
-INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, project_id)
-SELECT i.id, p.workspace_id, i.id, true, p.enabled_by, started.at, p.developer_id, p.reviewer_id, p.project_id
+INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, project_id, merges, merges_without_checks, merges_by)
+SELECT i.id, p.workspace_id, i.id, true, p.enabled_by, started.at, p.developer_id, p.reviewer_id, p.project_id, p.merges, p.merges_without_checks, p.merges_by
 FROM work_auto_project p
 JOIN project ON project.id = p.project_id AND project.workspace_id = p.workspace_id AND project.archived_at IS NULL
 JOIN issue i ON i.project_id = p.project_id AND i.workspace_id = p.workspace_id
@@ -179,3 +181,27 @@ FROM issue i
 JOIN work_auto_project p ON p.workspace_id = i.workspace_id AND p.project_id = i.project_id
 WHERE i.workspace_id = sqlc.arg('workspace_id') AND i.id = sqlc.arg('issue_id')
 ON CONFLICT (workspace_id, issue_id) DO UPDATE SET project_id = NULL;
+
+-- name: SetWorkAutoMerges :execrows
+-- For an issue that is on and the parts that follow it.
+UPDATE work_auto SET merges = sqlc.arg('merges'), merges_without_checks = sqlc.arg('merges_without_checks'),
+    merges_by = sqlc.arg('merges_by')::uuid, merge_tried_at = NULL
+WHERE workspace_id = sqlc.arg('workspace_id') AND enabled
+  AND (issue_id = sqlc.arg('issue_id')::uuid OR root_issue_id = sqlc.arg('issue_id')::uuid);
+
+-- name: SetWorkAutoProjectMerges :execrows
+UPDATE work_auto_project SET merges = sqlc.arg('merges'), merges_without_checks = sqlc.arg('merges_without_checks'),
+    merges_by = sqlc.arg('merges_by')::uuid
+WHERE workspace_id = sqlc.arg('workspace_id') AND project_id = sqlc.arg('project_id');
+
+-- name: ClaimWorkAutoMerge :execrows
+-- Zero rows means another pass was faster, or a person switched it off.
+UPDATE work_auto SET step = sqlc.arg('step'), reason = '', merge_tried_at = now()
+WHERE workspace_id = sqlc.arg('workspace_id') AND issue_id = sqlc.arg('issue_id') AND enabled AND merges
+  AND enabled_at = sqlc.arg('enabled_at')
+  AND merge_tried_at IS NOT DISTINCT FROM sqlc.narg('seen_tried_at')::timestamptz;
+
+-- name: GetWorkAutoMerges :one
+-- Asked once more right before the merge.
+SELECT merges, merges_without_checks FROM work_auto
+WHERE workspace_id = $1 AND issue_id = $2 AND enabled;

@@ -43,6 +43,8 @@ const (
 	workAutoChecksGrace = 30 * time.Minute
 	// How long until a review that could not run the tests is asked for again.
 	workAutoRetryUnchecked = 30 * time.Minute
+	// How long until a merge GitHub did not take is tried again.
+	workAutoRetryMerge = 5 * time.Minute
 )
 
 // What happens next with an issue. Clients show a step they do not know as
@@ -62,7 +64,9 @@ const (
 	WorkAutoTests = "tests"
 	// WorkAutoReady waits for a person to merge.
 	WorkAutoReady = "ready"
-	WorkAutoDone  = "done"
+	// WorkAutoMerging: a person allowed it to merge by itself.
+	WorkAutoMerging = "merge"
+	WorkAutoDone    = "done"
 	// WorkAutoPerson needs a person; the reason says why.
 	WorkAutoPerson = "person"
 )
@@ -95,6 +99,7 @@ type workAutoFacts struct {
 	Now time.Time
 	// What was written down before.
 	Step      string
+	Reason    string
 	FixRounds int
 	ActedKey  string
 	ActedAt   time.Time
@@ -112,6 +117,10 @@ type workAutoFacts struct {
 	PullRequests []workAutoPR
 	// Room says whether another issue may be worked on now.
 	Room bool
+	// Merges and MergesWithoutChecks are what a person allowed.
+	Merges              bool
+	MergesWithoutChecks bool
+	MergeTriedAt        time.Time
 }
 
 type workAutoStep struct {
@@ -119,10 +128,12 @@ type workAutoStep struct {
 	Reason string
 	// Key names the run to start; nothing starts when it is empty.
 	Key string
+	// Merge names the pull request to merge, at the commit that was reviewed.
+	Merge, Head string
 }
 
-// nextWorkAutoStep is the whole policy of work without a person. It never
-// merges, and anything it does not expect goes to a person.
+// nextWorkAutoStep is the whole policy of work without a person. It merges only
+// what a person allowed it to, and anything it does not expect goes to a person.
 func nextWorkAutoStep(f workAutoFacts) workAutoStep {
 	person := func(reason string) workAutoStep { return workAutoStep{Step: WorkAutoPerson, Reason: reason} }
 	wait := func(step string) workAutoStep { return workAutoStep{Step: step} }
@@ -250,10 +261,20 @@ func nextWorkAutoStep(f workAutoFacts) workAutoStep {
 		return start(WorkAutoReview, key)
 	case running:
 		return wait(WorkAutoChecks)
-	case noChecks:
-		return workAutoStep{Step: WorkAutoReady, Reason: "no_checks"}
 	}
-	return wait(WorkAutoReady)
+	ready := workAutoStep{Step: WorkAutoReady}
+	if noChecks {
+		ready.Reason = "no_checks"
+	}
+	switch {
+	case !f.Merges, noChecks && !f.MergesWithoutChecks:
+		return ready
+	case len(open) > 1:
+		return workAutoStep{Step: WorkAutoReady, Reason: "several"}
+	case !f.MergeTriedAt.IsZero() && f.Now.Sub(f.MergeTriedAt) < workAutoRetryMerge && (f.Step == WorkAutoReady || f.Step == WorkAutoMerging):
+		return workAutoStep{Step: f.Step, Reason: f.Reason}
+	}
+	return workAutoStep{Step: WorkAutoMerging, Merge: open[0].ID, Head: open[0].Head}
 }
 
 var workVerdictRe = regexp.MustCompile(`(?i)^(merge|unchecked|fix (\d{1,3})) ([0-9a-f]{7,64})$`)
@@ -288,6 +309,18 @@ A person switched this issue to go on without them. Keep working instead of aski
 // from one step to the next. It keeps nothing in memory.
 type WorkAutoService struct {
 	Tasks *TaskService
+	// Merge merges the way a person does from the Work page, and answers with
+	// the code of what stood in the way, or "". Only the pass needs it.
+	Merge func(context.Context, WorkAutoMergeRequest) (string, error)
+}
+
+type WorkAutoMergeRequest struct {
+	WorkspaceID, IssueID pgtype.UUID
+	PullRequestID        string
+	// Head is the commit that was reviewed. Nothing else may be merged.
+	Head string
+	// UserID allowed the merging, and has to be someone who may merge there.
+	UserID pgtype.UUID
 }
 
 func (s *WorkAutoService) wakeups() *IssueWakeupService { return &IssueWakeupService{Tasks: s.Tasks} }
@@ -356,6 +389,7 @@ func (s *WorkAutoService) TickWorkspace(ctx context.Context, ws pgtype.UUID) err
 		items = append(items, item{row, issue, facts})
 	}
 	changed := joined+added > 0
+	merged := false
 	for _, it := range items {
 		it.facts.Room = busy < WorkAutoTasksAtOnce
 		step := nextWorkAutoStep(it.facts)
@@ -367,6 +401,14 @@ func (s *WorkAutoService) TickWorkspace(ctx context.Context, ws pgtype.UUID) err
 			if started {
 				busy++
 				changed = true
+			}
+			continue
+		}
+		if step.Merge != "" {
+			// One in a pass: a merge can change what the others have to fit.
+			if !merged {
+				merged, changed = true, true
+				errs = append(errs, s.merge(ctx, it.row, step))
 			}
 			continue
 		}
@@ -417,10 +459,11 @@ func (s *WorkAutoService) read(ctx context.Context, row db.WorkAuto) (db.Issue, 
 		return issue, workAutoFacts{}, err
 	}
 	f := workAutoFacts{
-		Now: found.Now.Time, Step: row.Step, FixRounds: int(row.FixRounds), ActedKey: row.ActedKey, ActedAt: row.ActedAt.Time,
+		Now: found.Now.Time, Step: row.Step, Reason: row.Reason, FixRounds: int(row.FixRounds), ActedKey: row.ActedKey, ActedAt: row.ActedAt.Time,
 		Reviewer: util.UUIDToString(row.ReviewerID),
 		Parts:    int(found.Parts), OpenParts: int(found.OpenParts),
 		Question: found.Question, Blocked: found.Blocked,
+		Merges: row.Merges, MergesWithoutChecks: row.MergesWithoutChecks, MergeTriedAt: row.MergeTriedAt.Time,
 		Held: issue.AssigneeID.Valid && issue.AssigneeType.String != "agent" && issue.AssigneeID != row.EnabledBy,
 	}
 	tasks, err := q.ListWorkAutoTasks(ctx, db.ListWorkAutoTasksParams{IssueID: issue.ID, Since: row.EnabledAt})
@@ -555,6 +598,38 @@ func (s *WorkAutoService) start(ctx context.Context, row db.WorkAuto, issue db.I
 	}
 	slog.InfoContext(ctx, "work auto: run asked for", "issue_id", util.UUIDToString(issue.ID), "step", step.Step)
 	return true, err
+}
+
+// merge tries once and writes down how it went. Trying again is safe: it names
+// the commit, and a pull request that is merged already answers the same.
+func (s *WorkAutoService) merge(ctx context.Context, row db.WorkAuto, step workAutoStep) error {
+	q := s.Tasks.Queries
+	n, err := q.ClaimWorkAutoMerge(ctx, db.ClaimWorkAutoMergeParams{
+		WorkspaceID: row.WorkspaceID, IssueID: row.IssueID, EnabledAt: row.EnabledAt, SeenTriedAt: row.MergeTriedAt, Step: step.Step,
+	})
+	if err != nil || n == 0 {
+		return err
+	}
+	code := "app_missing"
+	if s.Merge != nil {
+		code, err = s.Merge(ctx, WorkAutoMergeRequest{
+			WorkspaceID: row.WorkspaceID, IssueID: row.IssueID, PullRequestID: step.Merge, Head: step.Head, UserID: row.MergesBy,
+		})
+		if err != nil {
+			slog.WarnContext(ctx, "work auto: merge failed", "issue_id", util.UUIDToString(row.IssueID), "error", err)
+			code = "github_unavailable"
+		}
+	}
+	next := db.SetWorkAutoStepParams{WorkspaceID: row.WorkspaceID, IssueID: row.IssueID, EnabledAt: row.EnabledAt, Step: WorkAutoReady, Reason: code}
+	switch code {
+	case "":
+		next.Step = WorkAutoDone
+	case "checks_running", "unknown", "changed", "github_unavailable":
+		// These pass without anybody doing anything.
+		next.Step = WorkAutoMerging
+	}
+	_, err = q.SetWorkAutoStep(ctx, next)
+	return err
 }
 
 // developer is the agent that has the issue already, unless that one reviews,
@@ -699,4 +774,29 @@ func (s *WorkAutoService) TurnOffProject(ctx context.Context, ws, projectID pgty
 	}
 	s.PublishChanged(ws)
 	return errors.Join(errs...)
+}
+
+// SetProjectMerges lets a project, and the issues its switch brought in, merge
+// by themselves too. Zero rows means that the project is off.
+func (s *WorkAutoService) SetProjectMerges(ctx context.Context, arg db.SetWorkAutoProjectMergesParams) (int64, error) {
+	var n int64
+	err := s.Tasks.runInTx(ctx, func(q *db.Queries) error {
+		var err error
+		if n, err = q.SetWorkAutoProjectMerges(ctx, arg); err != nil || n == 0 {
+			return err
+		}
+		issues, err := q.ListWorkAutoOfProject(ctx, db.ListWorkAutoOfProjectParams{WorkspaceID: arg.WorkspaceID, ProjectID: arg.ProjectID})
+		if err != nil {
+			return err
+		}
+		for _, issue := range issues {
+			if _, err := q.SetWorkAutoMerges(ctx, db.SetWorkAutoMergesParams{
+				WorkspaceID: arg.WorkspaceID, IssueID: issue, Merges: arg.Merges, MergesWithoutChecks: arg.MergesWithoutChecks, MergesBy: arg.MergesBy,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return n, err
 }

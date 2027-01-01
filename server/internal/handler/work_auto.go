@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -30,6 +31,9 @@ type WorkAutoIssue struct {
 	Reason    string `json:"reason"`
 	FixRounds int32  `json:"fix_rounds"`
 	Runs      int32  `json:"runs"`
+	// Merges: it merges by itself when it is ready.
+	Merges              bool `json:"merges"`
+	MergesWithoutChecks bool `json:"merges_without_checks"`
 }
 
 // WorkAutoProject is a project whose issues go on without a person once a
@@ -39,6 +43,9 @@ type WorkAutoProject struct {
 	EnabledBy   string `json:"enabled_by"`
 	DeveloperID string `json:"developer_id"`
 	ReviewerID  string `json:"reviewer_id"`
+
+	Merges              bool `json:"merges"`
+	MergesWithoutChecks bool `json:"merges_without_checks"`
 	// OutIssueIDs are the issues its switch does not bring in.
 	OutIssueIDs []string `json:"out_issue_ids"`
 }
@@ -49,6 +56,8 @@ type WorkAutoResponse struct {
 	TasksAtOnce int               `json:"tasks_at_once"`
 	RunLimit    int               `json:"run_limit"`
 	FixLimit    int               `json:"fix_limit"`
+	// Merging is "ready", or "no_github" when nothing can be merged from here.
+	Merging string `json:"merging"`
 }
 
 // ListWorkAuto (GET /api/work/auto) lists what goes on without a person.
@@ -78,7 +87,12 @@ func (h *Handler) ListWorkAuto(w http.ResponseWriter, r *http.Request) {
 			IssueID: uuidToString(row.IssueID), RootIssueID: uuidToString(row.RootIssueID), EnabledBy: uuidToString(row.EnabledBy),
 			DeveloperID: uuidToString(row.DeveloperID), ReviewerID: uuidToString(row.ReviewerID),
 			Step: row.Step, Reason: row.Reason, FixRounds: row.FixRounds, Runs: row.Runs,
+			Merges: row.Merges, MergesWithoutChecks: row.MergesWithoutChecks,
 		})
+	}
+	if resp.Merging, err = h.workAutoMerging(r.Context(), member.WorkspaceID); err != nil {
+		h.writeWorkAutoError(w, r, err)
+		return
 	}
 	projects, err := h.Queries.ListWorkAutoProjects(r.Context(), member.WorkspaceID)
 	if err != nil {
@@ -96,15 +110,38 @@ func (h *Handler) ListWorkAuto(w http.ResponseWriter, r *http.Request) {
 		resp.Projects = append(resp.Projects, WorkAutoProject{
 			ProjectID: uuidToString(row.ProjectID), EnabledBy: uuidToString(row.EnabledBy),
 			DeveloperID: uuidToString(row.DeveloperID), ReviewerID: uuidToString(row.ReviewerID), OutIssueIDs: out,
+			Merges: row.Merges, MergesWithoutChecks: row.MergesWithoutChecks,
 		})
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// workAutoMerging says whether the workspace has a GitHub App to merge with.
+// Whether it covers a repository shows when something is ready there.
+func (h *Handler) workAutoMerging(ctx context.Context, workspaceID pgtype.UUID) (string, error) {
+	const none = "no_github"
+	ws, err := h.getWorkspace(ctx, workspaceID)
+	if err != nil || !githubFeaturesEnabled(ws) || !h.PRRefresh.Enabled() {
+		return none, err
+	}
+	installations, err := h.Queries.ListGitHubInstallationsByWorkspace(ctx, workspaceID)
+	if err != nil || len(installations) == 0 {
+		return none, err
+	}
+	return "ready", nil
 }
 
 type SetWorkAutoRequest struct {
 	Enabled     bool   `json:"enabled"`
 	DeveloperID string `json:"developer_id"`
 	ReviewerID  string `json:"reviewer_id"`
+	SetWorkAutoMergesRequest
+}
+
+// SetWorkAutoMergesRequest is the second switch: merging by itself as well.
+type SetWorkAutoMergesRequest struct {
+	Merges              bool `json:"merges"`
+	MergesWithoutChecks bool `json:"merges_without_checks"`
 }
 
 // SetWorkAuto (PUT /api/work/auto/{issueId}) switches one issue and its parts.
@@ -176,6 +213,11 @@ func (h *Handler) SetWorkAuto(w http.ResponseWriter, r *http.Request) {
 			WorkspaceID: issue.WorkspaceID, IssueID: issue.ID, EnabledBy: member.UserID, DeveloperID: developer, ReviewerID: reviewer,
 		})
 	}
+	if err == nil && req.Merges {
+		_, err = h.Queries.SetWorkAutoMerges(r.Context(), db.SetWorkAutoMergesParams{
+			WorkspaceID: issue.WorkspaceID, IssueID: issue.ID, Merges: true, MergesWithoutChecks: req.MergesWithoutChecks, MergesBy: member.UserID,
+		})
+	}
 	if err != nil {
 		h.writeWorkAutoError(w, r, err)
 		return
@@ -200,20 +242,8 @@ func (h *Handler) SetWorkAutoProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	hidden, ok := h.requestHiddenProjects(w, r, uuidToString(member.WorkspaceID))
+	project, ok := h.workAutoProject(w, r, member, projectID)
 	if !ok {
-		return
-	}
-	project, err := h.Queries.GetProjectInWorkspace(r.Context(), db.GetProjectInWorkspaceParams{ID: projectID, WorkspaceID: member.WorkspaceID})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		h.writeWorkAutoError(w, r, err)
-		return
-	}
-	if err != nil || !hidden.CanSeeProject(project.ID) {
-		writeError(w, http.StatusNotFound, "project not found")
-		return
-	}
-	if !h.requireWorkAutoManager(w, r, member, project.ID) {
 		return
 	}
 	auto := service.WorkAutoService{Tasks: h.TaskService}
@@ -243,6 +273,97 @@ func (h *Handler) SetWorkAutoProject(w http.ResponseWriter, r *http.Request) {
 		h.writeWorkAutoError(w, r, err)
 		return
 	}
+	if req.Merges {
+		if _, err := auto.SetProjectMerges(r.Context(), db.SetWorkAutoProjectMergesParams{
+			WorkspaceID: project.WorkspaceID, ProjectID: project.ID, Merges: true, MergesWithoutChecks: req.MergesWithoutChecks, MergesBy: member.UserID,
+		}); err != nil {
+			h.writeWorkAutoError(w, r, err)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// workAutoProject resolves a project the member manages, or answers.
+func (h *Handler) workAutoProject(w http.ResponseWriter, r *http.Request, member db.Member, id pgtype.UUID) (db.Project, bool) {
+	hidden, ok := h.requestHiddenProjects(w, r, uuidToString(member.WorkspaceID))
+	if !ok {
+		return db.Project{}, false
+	}
+	project, err := h.Queries.GetProjectInWorkspace(r.Context(), db.GetProjectInWorkspaceParams{ID: id, WorkspaceID: member.WorkspaceID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		h.writeWorkAutoError(w, r, err)
+		return project, false
+	}
+	if err != nil || !hidden.CanSeeProject(project.ID) {
+		writeError(w, http.StatusNotFound, "project not found")
+		return project, false
+	}
+	return project, h.requireWorkAutoManager(w, r, member, project.ID)
+}
+
+// SetWorkAutoMerges (PUT /api/work/auto/{issueId}/merges) lets an issue that
+// goes on without a person merge by itself too, or takes that back.
+func (h *Handler) SetWorkAutoMerges(w http.ResponseWriter, r *http.Request) {
+	req, member, ok := h.workAutoMergesRequest(w, r)
+	if !ok {
+		return
+	}
+	issue, ok := h.loadIssueForUser(w, r, chi.URLParam(r, "issueId"))
+	if !ok || !h.requireWorkAutoManager(w, r, member, issue.ProjectID) {
+		return
+	}
+	n, err := h.Queries.SetWorkAutoMerges(r.Context(), db.SetWorkAutoMergesParams{
+		WorkspaceID: issue.WorkspaceID, IssueID: issue.ID, Merges: req.Merges, MergesWithoutChecks: req.MergesWithoutChecks, MergesBy: member.UserID,
+	})
+	h.answerWorkAutoMerges(w, r, member.WorkspaceID, n, err)
+}
+
+// SetWorkAutoProjectMerges (PUT /api/work/auto/projects/{projectId}/merges)
+// does the same for a project and the issues its switch brought in.
+func (h *Handler) SetWorkAutoProjectMerges(w http.ResponseWriter, r *http.Request) {
+	req, member, ok := h.workAutoMergesRequest(w, r)
+	if !ok {
+		return
+	}
+	projectID, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "projectId"), "project_id")
+	if !ok {
+		return
+	}
+	project, ok := h.workAutoProject(w, r, member, projectID)
+	if !ok {
+		return
+	}
+	auto := service.WorkAutoService{Tasks: h.TaskService}
+	n, err := auto.SetProjectMerges(r.Context(), db.SetWorkAutoProjectMergesParams{
+		WorkspaceID: project.WorkspaceID, ProjectID: project.ID, Merges: req.Merges, MergesWithoutChecks: req.MergesWithoutChecks, MergesBy: member.UserID,
+	})
+	h.answerWorkAutoMerges(w, r, member.WorkspaceID, n, err)
+}
+
+func (h *Handler) workAutoMergesRequest(w http.ResponseWriter, r *http.Request) (SetWorkAutoMergesRequest, db.Member, bool) {
+	var req SetWorkAutoMergesRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return req, db.Member{}, false
+	}
+	req.MergesWithoutChecks = req.MergesWithoutChecks && req.Merges
+	member, ok := h.workMember(w, r)
+	return req, member, ok
+}
+
+// answerWorkAutoMerges refuses the second switch where the first is off.
+func (h *Handler) answerWorkAutoMerges(w http.ResponseWriter, r *http.Request, ws pgtype.UUID, n int64, err error) {
+	if err != nil {
+		h.writeWorkAutoError(w, r, err)
+		return
+	}
+	if n == 0 {
+		writeError(w, http.StatusConflict, "it does not go on without a person")
+		return
+	}
+	auto := service.WorkAutoService{Tasks: h.TaskService}
+	auto.PublishChanged(ws)
 	w.WriteHeader(http.StatusNoContent)
 }
 

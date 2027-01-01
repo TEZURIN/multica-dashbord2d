@@ -12,8 +12,8 @@ import (
 )
 
 const addWorkAutoFromProjects = `-- name: AddWorkAutoFromProjects :execrows
-INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, project_id)
-SELECT i.id, p.workspace_id, i.id, true, p.enabled_by, started.at, p.developer_id, p.reviewer_id, p.project_id
+INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, project_id, merges, merges_without_checks, merges_by)
+SELECT i.id, p.workspace_id, i.id, true, p.enabled_by, started.at, p.developer_id, p.reviewer_id, p.project_id, p.merges, p.merges_without_checks, p.merges_by
 FROM work_auto_project p
 JOIN project ON project.id = p.project_id AND project.workspace_id = p.workspace_id AND project.archived_at IS NULL
 JOIN issue i ON i.project_id = p.project_id AND i.workspace_id = p.workspace_id
@@ -45,8 +45,8 @@ func (q *Queries) AddWorkAutoFromProjects(ctx context.Context, workspaceID pgtyp
 }
 
 const addWorkAutoParts = `-- name: AddWorkAutoParts :execrows
-INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, developer_id, reviewer_id)
-SELECT i.id, a.workspace_id, a.root_issue_id, true, a.enabled_by, a.developer_id, a.reviewer_id
+INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, developer_id, reviewer_id, merges, merges_without_checks, merges_by)
+SELECT i.id, a.workspace_id, a.root_issue_id, true, a.enabled_by, a.developer_id, a.reviewer_id, a.merges, a.merges_without_checks, a.merges_by
 FROM work_auto a
 JOIN issue i ON i.parent_issue_id = a.issue_id AND i.workspace_id = a.workspace_id
 WHERE a.workspace_id = $1 AND a.enabled
@@ -59,6 +59,36 @@ ON CONFLICT (workspace_id, issue_id) DO NOTHING
 // those an agent only proposed: a person has yet to accept them.
 func (q *Queries) AddWorkAutoParts(ctx context.Context, workspaceID pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, addWorkAutoParts, workspaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const claimWorkAutoMerge = `-- name: ClaimWorkAutoMerge :execrows
+UPDATE work_auto SET step = $1, reason = '', merge_tried_at = now()
+WHERE workspace_id = $2 AND issue_id = $3 AND enabled AND merges
+  AND enabled_at = $4
+  AND merge_tried_at IS NOT DISTINCT FROM $5::timestamptz
+`
+
+type ClaimWorkAutoMergeParams struct {
+	Step        string             `json:"step"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	IssueID     pgtype.UUID        `json:"issue_id"`
+	EnabledAt   pgtype.Timestamptz `json:"enabled_at"`
+	SeenTriedAt pgtype.Timestamptz `json:"seen_tried_at"`
+}
+
+// Zero rows means another pass was faster, or a person switched it off.
+func (q *Queries) ClaimWorkAutoMerge(ctx context.Context, arg ClaimWorkAutoMergeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimWorkAutoMerge,
+		arg.Step,
+		arg.WorkspaceID,
+		arg.IssueID,
+		arg.EnabledAt,
+		arg.SeenTriedAt,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -108,7 +138,7 @@ UPDATE work_auto SET
 WHERE workspace_id = $2
   AND (issue_id = $1::uuid OR root_issue_id = $1::uuid)
   AND enabled
-RETURNING workspace_id, issue_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, step, reason, fix_rounds, acted_key, acted_at, wakeup_id, project_id
+RETURNING workspace_id, issue_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, step, reason, fix_rounds, acted_key, acted_at, wakeup_id, project_id, merges, merges_without_checks, merges_by, merge_tried_at
 `
 
 type DisableWorkAutoParams struct {
@@ -143,6 +173,10 @@ func (q *Queries) DisableWorkAuto(ctx context.Context, arg DisableWorkAutoParams
 			&i.ActedAt,
 			&i.WakeupID,
 			&i.ProjectID,
+			&i.Merges,
+			&i.MergesWithoutChecks,
+			&i.MergesBy,
+			&i.MergeTriedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -195,7 +229,8 @@ WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = $2::uuid FOR KEY SHAR
 ON CONFLICT (workspace_id, issue_id) DO UPDATE SET
     root_issue_id = EXCLUDED.root_issue_id, enabled = true, enabled_by = EXCLUDED.enabled_by, enabled_at = now(),
     developer_id = EXCLUDED.developer_id, reviewer_id = EXCLUDED.reviewer_id,
-    step = '', reason = '', fix_rounds = 0, acted_key = '', acted_at = NULL, wakeup_id = NULL, project_id = NULL
+    step = '', reason = '', fix_rounds = 0, acted_key = '', acted_at = NULL, wakeup_id = NULL, project_id = NULL,
+    merges = false, merges_without_checks = false, merges_by = NULL, merge_tried_at = NULL
 `
 
 type EnableWorkAutoParams struct {
@@ -227,7 +262,8 @@ WHERE p.workspace_id = $4 AND p.id = $5
 FOR KEY SHARE OF p
 ON CONFLICT (workspace_id, project_id) DO UPDATE SET
     enabled_by = EXCLUDED.enabled_by, enabled_at = now(),
-    developer_id = EXCLUDED.developer_id, reviewer_id = EXCLUDED.reviewer_id
+    developer_id = EXCLUDED.developer_id, reviewer_id = EXCLUDED.reviewer_id,
+    merges = false, merges_without_checks = false, merges_by = NULL
 `
 
 type EnableWorkAutoProjectParams struct {
@@ -270,7 +306,7 @@ func (q *Queries) ForgetWorkAutoOfProject(ctx context.Context, arg ForgetWorkAut
 }
 
 const getWorkAuto = `-- name: GetWorkAuto :one
-SELECT workspace_id, issue_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, step, reason, fix_rounds, acted_key, acted_at, wakeup_id, project_id FROM work_auto WHERE workspace_id = $1 AND issue_id = $2
+SELECT workspace_id, issue_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, step, reason, fix_rounds, acted_key, acted_at, wakeup_id, project_id, merges, merges_without_checks, merges_by, merge_tried_at FROM work_auto WHERE workspace_id = $1 AND issue_id = $2
 `
 
 type GetWorkAutoParams struct {
@@ -297,6 +333,10 @@ func (q *Queries) GetWorkAuto(ctx context.Context, arg GetWorkAutoParams) (WorkA
 		&i.ActedAt,
 		&i.WakeupID,
 		&i.ProjectID,
+		&i.Merges,
+		&i.MergesWithoutChecks,
+		&i.MergesBy,
+		&i.MergeTriedAt,
 	)
 	return i, err
 }
@@ -339,6 +379,29 @@ func (q *Queries) GetWorkAutoFacts(ctx context.Context, id pgtype.UUID) (GetWork
 	return i, err
 }
 
+const getWorkAutoMerges = `-- name: GetWorkAutoMerges :one
+SELECT merges, merges_without_checks FROM work_auto
+WHERE workspace_id = $1 AND issue_id = $2 AND enabled
+`
+
+type GetWorkAutoMergesParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	IssueID     pgtype.UUID `json:"issue_id"`
+}
+
+type GetWorkAutoMergesRow struct {
+	Merges              bool `json:"merges"`
+	MergesWithoutChecks bool `json:"merges_without_checks"`
+}
+
+// Asked once more right before the merge.
+func (q *Queries) GetWorkAutoMerges(ctx context.Context, arg GetWorkAutoMergesParams) (GetWorkAutoMergesRow, error) {
+	row := q.db.QueryRow(ctx, getWorkAutoMerges, arg.WorkspaceID, arg.IssueID)
+	var i GetWorkAutoMergesRow
+	err := row.Scan(&i.Merges, &i.MergesWithoutChecks)
+	return i, err
+}
+
 const isWorkAutoOn = `-- name: IsWorkAutoOn :one
 SELECT EXISTS (SELECT 1 FROM work_auto WHERE workspace_id = $1 AND issue_id = $2 AND enabled)::bool AS enabled
 `
@@ -376,7 +439,7 @@ func (q *Queries) KeepOutOfWorkAutoProject(ctx context.Context, arg KeepOutOfWor
 }
 
 const listEnabledWorkAuto = `-- name: ListEnabledWorkAuto :many
-SELECT a.workspace_id, a.issue_id, a.root_issue_id, a.enabled, a.enabled_by, a.enabled_at, a.developer_id, a.reviewer_id, a.step, a.reason, a.fix_rounds, a.acted_key, a.acted_at, a.wakeup_id, a.project_id FROM work_auto a
+SELECT a.workspace_id, a.issue_id, a.root_issue_id, a.enabled, a.enabled_by, a.enabled_at, a.developer_id, a.reviewer_id, a.step, a.reason, a.fix_rounds, a.acted_key, a.acted_at, a.wakeup_id, a.project_id, a.merges, a.merges_without_checks, a.merges_by, a.merge_tried_at FROM work_auto a
 JOIN issue i ON i.id = a.issue_id AND i.workspace_id = a.workspace_id
 WHERE a.workspace_id = $1 AND a.enabled
 ORDER BY i.number
@@ -408,6 +471,10 @@ func (q *Queries) ListEnabledWorkAuto(ctx context.Context, workspaceID pgtype.UU
 			&i.ActedAt,
 			&i.WakeupID,
 			&i.ProjectID,
+			&i.Merges,
+			&i.MergesWithoutChecks,
+			&i.MergesBy,
+			&i.MergeTriedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -422,7 +489,7 @@ func (q *Queries) ListEnabledWorkAuto(ctx context.Context, workspaceID pgtype.UU
 const listWorkAuto = `-- name: ListWorkAuto :many
 
 SELECT a.issue_id, a.root_issue_id, a.enabled_by, a.developer_id, a.reviewer_id,
-       a.step, a.reason, a.fix_rounds, i.project_id,
+       a.step, a.reason, a.fix_rounds, a.merges, a.merges_without_checks, i.project_id,
        (SELECT count(*) FROM agent_task_queue t WHERE t.issue_id = a.issue_id AND t.created_at >= a.enabled_at)::int AS runs
 FROM work_auto a
 JOIN issue i ON i.id = a.issue_id AND i.workspace_id = a.workspace_id
@@ -431,16 +498,18 @@ ORDER BY i.number
 `
 
 type ListWorkAutoRow struct {
-	IssueID     pgtype.UUID `json:"issue_id"`
-	RootIssueID pgtype.UUID `json:"root_issue_id"`
-	EnabledBy   pgtype.UUID `json:"enabled_by"`
-	DeveloperID pgtype.UUID `json:"developer_id"`
-	ReviewerID  pgtype.UUID `json:"reviewer_id"`
-	Step        string      `json:"step"`
-	Reason      string      `json:"reason"`
-	FixRounds   int32       `json:"fix_rounds"`
-	ProjectID   pgtype.UUID `json:"project_id"`
-	Runs        int32       `json:"runs"`
+	IssueID             pgtype.UUID `json:"issue_id"`
+	RootIssueID         pgtype.UUID `json:"root_issue_id"`
+	EnabledBy           pgtype.UUID `json:"enabled_by"`
+	DeveloperID         pgtype.UUID `json:"developer_id"`
+	ReviewerID          pgtype.UUID `json:"reviewer_id"`
+	Step                string      `json:"step"`
+	Reason              string      `json:"reason"`
+	FixRounds           int32       `json:"fix_rounds"`
+	Merges              bool        `json:"merges"`
+	MergesWithoutChecks bool        `json:"merges_without_checks"`
+	ProjectID           pgtype.UUID `json:"project_id"`
+	Runs                int32       `json:"runs"`
 }
 
 // Work page: issues that go on without a person (see migration 1093)
@@ -462,6 +531,8 @@ func (q *Queries) ListWorkAuto(ctx context.Context, workspaceID pgtype.UUID) ([]
 			&i.Step,
 			&i.Reason,
 			&i.FixRounds,
+			&i.Merges,
+			&i.MergesWithoutChecks,
 			&i.ProjectID,
 			&i.Runs,
 		); err != nil {
@@ -506,7 +577,7 @@ func (q *Queries) ListWorkAutoOfProject(ctx context.Context, arg ListWorkAutoOfP
 }
 
 const listWorkAutoProjects = `-- name: ListWorkAutoProjects :many
-SELECT p.project_id, p.enabled_by, p.developer_id, p.reviewer_id,
+SELECT p.project_id, p.enabled_by, p.developer_id, p.reviewer_id, p.merges, p.merges_without_checks,
        ARRAY(SELECT a.issue_id FROM work_auto a
              JOIN issue i ON i.id = a.issue_id AND i.workspace_id = a.workspace_id
              WHERE a.workspace_id = p.workspace_id AND i.project_id = p.project_id
@@ -517,11 +588,13 @@ ORDER BY p.enabled_at, p.project_id
 `
 
 type ListWorkAutoProjectsRow struct {
-	ProjectID   pgtype.UUID   `json:"project_id"`
-	EnabledBy   pgtype.UUID   `json:"enabled_by"`
-	DeveloperID pgtype.UUID   `json:"developer_id"`
-	ReviewerID  pgtype.UUID   `json:"reviewer_id"`
-	OutIssueIds []pgtype.UUID `json:"out_issue_ids"`
+	ProjectID           pgtype.UUID   `json:"project_id"`
+	EnabledBy           pgtype.UUID   `json:"enabled_by"`
+	DeveloperID         pgtype.UUID   `json:"developer_id"`
+	ReviewerID          pgtype.UUID   `json:"reviewer_id"`
+	Merges              bool          `json:"merges"`
+	MergesWithoutChecks bool          `json:"merges_without_checks"`
+	OutIssueIds         []pgtype.UUID `json:"out_issue_ids"`
 }
 
 // out_issue_ids are the issues the switch of the project does not bring in.
@@ -539,6 +612,8 @@ func (q *Queries) ListWorkAutoProjects(ctx context.Context, workspaceID pgtype.U
 			&i.EnabledBy,
 			&i.DeveloperID,
 			&i.ReviewerID,
+			&i.Merges,
+			&i.MergesWithoutChecks,
 			&i.OutIssueIds,
 		); err != nil {
 			return nil, err
@@ -626,6 +701,64 @@ func (q *Queries) ListWorkAutoWorkspaces(ctx context.Context) ([]pgtype.UUID, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const setWorkAutoMerges = `-- name: SetWorkAutoMerges :execrows
+UPDATE work_auto SET merges = $1, merges_without_checks = $2,
+    merges_by = $3::uuid, merge_tried_at = NULL
+WHERE workspace_id = $4 AND enabled
+  AND (issue_id = $5::uuid OR root_issue_id = $5::uuid)
+`
+
+type SetWorkAutoMergesParams struct {
+	Merges              bool        `json:"merges"`
+	MergesWithoutChecks bool        `json:"merges_without_checks"`
+	MergesBy            pgtype.UUID `json:"merges_by"`
+	WorkspaceID         pgtype.UUID `json:"workspace_id"`
+	IssueID             pgtype.UUID `json:"issue_id"`
+}
+
+// For an issue that is on and the parts that follow it.
+func (q *Queries) SetWorkAutoMerges(ctx context.Context, arg SetWorkAutoMergesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setWorkAutoMerges,
+		arg.Merges,
+		arg.MergesWithoutChecks,
+		arg.MergesBy,
+		arg.WorkspaceID,
+		arg.IssueID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setWorkAutoProjectMerges = `-- name: SetWorkAutoProjectMerges :execrows
+UPDATE work_auto_project SET merges = $1, merges_without_checks = $2,
+    merges_by = $3::uuid
+WHERE workspace_id = $4 AND project_id = $5
+`
+
+type SetWorkAutoProjectMergesParams struct {
+	Merges              bool        `json:"merges"`
+	MergesWithoutChecks bool        `json:"merges_without_checks"`
+	MergesBy            pgtype.UUID `json:"merges_by"`
+	WorkspaceID         pgtype.UUID `json:"workspace_id"`
+	ProjectID           pgtype.UUID `json:"project_id"`
+}
+
+func (q *Queries) SetWorkAutoProjectMerges(ctx context.Context, arg SetWorkAutoProjectMergesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setWorkAutoProjectMerges,
+		arg.Merges,
+		arg.MergesWithoutChecks,
+		arg.MergesBy,
+		arg.WorkspaceID,
+		arg.ProjectID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setWorkAutoStep = `-- name: SetWorkAutoStep :execrows

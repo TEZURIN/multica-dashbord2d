@@ -1,7 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { agentTaskSnapshotKeys } from "../agents";
-import type { WorkAutoIssue } from "../types";
+import type { WorkAutoIssue, WorkAutoOn } from "../types";
 import { workKeys } from "./releases";
 
 /** What goes on without a person. Realtime refreshes it; a server without it answers 404. */
@@ -16,8 +16,18 @@ export const workAutoOptions = (wsId: string) =>
 export function useSetWorkAuto(wsId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, whole = false, on }: { id: string; whole?: boolean; on: { developer_id: string; reviewer_id: string } | null }) =>
+    mutationFn: ({ id, whole = false, on }: { id: string; whole?: boolean; on: WorkAutoOn | null }) =>
       whole ? api.setWorkAutoProject(id, on) : api.setWorkAuto(id, on),
+    onSettled: () => client.invalidateQueries({ queryKey: workKeys.auto(wsId) }),
+  });
+}
+
+/** The second switch: merging by itself as well. */
+export function useSetWorkAutoMerges(wsId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, whole, ...merges }: { id: string; whole: boolean; merges: boolean; merges_without_checks: boolean }) =>
+      api.setWorkAutoMerges(id, whole, merges),
     onSettled: () => client.invalidateQueries({ queryKey: workKeys.auto(wsId) }),
   });
 }

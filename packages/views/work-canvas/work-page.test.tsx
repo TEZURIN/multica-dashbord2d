@@ -30,7 +30,7 @@ const h = vi.hoisted(() => {
     nav,
     tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0, auto: undefined as unknown },
     role: "member",
-    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn(), getAgentTaskSnapshot: vi.fn(), listWorkAuto: vi.fn(), setWorkAuto: vi.fn(), setWorkAutoProject: vi.fn(), listProjects: vi.fn(), stopWorkAuto: vi.fn() },
+    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn(), getAgentTaskSnapshot: vi.fn(), listWorkAuto: vi.fn(), setWorkAuto: vi.fn(), setWorkAutoProject: vi.fn(), setWorkAutoMerges: vi.fn(), listProjects: vi.fn(), stopWorkAuto: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -1046,10 +1046,10 @@ describe("without a person", () => {
   const REV = { ...ADA, id: "rev", name: "Rev", work_role: "reviewer" } as Agent;
   const going = (number: number, step: string, patch: Partial<WorkAutoIssue> = {}): WorkAutoIssue => ({
     issue_id: `i${number}`, root_issue_id: `i${number}`, enabled_by: "me", developer_id: "dev", reviewer_id: "rev",
-    step, reason: "", fix_rounds: 0, runs: 1, ...patch,
+    step, reason: "", fix_rounds: 0, runs: 1, merges: false, merges_without_checks: false, ...patch,
   });
   const show = (...issues: WorkAutoIssue[]) => {
-    h.tree.auto = { issues, projects: [], tasks_at_once: 2, run_limit: 6, fix_limit: 2 } satisfies WorkAuto;
+    h.tree.auto = { issues, projects: [], tasks_at_once: 2, run_limit: 6, fix_limit: 2, merging: "ready" } satisfies WorkAuto;
   };
   const sign = (number = 1) => screen.queryByRole("button", { name: `Without a person: Task ${number}` });
   const todo = { status: "todo", assignee_type: null, assignee_id: null } as const;
@@ -1065,7 +1065,7 @@ describe("without a person", () => {
     fireEvent.click(sign()!);
     const dialog = await screen.findByRole("dialog", { name: "Without a person" });
     expect(dialog).toHaveTextContent("at most 2 times");
-    expect(dialog).toHaveTextContent("Merging stays with you");
+    expect(within(dialog).getByRole("switch", { name: "Merge by itself" })).not.toBeChecked();
     fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(h.api.setWorkAuto).toHaveBeenCalledWith("i1", { developer_id: "dev", reviewer_id: "rev" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -1132,11 +1132,55 @@ describe("without a person", () => {
     await waitFor(() => expect(h.api.setWorkAuto).toHaveBeenLastCalledWith("i1", null));
   });
 
+  describe("merging by itself", () => {
+    const mergeSwitch = (dialog: HTMLElement) => within(dialog).getByRole("switch", { name: "Merge by itself" });
+    beforeEach(() => {
+      h.api.setWorkAuto.mockResolvedValue(undefined);
+      h.api.setWorkAutoMerges.mockResolvedValue(undefined);
+    });
+
+    it("is a choice of its own when it is turned on", async () => {
+      h.tree.nodes = [node(1, {}, todo)];
+      show();
+      await renderPage([DEV, REV]);
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByRole("switch", { name: "Also when there are no checks" })).toBeNull();
+      fireEvent.click(mergeSwitch(dialog));
+      expect(within(dialog).getByRole("switch", { name: "Also when there are no checks" })).not.toBeChecked();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
+      await waitFor(() =>
+        expect(h.api.setWorkAuto).toHaveBeenCalledWith("i1", { developer_id: "dev", reviewer_id: "rev", merges: true, merges_without_checks: false }),
+      );
+    });
+
+    it("changes at once for what is on already, and the card says why it did not merge", async () => {
+      h.tree.nodes = [node(1, { auto: going(1, "ready", { reason: "rules", merges: true }) })];
+      show((h.tree.nodes[0] as WorkNode).auto!);
+      await renderPage([DEV, REV]);
+      fireEvent.click(within(card(1)).getByRole("button", { name: "Not merged: repository rules" }));
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(mergeSwitch(dialog));
+      await waitFor(() => expect(h.api.setWorkAutoMerges).toHaveBeenCalledWith("i1", false, { merges: false, merges_without_checks: false }));
+    });
+
+    it("says plainly that GitHub is not connected", async () => {
+      h.tree.nodes = [node(1, {}, todo)];
+      show();
+      (h.tree.auto as WorkAuto).merging = "no_github";
+      await renderPage([DEV, REV]);
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      expect(mergeSwitch(dialog)).toHaveAttribute("aria-disabled", "true");
+      expect(dialog).toHaveTextContent("GitHub is not connected to this workspace");
+    });
+  });
+
   describe("for a whole project", () => {
     const inProject = { ...todo, project_id: "p1" } as const;
     const on = (patch: Partial<WorkAutoProject> = {}) => {
-      const project = { project_id: "p1", enabled_by: "me", developer_id: "dev", reviewer_id: "rev", out_issue_ids: [], ...patch };
-      h.tree.auto = { issues: [], projects: [project], tasks_at_once: 2, run_limit: 6, fix_limit: 2 } satisfies WorkAuto;
+      const project = { project_id: "p1", enabled_by: "me", developer_id: "dev", reviewer_id: "rev", merges: false, merges_without_checks: false, out_issue_ids: [], ...patch };
+      h.tree.auto = { issues: [], projects: [project], tasks_at_once: 2, run_limit: 6, fix_limit: 2, merging: "ready" } satisfies WorkAuto;
     };
     beforeEach(() => {
       h.api.listProjects.mockResolvedValue({ projects: [{ id: "p1", title: "Notes", archived_at: null }], total: 1 });
@@ -1187,7 +1231,7 @@ describe("without a person", () => {
 
     it("is not offered where the server can only switch issues", async () => {
       h.tree.nodes = [node(1, {}, inProject)];
-      h.tree.auto = { issues: [], projects: null, tasks_at_once: 2, run_limit: 6, fix_limit: 2 } satisfies WorkAuto;
+      h.tree.auto = { issues: [], projects: null, tasks_at_once: 2, run_limit: 6, fix_limit: 2, merging: "ready" } satisfies WorkAuto;
       await renderPage([DEV, REV]);
       fireEvent.click(sign()!);
       const dialog = await screen.findByRole("dialog");

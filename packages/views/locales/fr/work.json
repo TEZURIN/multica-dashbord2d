@@ -424,7 +424,7 @@
   },
   "auto": {
     "title": "Sans personne",
-    "about": "Le développeur fait le travail et ouvre une pull request, le relecteur la vérifie et ses remarques reviennent au développeur, {{rounds}} fois au plus. Les parties commencent quand celles qu'elles attendent sont fusionnées. La fusion reste à vous. Au plus {{runs}} exécutions par tâche et {{tasks}} tâches à la fois.",
+    "about": "Le développeur fait le travail et ouvre une pull request, le relecteur la vérifie et ses remarques reviennent au développeur, {{rounds}} fois au plus. Les parties commencent quand celles qu'elles attendent sont fusionnées. Au plus {{runs}} exécutions par tâche et {{tasks}} tâches à la fois.",
     "developer": "Développeur",
     "reviewer": "Relecteur",
     "missing": "Un agent doit avoir le rôle de développeur et un autre celui de relecteur. Ouvrez un agent, puis Paramètres, Général.",
@@ -444,6 +444,23 @@
     "starting": "Démarre dans un instant",
     "waits_merge": "Attend la fusion de {{names}}",
     "ready_no_checks": "Prête, mais sans vérifications",
+    "merges": {
+      "title": "Fusionner sans vous",
+      "about": "Quand la revue approuve le dernier commit et que les vérifications ont réussi. Les règles du dépôt s'appliquent comme toujours. Les versions restent à vous.",
+      "without_checks": "Même sans vérifications",
+      "no_github": "GitHub n'est pas connecté à cet espace de travail, c'est donc vous qui fusionnez. Un propriétaire ou un administrateur peut le connecter dans Paramètres, Code."
+    },
+    "unmerged": {
+      "line": "Non fusionnée : {{reason}}",
+      "github": "GitHub non connecté",
+      "access": "droit manquant",
+      "rules": "règles du dépôt",
+      "behind": "branche en retard",
+      "conflict": "conflit",
+      "changes": "à modifier",
+      "several": "plusieurs PR",
+      "other": "refus de GitHub"
+    },
     "project": {
       "scope": "Où",
       "only_issue": "Seulement cette tâche",
@@ -464,6 +481,7 @@
       "blocked": "Attend la fusion des parties précédentes",
       "checks": "Attend les vérifications",
       "tests": "Tests non vérifiés, nouvel essai plus tard",
+      "merge": "Fusionne seule",
       "ready": "Prête, attend votre fusion",
       "done": "Fusionnée"
     },

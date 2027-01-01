@@ -271,6 +271,7 @@ import type {
   WorkReleases,
   WorkClashes,
   WorkAuto,
+  WorkAutoOn,
   WorkShared,
   ListGitHubInstallationsResponse,
   ListGitHubRepositoriesResponse,
@@ -7464,7 +7465,7 @@ export class ApiClient {
   }
 
   /** Lets agents take an issue and its parts up to the merge, or hands it back to people. */
-  async setWorkAuto(issueId: string, on: { developer_id: string; reviewer_id: string } | null): Promise<void> {
+  async setWorkAuto(issueId: string, on: WorkAutoOn | null): Promise<void> {
     await this.fetch<unknown>(`/api/work/auto/${encodeURIComponent(issueId)}`, {
       method: "PUT",
       body: JSON.stringify({ enabled: on !== null, ...on }),
@@ -7472,10 +7473,18 @@ export class ApiClient {
   }
 
   /** The same for every issue of a project that a person starts from now on. */
-  async setWorkAutoProject(projectId: string, on: { developer_id: string; reviewer_id: string } | null): Promise<void> {
+  async setWorkAutoProject(projectId: string, on: WorkAutoOn | null): Promise<void> {
     await this.fetch<unknown>(`/api/work/auto/projects/${encodeURIComponent(projectId)}`, {
       method: "PUT",
       body: JSON.stringify({ enabled: on !== null, ...on }),
+    });
+  }
+
+  /** Lets an issue, or a project, that goes on without a person merge by itself too. */
+  async setWorkAutoMerges(id: string, whole: boolean, merges: { merges: boolean; merges_without_checks: boolean }): Promise<void> {
+    await this.fetch<unknown>(`/api/work/auto/${whole ? "projects/" : ""}${encodeURIComponent(id)}/merges`, {
+      method: "PUT",
+      body: JSON.stringify(merges),
     });
   }
 

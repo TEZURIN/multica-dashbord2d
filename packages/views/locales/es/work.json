@@ -424,7 +424,7 @@
   },
   "auto": {
     "title": "Sin una persona",
-    "about": "El desarrollador hace el trabajo y abre un pull request, el revisor lo comprueba y lo que encuentra vuelve al desarrollador, {{rounds}} veces como máximo. Las partes empiezan cuando se fusionan las que esperan. Fusionar queda en tus manos. Como máximo {{runs}} ejecuciones por tarea y {{tasks}} tareas a la vez.",
+    "about": "El desarrollador hace el trabajo y abre un pull request, el revisor lo comprueba y lo que encuentra vuelve al desarrollador, {{rounds}} veces como máximo. Las partes empiezan cuando se fusionan las que esperan. Como máximo {{runs}} ejecuciones por tarea y {{tasks}} tareas a la vez.",
     "developer": "Desarrollador",
     "reviewer": "Revisor",
     "missing": "Un agente necesita el rol de desarrollador y otro el de revisor. Abre un agente, luego Ajustes, General.",
@@ -444,6 +444,23 @@
     "starting": "Empieza enseguida",
     "waits_merge": "Espera a que se fusione {{names}}",
     "ready_no_checks": "Lista, pero no hay comprobaciones",
+    "merges": {
+      "title": "Fusionar sin ti",
+      "about": "Cuando la revisión aprueba el commit más reciente y las comprobaciones pasaron. Las reglas del repositorio se aplican como siempre. Las versiones quedan en tus manos.",
+      "without_checks": "También si no hay comprobaciones",
+      "no_github": "GitHub no está conectado a este espacio de trabajo, así que fusionas tú. Un propietario o administrador puede conectarlo en Ajustes, Código."
+    },
+    "unmerged": {
+      "line": "Sin fusionar: {{reason}}",
+      "github": "GitHub sin conectar",
+      "access": "sin permiso",
+      "rules": "reglas del repositorio",
+      "behind": "rama atrasada",
+      "conflict": "hay conflicto",
+      "changes": "piden cambios",
+      "several": "varios PR",
+      "other": "GitHub se negó"
+    },
     "project": {
       "scope": "Dónde",
       "only_issue": "Solo esta tarea",
@@ -464,6 +481,7 @@
       "blocked": "Espera a que se fusionen partes previas",
       "checks": "Espera las comprobaciones",
       "tests": "Pruebas sin comprobar, lo reintentará",
+      "merge": "Se fusiona sola",
       "ready": "Lista, espera que la fusiones",
       "done": "Fusionada"
     },

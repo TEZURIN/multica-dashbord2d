@@ -101,6 +101,24 @@ func TestNextWorkAutoStep(t *testing.T) {
 			workAutoFacts{PullRequests: []workAutoPR{{ID: "p", Open: true, Draft: true}}}, workAutoStep{Step: "person", Reason: "draft"}},
 		"leaves a shared pull request to a person": {
 			workAutoFacts{PullRequests: []workAutoPR{{ID: "p", Open: true, Shared: true}}}, workAutoStep{Step: "person", Reason: "shared"}},
+		"merges when a person allowed it": {
+			workAutoFacts{Merges: true, PullRequests: pr("passed", "merge")}, workAutoStep{Step: "merge", Merge: "p", Head: "abc"}},
+		"does not merge without checks": {
+			workAutoFacts{Merges: true, PullRequests: pr("none", "merge")}, workAutoStep{Step: "ready", Reason: "no_checks"}},
+		"merges without checks when that is allowed too": {
+			workAutoFacts{Merges: true, MergesWithoutChecks: true, PullRequests: pr("none", "merge")}, workAutoStep{Step: "merge", Merge: "p", Head: "abc"}},
+		"does not merge what was not tested": {
+			workAutoFacts{Merges: true, MergesWithoutChecks: true, ActedAt: ago(26), Runs: many(1), PullRequests: pr("passed", "unchecked")},
+			workAutoStep{Step: "tests"}},
+		"leaves several pull requests to a person": {
+			workAutoFacts{Merges: true, PullRequests: append(pr("passed", "merge"), pr("passed", "merge")...)},
+			workAutoStep{Step: "ready", Reason: "several"}},
+		"keeps what GitHub said for a while": {
+			workAutoFacts{Merges: true, MergeTriedAt: ago(4), Step: "ready", Reason: "rules", PullRequests: pr("passed", "merge")},
+			workAutoStep{Step: "ready", Reason: "rules"}},
+		"then tries the merge again": {
+			workAutoFacts{Merges: true, MergeTriedAt: ago(6), Step: "ready", Reason: "rules", PullRequests: pr("passed", "merge")},
+			workAutoStep{Step: "merge", Merge: "p", Head: "abc"}},
 		"ends when a person merged": {
 			workAutoFacts{Runs: many(2), PullRequests: []workAutoPR{{ID: "p", Merged: true}}}, workAutoStep{Step: "done"}},
 	}
@@ -433,5 +451,58 @@ func TestWorkAutoProjectTakesOnlyWhatAPersonStarts(t *testing.T) {
 	w.pass(t)
 	if !joined(started) {
 		t.Fatal("a new start did not bring the issue back")
+	}
+}
+
+func TestWorkAutoMergesOnlyWhatAPersonAllowed(t *testing.T) {
+	w := newWorkAutoFixture(t)
+	ctx := context.Background()
+	pr := w.Insert(t, "github_pull_request", testutil.Cols{
+		"workspace_id": w.WorkspaceID, "installation_id": 1, "repo_owner": "fixture", "repo_name": "auto-merge", "pr_number": 8,
+		"title": "PR", "state": "open", "html_url": "https://example.test/pr/8",
+		"pr_created_at": "2026-01-01T00:00:00Z", "pr_updated_at": "2026-01-01T00:00:00Z",
+		"head_sha": "aaaaaaa1", "snapshot_head_sha": "aaaaaaa1", "checks_rollup_state": "SUCCESS",
+	})
+	w.Cleanup(t, "DELETE FROM issue_pull_request WHERE pull_request_id=$1", pr)
+	w.Exec(t, "INSERT INTO issue_pull_request(issue_id,pull_request_id) VALUES($1,$2)", w.issue, pr)
+	w.Exec(t, "UPDATE issue SET metadata=metadata || jsonb_build_object('review.' || $2::text, 'merge aaaaaaa1') WHERE id=$1", w.issue, pr)
+	var asked []WorkAutoMergeRequest
+	answer := "rules"
+	w.auto.Merge = func(_ context.Context, req WorkAutoMergeRequest) (string, error) {
+		asked = append(asked, req)
+		return answer, nil
+	}
+
+	w.pass(t)
+	w.expect(t, "ready", 0)
+	if len(asked) != 0 {
+		t.Fatal("merged without being allowed to")
+	}
+	// Another manager than the one who switched it on: the rights are theirs.
+	manager := parseTestUUID(t, "0195f3a0-0000-7000-8000-00000000a070")
+	if n, err := w.q.SetWorkAutoMerges(ctx, db.SetWorkAutoMergesParams{WorkspaceID: w.ws, IssueID: w.issue, Merges: true, MergesBy: manager}); err != nil || n != 1 {
+		t.Fatalf("allow = %d, %v", n, err)
+	}
+	w.pass(t)
+	w.expect(t, "ready:rules", 0)
+	w.pass(t)
+	if len(asked) != 1 || asked[0].PullRequestID != pr || asked[0].Head != "aaaaaaa1" || asked[0].UserID != manager {
+		t.Fatalf("asked %+v, want once for the reviewed commit", asked)
+	}
+	answer = ""
+	w.Exec(t, "UPDATE work_auto SET merge_tried_at=now()-interval '6 minutes' WHERE issue_id=$1", w.issue)
+	w.pass(t)
+	w.expect(t, "done", 0)
+
+	// A part added now may merge too, and switching on again starts without it.
+	part := parseTestUUID(t, w.Issue(t, "Part", testutil.Cols{"parent_issue_id": w.issue}))
+	w.watch(t, part)
+	w.pass(t)
+	if w.Count(t, "SELECT count(*) FROM work_auto WHERE issue_id=$1 AND merges AND merges_by=$2", part, manager) != 1 {
+		t.Error("the part does not follow")
+	}
+	w.enable(t, w.issue)
+	if w.Count(t, "SELECT count(*) FROM work_auto WHERE issue_id=$1 AND merges", w.issue) != 0 {
+		t.Error("still allowed after switching on anew")
 	}
 }

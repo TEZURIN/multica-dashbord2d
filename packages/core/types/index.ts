@@ -318,6 +318,7 @@ export type {
   WorkAuto,
   WorkAutoIssue,
   WorkAutoProject,
+  WorkAutoOn,
   WorkClashKind,
   WorkShared,
   WorkSharedSource,

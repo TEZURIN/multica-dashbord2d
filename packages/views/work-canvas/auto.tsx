@@ -6,9 +6,10 @@ import { useWorkspacePaths } from "@multica/core/paths";
 import { useCurrentMember } from "@multica/core/permissions";
 import { projectListOptions } from "@multica/core/projects/queries";
 import type { WorkAuto } from "@multica/core/types";
-import { useSetWorkAuto, useStopWorkAuto, workAutoOptions } from "@multica/core/work-tree";
+import { useSetWorkAuto, useSetWorkAutoMerges, useStopWorkAuto, workAutoOptions } from "@multica/core/work-tree";
 import { Button, buttonVariants } from "@multica/ui/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@multica/ui/components/ui/dialog";
+import { Switch } from "@multica/ui/components/ui/switch";
 import { FastForward } from "@multica/ui/icons";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multica/ui/components/ui/select";
 import { cn } from "@multica/ui/lib/utils";
@@ -21,7 +22,7 @@ import type { WorkNode } from "./use-work-tree";
 /** Agents take the next step of this task, so a person's buttons for it would only be in the way. */
 export const isAutoGoing = ({ auto }: Pick<WorkNode, "auto">) => auto !== null && auto.step !== "person";
 
-const STEPS = ["develop", "review", "fix", "queue", "parts", "blocked", "checks", "tests", "ready", "done"] as const;
+const STEPS = ["develop", "review", "fix", "queue", "parts", "blocked", "checks", "tests", "ready", "merge", "done"] as const;
 const REASONS = [
   "question",
   "held",
@@ -39,6 +40,21 @@ const REASONS = [
   "no_agent",
   "parts_done",
 ] as const;
+
+/** Why it did not merge by itself, in the words a card has room for. */
+const UNMERGED: Record<string, "github" | "access" | "rules" | "behind" | "conflict" | "changes" | "several"> = {
+  app_missing: "github",
+  github_off: "github",
+  app_permission: "github",
+  provider_unsupported: "github",
+  connect_github: "access",
+  no_repo_access: "access",
+  rules: "rules",
+  behind: "behind",
+  conflict: "conflict",
+  changes_requested: "changes",
+  several: "several",
+};
 
 /** Read by the tree already; this only looks at it. Undefined on a server that cannot do it. */
 const useAuto = () => useQuery({ ...workAutoOptions(useWorkspaceId()), enabled: false }).data ?? undefined;
@@ -72,7 +88,9 @@ function useNextStep() {
         return names.length > 0 ? t(($) => $.auto.waits_merge, { names: names.join(", ") }) : t(($) => $.auto.step.blocked);
       }
       case "ready":
-        return auto.reason === "no_checks" ? t(($) => $.auto.ready_no_checks) : t(($) => $.auto.step.ready);
+        if (!auto.reason) return t(($) => $.auto.step.ready);
+        if (auto.reason === "no_checks") return t(($) => $.auto.ready_no_checks);
+        return t(($) => $.auto.unmerged.line, { reason: t(($) => $.auto.unmerged[UNMERGED[auto.reason] ?? "other"]) });
       default:
         return t(($) => $.auto.step[step]);
     }
@@ -113,6 +131,7 @@ export function AutoLine({ node }: { node: WorkNode }) {
   const text = useNextStep()(node);
   const [open, setOpen] = useState(false);
   const step = node.auto?.step;
+  const unmerged = step === "ready" && !["", "no_checks"].includes(node.auto?.reason ?? "");
   return (
     <span data-work-control="" className="relative z-1 flex h-6 min-w-0 items-center">
       <button
@@ -121,7 +140,7 @@ export function AutoLine({ node }: { node: WorkNode }) {
         onClick={() => setOpen(true)}
         className={cn(
           "min-w-0 cursor-pointer truncate rounded-sm text-left text-label outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
-          step === "person" ? "text-warning" : step === "ready" ? "text-success" : "text-muted-foreground",
+          step === "person" || unmerged ? "text-warning" : step === "ready" ? "text-success" : "text-muted-foreground",
         )}
       >
         {text}
@@ -149,14 +168,17 @@ function AutoDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) 
   const { data: projects = [] } = useQuery({ ...projectListOptions(wsId), enabled: !!issue.project_id });
   const project = projects.find((one) => one.id === issue.project_id);
   const [whole, setWhole] = useState(false);
+  const [merges, setMerges] = useState<Merges>({ merges: false, merges_without_checks: false });
   const developerId = developer ?? usable(developers, auto?.developer_id) ?? usable(developers, issue.assignee_id) ?? developers[0]?.id ?? null;
   const reviewerId = reviewer ?? usable(reviewers, auto?.reviewer_id) ?? reviewers[0]?.id ?? null;
   const ready = developerId !== null && reviewerId !== null;
   const manages = isManager(role);
   const starts = !joins && (!auto || auto.step === "person");
 
+  const chosen = auto ?? merges;
+  const wanted = chosen.merges ? { merges: true, merges_without_checks: chosen.merges_without_checks } : {};
   const set = (on: boolean, ofProject = false) =>
-    mutateAsync({ id: ofProject && project ? project.id : issue.id, whole: ofProject, on: on && ready ? { developer_id: developerId, reviewer_id: reviewerId } : null }).then(onClose, () => {
+    mutateAsync({ id: ofProject && project ? project.id : issue.id, whole: ofProject, on: on && ready ? { developer_id: developerId, reviewer_id: reviewerId, ...wanted } : null }).then(onClose, () => {
       toast.error(t(($) => $.auto.failed));
     });
 
@@ -191,6 +213,7 @@ function AutoDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) 
                 {t(($) => $.auto.project.turn_off)}
               </Button>
             )}
+            {manages && <MergeSwitches value={projectOn} id={project.id} whole />}
           </div>
         )}
         {starts && limits && (
@@ -216,6 +239,7 @@ function AutoDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) 
           ) : (
             <p>{t(($) => $.auto.missing)}</p>
           ))}
+        {manages && (auto ? <MergeSwitches value={auto} id={issue.id} /> : starts && ready && <MergeSwitches value={merges} onChange={setMerges} />)}
         {whole && <p>{t(($) => $.auto.project.joins)}</p>}
         {(auto || projectOn) && <p className="text-muted-foreground">{t(($) => $.auto.off_note)}</p>}
         <DialogFooter>
@@ -246,6 +270,44 @@ function AutoDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type Merges = { merges: boolean; merges_without_checks: boolean };
+
+/** Merging by itself: chosen before it is turned on, or changed at once for what is on already (`id`). */
+function MergeSwitches({ value, id, whole = false, onChange }: { value: Merges; id?: string; whole?: boolean; onChange?: (next: Merges) => void }) {
+  const { t } = useT("work");
+  const merging = useAuto()?.merging;
+  const { mutateAsync, isPending } = useSetWorkAutoMerges(useWorkspaceId());
+  if (!merging) return null;
+  const change = (next: Merges) => {
+    onChange?.(next);
+    if (id) mutateAsync({ id, whole, ...next }).catch(() => toast.error(t(($) => $.auto.failed)));
+  };
+  const possible = merging === "ready";
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <label className="flex items-center justify-between gap-3">
+        {t(($) => $.auto.merges.title)}
+        <Switch
+          checked={value.merges}
+          disabled={isPending || (!possible && !value.merges)}
+          onCheckedChange={(merges) => change({ merges, merges_without_checks: false })}
+        />
+      </label>
+      <p className="text-muted-foreground">{possible ? t(($) => $.auto.merges.about) : t(($) => $.auto.merges.no_github)}</p>
+      {value.merges && (
+        <label className="flex items-center justify-between gap-3">
+          {t(($) => $.auto.merges.without_checks)}
+          <Switch
+            checked={value.merges_without_checks}
+            disabled={isPending}
+            onCheckedChange={(merges_without_checks) => change({ merges: true, merges_without_checks })}
+          />
+        </label>
+      )}
+    </div>
   );
 }
 

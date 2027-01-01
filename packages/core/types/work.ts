@@ -147,6 +147,9 @@ export interface WorkAutoIssue {
   reason: string;
   fix_rounds: number;
   runs: number;
+  /** It merges by itself when it is ready, and also when there are no checks. */
+  merges: boolean;
+  merges_without_checks: boolean;
 }
 
 /** A project whose issues go on without a person once a person starts them. */
@@ -155,6 +158,8 @@ export interface WorkAutoProject {
   enabled_by: string;
   developer_id: string;
   reviewer_id: string;
+  merges: boolean;
+  merges_without_checks: boolean;
   /** Issues its switch does not bring in. */
   out_issue_ids: string[];
 }
@@ -167,6 +172,15 @@ export interface WorkAuto {
   tasks_at_once: number;
   run_limit: number;
   fix_limit: number;
+  /** "ready", "no_github", or empty on a server that cannot merge by itself. */
+  merging: string;
+}
+
+export interface WorkAutoOn {
+  developer_id: string;
+  reviewer_id: string;
+  merges?: boolean;
+  merges_without_checks?: boolean;
 }
 
 /** Whether two pull requests are known to change the same lines, or only the same file. */
