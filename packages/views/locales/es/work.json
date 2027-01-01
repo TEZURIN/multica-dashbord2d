@@ -399,5 +399,22 @@
     "fix_submit": "Crear y empezar",
     "fix_submit_only": "Crear la tarea",
     "fix_text": "{{what}}\n\nParte de la versión {{name}} de {{repo}}, commit {{commit}}.\n\n- Crea una rama nueva exactamente desde ese commit y corrige ahí el problema.\n- Después actualiza la rama con la rama principal y conserva todo lo que cambió allí desde entonces.\n- Abre una pull request hacia la rama principal y vincúlala a esta tarea para que salga con la próxima versión.\n- No muevas la etiqueta, no publiques y no fusiones. Eso lo decide una persona."
+  },
+  "roles": {
+    "start": "Empezar",
+    "review": "Revisar",
+    "waits_for": "Espera a {{names}}",
+    "can_merge": "Revisión: se puede fusionar",
+    "fix_first": "Revisión: corregir antes, {{count}}",
+    "outdated": "Desactualizada",
+    "unchecked": "Pruebas sin ejecutar",
+    "failed": "No se pudo iniciar el agente. No se ha cambiado nada.",
+    "none_title": {
+      "developer": "Ningún agente es desarrollador todavía",
+      "reviewer": "Ningún agente es revisor todavía"
+    },
+    "none_about": "Abre un agente, luego Ajustes, General, y elige su rol en la página Trabajo.",
+    "open_agents": "Abrir agentes",
+    "request": "Revisa estas pull requests. Entre paréntesis está la clave para el resultado de cada una:\n\n{{list}}\n\n- Revisa exactamente el commit que sea el más reciente cuando empieces. Busca errores, pruebas que falten y cualquier cosa que esta tarea pida y no esté.\n- Escribe aquí lo que has encontrado: primero lo que hay que corregir antes de fusionar, con archivo y línea, y después lo opcional.\n- Luego registra el resultado de cada una: `multica issue metadata set <issue> --key <key> --value \"merge <commit completo>\"` si se puede fusionar, o `multica issue metadata set <issue> --key <key> --value \"fix <cuántas cosas corregir> <commit completo>\"` si antes hay que corregir algo. Si no hay nada que corregir pero no has podido ejecutar las pruebas, registra `multica issue metadata set <issue> --key <key> --value \"unchecked <commit completo>\"` en lugar de lo primero.\n- Solo revisa. No cambies código, no apruebes, no fusiones y deja como están el estado y el responsable de esta tarea."
   }
 }

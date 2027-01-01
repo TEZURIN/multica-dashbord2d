@@ -399,5 +399,22 @@
     "fix_submit": "Créer et démarrer",
     "fix_submit_only": "Créer la tâche",
     "fix_text": "{{what}}\n\nPars de la version {{name}} de {{repo}}, commit {{commit}}.\n\n- Crée une nouvelle branche exactement à partir de ce commit et corrige le problème dessus.\n- Mets ensuite la branche à jour avec la branche principale en gardant tout ce qui y a changé depuis.\n- Ouvre une pull request vers la branche principale et lie-la à cette tâche, pour qu'elle sorte avec la prochaine version.\n- Ne déplace pas le tag, ne publie pas et ne fusionne pas. C'est une personne qui décide."
+  },
+  "roles": {
+    "start": "Commencer",
+    "review": "Revoir",
+    "waits_for": "Attend {{names}}",
+    "can_merge": "Revue : peut être fusionnée",
+    "fix_first": "Revue : à corriger d'abord, {{count}}",
+    "outdated": "Obsolète",
+    "unchecked": "Tests non exécutés",
+    "failed": "Impossible de démarrer l'agent. Rien n'a été modifié.",
+    "none_title": {
+      "developer": "Aucun agent n'est encore développeur",
+      "reviewer": "Aucun agent n'est encore relecteur"
+    },
+    "none_about": "Ouvrez un agent, puis Paramètres, Général, et choisissez son rôle sur la page Travail.",
+    "open_agents": "Ouvrir les agents",
+    "request": "Fais la revue de ces pull requests. La clé pour le résultat de chacune est entre parenthèses :\n\n{{list}}\n\n- Revois exactement le commit le plus récent au moment où tu commences. Cherche les bugs, les tests manquants et ce que cette tâche demande mais qui n'y est pas.\n- Écris ici ce que tu as trouvé : d'abord ce qui doit être corrigé avant la fusion, avec le fichier et la ligne, puis ce qui est facultatif.\n- Enregistre ensuite le résultat de chacune : `multica issue metadata set <issue> --key <key> --value \"merge <commit complet>\"` si elle peut être fusionnée, ou `multica issue metadata set <issue> --key <key> --value \"fix <nombre de corrections> <commit complet>\"` si quelque chose doit être corrigé d'abord. S'il n'y a rien à corriger mais que tu n'as pas pu exécuter les tests, enregistre `multica issue metadata set <issue> --key <key> --value \"unchecked <commit complet>\"` à la place du premier.\n- Fais seulement la revue. Ne modifie pas le code, n'approuve pas, ne fusionne pas et laisse le statut et la personne assignée de cette tâche tels quels."
   }
 }

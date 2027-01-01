@@ -5,6 +5,7 @@ import type {
   Agent,
   AgentConversationStarter,
   AgentRuntime,
+  AgentWorkRole,
   MemberWithUser,
 } from "@multica/core/types";
 import {
@@ -22,6 +23,7 @@ import { MINIMAL_RUNTIME_BRIEF_FLAG } from "@multica/core/feature-flags";
 import { getCurrentWsId } from "@multica/core/platform";
 import { isImeComposing } from "@multica/core/utils";
 import { Input } from "@multica/ui/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multica/ui/components/ui/select";
 import { Switch } from "@multica/ui/components/ui/switch";
 import { Textarea } from "@multica/ui/components/ui/textarea";
 import { cn } from "@multica/ui/lib/utils";
@@ -465,6 +467,17 @@ export function AgentDetailInspector({
                   onSave={(next) => update({ max_concurrent_tasks: next })}
                 />
               </SettingsRow>
+              <SettingsRow
+                label={t(($) => $.inspector.work_role_label)}
+                description={t(($) => $.inspector.work_role_desc)}
+                size="select-wide"
+              >
+                <WorkRoleSelect
+                  value={agent.work_role}
+                  canEdit={canEdit}
+                  onChange={(work_role) => void update({ work_role })}
+                />
+              </SettingsRow>
               {minimalBriefOffered ? (
                 <SettingsRow
                   label={t(($) => $.inspector.minimal_brief_label)}
@@ -504,6 +517,42 @@ export function AgentDetailInspector({
         </SettingsSection>
       </div>
     </div>
+  );
+}
+
+function WorkRoleSelect({
+  value,
+  canEdit,
+  onChange,
+}: {
+  value: string | undefined;
+  canEdit: boolean;
+  onChange: (next: AgentWorkRole | "") => void;
+}) {
+  const { t } = useT("agents");
+  const items: { value: AgentWorkRole | ""; label: string }[] = [
+    { value: "", label: t(($) => $.inspector.work_role_none) },
+    { value: "developer", label: t(($) => $.inspector.work_role_developer) },
+    { value: "reviewer", label: t(($) => $.inspector.work_role_reviewer) },
+  ];
+  return (
+    <Select
+      items={items}
+      value={items.find((item) => item.value === value)?.value ?? ""}
+      onValueChange={(next) => next !== null && onChange(next)}
+      disabled={!canEdit}
+    >
+      <SelectTrigger className="w-full" aria-label={t(($) => $.inspector.work_role_label)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

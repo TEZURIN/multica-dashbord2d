@@ -122,6 +122,7 @@ const toNode = (card: PastCard): WorkNode => ({
   pullRequests: NONE,
   shared: false,
   proposed: false,
+  review: null,
   inNext: NONE,
   read: false,
 });

@@ -17,6 +17,7 @@ import { formatCompactClock } from "../issues/components/issue-agent-header-chip
 import { TerminateTaskConfirmDialog } from "../issues/components/terminate-task-confirm-dialog";
 import type { TreeStage } from "./tree-stage";
 import { useRefreshRuns, useRepair } from "./use-repair";
+import { ReviewLine, StartWork, isBusy, isReviewed } from "./role-actions";
 import { RunResult } from "./run-result";
 import { openPullRequests, type WorkNode } from "./use-work-tree";
 
@@ -81,7 +82,7 @@ function RunActivity({ run, closeUp }: { run: AgentTask; closeUp: boolean }) {
   );
 }
 
-function StopButton({ run }: { run: AgentTask }) {
+export function StopButton({ run }: { run: AgentTask }) {
   const { t } = useT("work");
   const { t: tIssues } = useT("issues");
   const [confirming, setConfirming] = useState(false);
@@ -224,10 +225,12 @@ export interface CardActionsProps {
   deciding: boolean;
   /** It is shown as a part of an open shared pull request it can leave. */
   inShared?: boolean;
+  /** It has parts of its own, which are what gets started. */
+  hasParts?: boolean;
 }
 
 /** What a person can do with a task right now. Nothing at all when that is nothing. */
-export function CardActions({ node, handlers, canAssemble, proposals, deciding, inShared = false }: CardActionsProps) {
+export function CardActions({ node, handlers, canAssemble, proposals, deciding, inShared = false, hasParts = false }: CardActionsProps) {
   const { t } = useT("work");
   const { issue, state } = node;
   const canStop = !!state.run && (state.kind === "working" || state.kind === "queued" || state.kind === "held");
@@ -257,6 +260,7 @@ export function CardActions({ node, handlers, canAssemble, proposals, deciding, 
         </Button>
       )}
       {canHandOver && <GiveToAgentButton node={node} />}
+      {!hasParts && proposals === 0 && <StartWork node={node} />}
       {canMerge && (
         <Button size="xs" variant={state.kind === "ready_to_merge" ? "default" : "outline"} onClick={() => handlers.onMerge(issue.id)}>
           {t(($) => $.merge.submit)}
@@ -406,8 +410,11 @@ export const WorkCard = memo(function WorkCard({
               <LastMessage node={node} />
             </div>
           )}
+          {isReviewed(node) && (
+            <ReviewLine issue={issue} pullRequests={openPRs} review={node.review} busy={isBusy(node)} />
+          )}
           <div data-work-control="" className="relative z-1 mt-auto flex w-fit gap-1.5 pb-2 empty:hidden">
-            <CardActions {...actions} />
+            <CardActions {...actions} hasParts={allParts > 0} />
           </div>
         </>
       )}

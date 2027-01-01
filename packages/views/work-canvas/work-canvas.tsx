@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import type { WorkReleases } from "@multica/core/types";
 import {
+  WORK_TREE_METRICS,
   isFarZoom,
   layoutWorkTree,
   lineWidth,
@@ -36,6 +37,7 @@ import { AlertBadge, WorkCard, lineColor, type CardHandlers } from "./work-card"
 import { linkId, type StageCard, type TreeStage } from "./tree-stage";
 import { SharedCard } from "./shared-card";
 import { canLeaveShared } from "./shared-dialogs";
+import { isReviewed, isSharedReviewed } from "./role-actions";
 import { picturedPullRequests, useResults } from "./run-result";
 import { openPullRequests, treeInputs, type SharedNode, type WorkNode } from "./use-work-tree";
 
@@ -54,6 +56,8 @@ const FINISHED_HEIGHT = 104;
 const PICTURED_HEIGHT = 238;
 /** A shared card always says what is inside. */
 const SHARED_MERGED_HEIGHT = 118;
+/** The line about the review of open pull requests. */
+const REVIEW_HEIGHT = 28;
 
 type Gesture =
   | { kind: "pan"; x: number; y: number }
@@ -210,9 +214,16 @@ export function WorkCanvas({
       // A card that opens in place looks the same whatever its own state is.
       if (containers.get(id) === null && parts.has(id)) continue;
       if (node.finished && node.inNext.length === 0) heights.set(id, FINISHED_HEIGHT);
-      else if (openPullRequests(node).some((pr) => pictured.has(pr.id))) heights.set(id, PICTURED_HEIGHT);
+      else {
+        const height = openPullRequests(node).some((pr) => pictured.has(pr.id)) ? PICTURED_HEIGHT : WORK_TREE_METRICS.cardHeight;
+        heights.set(id, height + (isReviewed(node) ? REVIEW_HEIGHT : 0));
+      }
     }
-    for (const { shared: { id }, state } of shared) if (state.kind === "merged") heights.set(id, SHARED_MERGED_HEIGHT);
+    for (const node of shared) {
+      const { id } = node.shared;
+      if (node.state.kind === "merged") heights.set(id, SHARED_MERGED_HEIGHT);
+      else if (isSharedReviewed(node)) heights.set(id, WORK_TREE_METRICS.cardHeight + REVIEW_HEIGHT);
+    }
     return { cards: inputs.map((input) => ({ ...input, height: heights.get(input.id) })), containers, parts };
   }, [nodes, shared, pictured]);
   const layout = useMemo(

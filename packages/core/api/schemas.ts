@@ -492,6 +492,7 @@ export const GitHubPullRequestSchema = z.object({
   title: z.string(),
   state: z.string(),
   html_url: z.string(),
+  head_sha: z.string().optional().catch(undefined),
   branch: z.string().nullable(),
   author_login: z.string().nullable(),
   author_avatar_url: z.string().nullable(),

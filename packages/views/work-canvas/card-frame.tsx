@@ -3,6 +3,7 @@ import type { WorkCardTone } from "@multica/core/work-tree";
 import { Button } from "@multica/ui/components/ui/button";
 import { cn } from "@multica/ui/lib/utils";
 import { useT } from "../i18n";
+import { ReviewLine, SharedReview, isBusy, isReviewed } from "./role-actions";
 import { RunResult } from "./run-result";
 import { SharedActions, useInsideText } from "./shared-card";
 import type { TreeStage } from "./tree-stage";
@@ -256,7 +257,10 @@ export function TaskFrame({
       {!far && (
         <div data-work-control="" className="flex w-fit max-w-full cursor-default items-center gap-1.5 overflow-x-auto empty:hidden">
           {pullRequests.length > 0 && <RunResult parent={issue} prs={pullRequests} far={far} brief />}
-          <CardActions {...actions} />
+          <CardActions {...actions} hasParts />
+          {isReviewed(node) && (
+            <ReviewLine issue={issue} pullRequests={pullRequests} review={node.review} busy={isBusy(node)} className="shrink-0" />
+          )}
         </div>
       )}
     </CardFrame>
@@ -313,7 +317,12 @@ export function SharedFrame({
         <span aria-hidden className="size-2 shrink-0 rounded-full bg-(--work-tone)" />
         <span className="truncate">{t(($) => $.shared.state[state.kind])}</span>
       </div>
-      {!far && <SharedActions node={node} {...actions} />}
+      {!far && (
+        <div className="flex w-fit max-w-full gap-1.5 overflow-x-auto">
+          <SharedActions node={node} {...actions} />
+          <SharedReview node={node} className="shrink-0" />
+        </div>
+      )}
     </CardFrame>
   );
 }

@@ -2006,10 +2006,11 @@ export function useRetryTaskSupplement(issueId: string) {
   });
 }
 
+/** Repeats a run, or without one starts whoever the issue is assigned to. */
 export function useRetryIssueRun(issueId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (taskId: string) => api.rerunIssue(issueId, taskId),
+    mutationFn: (taskId?: string) => api.rerunIssue(issueId, taskId),
     onSuccess: () => client.invalidateQueries({ queryKey: issueKeys.tasks(issueId) }),
   });
 }

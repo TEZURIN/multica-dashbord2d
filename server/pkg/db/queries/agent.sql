@@ -39,7 +39,7 @@ SELECT id, workspace_id, name, avatar_url, runtime_mode, runtime_config, visibil
        custom_args, mcp_config, model, thinking_level, composio_toolkit_allowlist,
        permission_mode, kind, system_key, disabled_runtime_skills, service_tier,
        conversation_starters, custom_env_sealed, custom_args_sealed, mcp_config_sealed,
-       tool_details_visibility
+       tool_details_visibility, work_role
 FROM agent
 WHERE workspace_id = $1 AND kind = 'user'
   AND (sqlc.arg('include_archived')::boolean OR archived_at IS NULL)
@@ -347,6 +347,7 @@ UPDATE agent SET
     conversation_starters = COALESCE(sqlc.narg('conversation_starters'), conversation_starters),
     composio_toolkit_allowlist = COALESCE(sqlc.narg('composio_toolkit_allowlist')::text[], composio_toolkit_allowlist),
     tool_details_visibility = COALESCE(sqlc.narg('tool_details_visibility'), tool_details_visibility),
+    work_role = COALESCE(sqlc.narg('work_role'), work_role),
     updated_at = now()
 WHERE id = $1
 RETURNING *;

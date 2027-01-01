@@ -143,7 +143,10 @@ type AgentResponse struct {
 	// ToolDetailsVisibility is who can read the inputs and outputs of the
 	// agent's tool calls in its run logs: "everyone" who can see the run, or
 	// "restricted" to the agent's owner and workspace owners/admins.
-	ToolDetailsVisibility string                 `json:"tool_details_visibility"`
+	ToolDetailsVisibility string `json:"tool_details_visibility"`
+	// WorkRole is what the agent does on the Work page: "developer",
+	// "reviewer" or "" for neither.
+	WorkRole              string                 `json:"work_role"`
 	OwnerID               *string                `json:"owner_id"`
 	Skills                []AgentSkillSummary    `json:"skills"`
 	DisabledRuntimeSkills []DisabledRuntimeSkill `json:"disabled_runtime_skills"`
@@ -234,6 +237,7 @@ func (h *Handler) agentToResponse(a db.Agent) AgentResponse {
 		ServiceTier:              a.ServiceTier.String,
 		ComposioToolkitAllowlist: composioAllowlist,
 		ToolDetailsVisibility:    a.ToolDetailsVisibility,
+		WorkRole:                 a.WorkRole,
 		OwnerID:                  uuidToPtr(a.OwnerID),
 		Skills:                   []AgentSkillSummary{},
 		DisabledRuntimeSkills:    decodeDisabledRuntimeSkills(a.DisabledRuntimeSkills),
@@ -2134,6 +2138,10 @@ func (h *Handler) CreateAgent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, resp)
 }
 
+func validWorkRole(v string) bool {
+	return v == "" || v == "developer" || v == "reviewer"
+}
+
 type UpdateAgentRequest struct {
 	Name                 *string                     `json:"name"`
 	Description          *string                     `json:"description"`
@@ -2190,6 +2198,9 @@ type UpdateAgentRequest struct {
 	// change it: it decides who reads the agent's tool calls, so neither the
 	// agent itself nor any other machine credential gets to widen that.
 	ToolDetailsVisibility *string `json:"tool_details_visibility"`
+	// WorkRole is "developer", "reviewer" or "". Only a person may change it:
+	// it decides which agent the Work page starts.
+	WorkRole *string `json:"work_role"`
 }
 
 // workspaceAlwaysRedactSecrets reports whether the workspace has opted
@@ -2439,6 +2450,17 @@ func (h *Handler) UpdateAgent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		params.ToolDetailsVisibility = pgtype.Text{String: *req.ToolDetailsVisibility, Valid: true}
+	}
+	if req.WorkRole != nil {
+		if !validWorkRole(*req.WorkRole) {
+			writeError(w, http.StatusBadRequest, `work_role must be "developer", "reviewer" or empty`)
+			return
+		}
+		if actorType, _ := h.resolveActor(r, requestUserID(r), uuidToString(existing.WorkspaceID)); isMachineCredentialActor(r) || actorType != "member" {
+			writeError(w, http.StatusForbidden, "only a person can change this agent's role")
+			return
+		}
+		params.WorkRole = pgtype.Text{String: *req.WorkRole, Valid: true}
 	}
 	if req.Name != nil {
 		params.Name = pgtype.Text{String: *req.Name, Valid: true}

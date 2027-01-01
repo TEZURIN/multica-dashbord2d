@@ -13,7 +13,7 @@ import type { WorkNode } from "./use-work-tree";
 export function useRefreshRuns() {
   const client = useQueryClient();
   const wsId = useWorkspaceId();
-  return () => void client.invalidateQueries({ queryKey: agentTaskSnapshotKeys.list(wsId) });
+  return () => client.invalidateQueries({ queryKey: agentTaskSnapshotKeys.list(wsId) });
 }
 
 /** Writes to an agent in the issue's own chat, which starts a run of it there. */
@@ -25,7 +25,7 @@ export function useAskAgent(issue: Pick<Issue, "id">) {
   const ask = (agentId: string, text: string) =>
     mutateAsync({ content: addressDraft(text, { type: "agent", id: agentId, name: getActorName("agent", agentId) }) }).then(
       () => {
-        refreshRuns();
+        void refreshRuns();
         return true;
       },
       () => {

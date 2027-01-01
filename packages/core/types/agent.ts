@@ -14,6 +14,9 @@ export type AgentVisibility = "workspace" | "private";
  */
 export type AgentToolDetailsVisibility = "everyone" | "restricted";
 
+/** What an agent does on the Work page. */
+export type AgentWorkRole = "developer" | "reviewer";
+
 // Agent invocation permissions (MUL-3963)
 //
 // `permission_mode` + `invocation_targets` are the AUTHORITATIVE gate for who
@@ -713,6 +716,11 @@ export interface Agent {
    * who can see the run.
    */
   tool_details_visibility?: AgentToolDetailsVisibility;
+  /**
+   * The role a person gave it on the Work page, or "". Older backends omit it;
+   * an unknown value means none.
+   */
+  work_role?: AgentWorkRole | "" | (string & {});
   visibility: AgentVisibility;
   /**
    * Authoritative invocation permission mode (MUL-3963). The `visibility`
@@ -928,6 +936,7 @@ export interface UpdateAgentRequest {
   instructions?: string;
   /** Agent owner or workspace owner/admin only. See `Agent.tool_details_visibility`. */
   tool_details_visibility?: AgentToolDetailsVisibility;
+  work_role?: AgentWorkRole | "";
   conversation_starters?: AgentConversationStarter[];
   avatar_url?: string;
   runtime_id?: string;
