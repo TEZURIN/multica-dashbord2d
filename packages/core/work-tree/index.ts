@@ -7,6 +7,7 @@ export * from "./releases";
 export * from "./past";
 export * from "./shared";
 export * from "./clashes";
+export * from "./auto";
 export * from "./proposals";
 export * from "./review";
 export * from "./parts";

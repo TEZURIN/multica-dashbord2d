@@ -251,6 +251,9 @@ const (
 	// EventWorkRunChanged: a result somebody opened on their own computer
 	// changed. Only that person hears of it.
 	EventWorkRunChanged = "work:run_changed"
+	// EventWorkAutoChanged: issues that go on without a person moved on, or a
+	// person switched some on or off.
+	EventWorkAutoChanged = "work:auto_changed"
 
 	// An issue's local environments changed: one started, stopped, changed
 	// state, or its daemon stopped reporting it.

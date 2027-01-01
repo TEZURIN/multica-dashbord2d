@@ -123,6 +123,7 @@ const toNode = (card: PastCard): WorkNode => ({
   shared: false,
   proposed: false,
   review: null,
+  auto: null,
   inNext: NONE,
   read: false,
 });

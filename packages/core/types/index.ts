@@ -315,6 +315,8 @@ export type {
   WorkReleases,
   WorkClash,
   WorkClashes,
+  WorkAuto,
+  WorkAutoIssue,
   WorkClashKind,
   WorkShared,
   WorkSharedSource,

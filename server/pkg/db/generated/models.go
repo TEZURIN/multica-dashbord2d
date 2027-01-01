@@ -2878,6 +2878,23 @@ type WeixinLoginSession struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 }
 
+type WorkAuto struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	IssueID     pgtype.UUID        `json:"issue_id"`
+	RootIssueID pgtype.UUID        `json:"root_issue_id"`
+	Enabled     bool               `json:"enabled"`
+	EnabledBy   pgtype.UUID        `json:"enabled_by"`
+	EnabledAt   pgtype.Timestamptz `json:"enabled_at"`
+	DeveloperID pgtype.UUID        `json:"developer_id"`
+	ReviewerID  pgtype.UUID        `json:"reviewer_id"`
+	Step        string             `json:"step"`
+	Reason      string             `json:"reason"`
+	FixRounds   int32              `json:"fix_rounds"`
+	ActedKey    string             `json:"acted_key"`
+	ActedAt     pgtype.Timestamptz `json:"acted_at"`
+	WakeupID    pgtype.UUID        `json:"wakeup_id"`
+}
+
 type WorkRelease struct {
 	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
 	Name          string             `json:"name"`

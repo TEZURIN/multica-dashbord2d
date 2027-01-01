@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { reviewKey, workReview } from "./review";
+import type { WorkCardState } from "./card-state";
+import { reviewKey, reviewedState, workReview, type WorkReview } from "./review";
 
 const A = "a".repeat(40);
 const B = "b".repeat(40);
@@ -48,5 +49,33 @@ describe("workReview", () => {
   it("says nothing about a recorded review before the commits are read", () => {
     expect(workReview({ [reviewKey("p1")]: `merge ${A}` }, ["p1"], undefined)).toBeNull();
     expect(workReview({}, ["p1"], undefined)).toEqual({ kind: "none" });
+  });
+});
+
+describe("reviewedState", () => {
+  const ready: WorkCardState = { kind: "ready_to_merge", tone: "ok" };
+  const tested = [{ state: "open" as const, checks_total: 3, checks_rollup: "success" as const }];
+  const kind = (review: WorkReview | null, state = ready, details: Parameters<typeof reviewedState>[2] = tested) =>
+    reviewedState(state, review, details).kind;
+
+  it("is ready only as far as the review of the newest commits goes", () => {
+    expect(kind({ kind: "merge" })).toBe("ready_to_merge");
+    expect(kind({ kind: "none" })).toBe("ready_to_merge");
+    expect(kind(null)).toBe("ready_to_merge");
+    expect(kind({ kind: "fix", findings: 2 })).toBe("fix_first");
+    expect(kind({ kind: "outdated" })).toBe("review_outdated");
+    expect(kind({ kind: "unchecked" })).toBe("tests_unchecked");
+    expect(kind({ kind: "fix", findings: 1 }, { kind: "ready_for_review", tone: "ok" })).toBe("fix_first");
+  });
+
+  it("does not call work without any check ready, unless a reviewer tested it", () => {
+    const untested = [{ state: "open" as const, checks_total: 0, checks_rollup: null }];
+    expect(kind({ kind: "none" }, ready, untested)).toBe("tests_unchecked");
+    expect(kind({ kind: "merge" }, ready, untested)).toBe("ready_to_merge");
+  });
+
+  it("leaves what says more than a review alone", () => {
+    const failed: WorkCardState = { kind: "checks_failed", tone: "bad" };
+    expect(reviewedState(failed, { kind: "fix", findings: 2 }, tested)).toBe(failed);
   });
 });

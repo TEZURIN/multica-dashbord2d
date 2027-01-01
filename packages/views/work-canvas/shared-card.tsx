@@ -67,8 +67,17 @@ export interface SharedCardProps extends SharedActionsProps {
 }
 
 /** Several pull requests as one. */
+export function useSharedStateLabel(): (kind: SharedNode["state"]["kind"]) => string {
+  const { t } = useT("work");
+  return (kind) =>
+    kind === "fix_first" || kind === "review_outdated" || kind === "tests_unchecked"
+      ? t(($) => $.state[kind])
+      : t(($) => $.shared.state[kind]);
+}
+
 export const SharedCard = memo(function SharedCard({ branch, stage, far, hidden, onFocus, ...actions }: SharedCardProps) {
   const { t } = useT("work");
+  const label = useSharedStateLabel();
   const insideText = useInsideText();
   const { shared, state, inside } = actions.node;
   const { number, additions = 0 } = shared.pull_request;
@@ -87,7 +96,7 @@ export const SharedCard = memo(function SharedCard({ branch, stage, far, hidden,
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className={cn("flex min-w-0 items-center gap-1.5 text-label", far && "gap-2 text-title")}>
             <span aria-hidden className={cn("shrink-0 rounded-full bg-(--work-tone)", far ? "size-4" : "size-2")} />
-            <span className="truncate">{t(($) => $.shared.state[state.kind])}</span>
+            <span className="truncate">{label(state.kind)}</span>
           </div>
           {!far && (
             <div className="truncate text-label text-muted-foreground" title={insideText(actions.node)}>
