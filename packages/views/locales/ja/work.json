@@ -12,6 +12,7 @@
     "search": "タスクを検索",
     "filter_agent": "エージェントで絞り込み",
     "all_agents": "すべてのエージェント",
+    "hide_done": "完了済みを隠す",
     "zoom_in": "拡大",
     "zoom_out": "縮小",
     "fit": "ツリー全体",

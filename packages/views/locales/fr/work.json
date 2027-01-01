@@ -12,6 +12,7 @@
     "search": "Trouver une tâche",
     "filter_agent": "Filtrer par agent",
     "all_agents": "Tous les agents",
+    "hide_done": "Masquer les terminées",
     "zoom_in": "Zoom avant",
     "zoom_out": "Zoom arrière",
     "fit": "Arbre entier",

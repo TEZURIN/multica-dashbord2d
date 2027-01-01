@@ -107,6 +107,9 @@ export interface SharedNode {
 
 const EMPTY: never[] = [];
 
+/** Done as far as the tree goes: closed, or all its work is merged. */
+export const isDone = (node: Pick<WorkNode, "finished" | "state">) => node.finished || node.state.kind === "merged";
+
 /** The pull requests a merge can still take, oldest first. */
 export const openPullRequests = (node: Pick<WorkNode, "pullRequests">) =>
   node.pullRequests.filter((pr) => pr.state !== "merged" && pr.state !== "closed").sort((a, b) => a.number - b.number);

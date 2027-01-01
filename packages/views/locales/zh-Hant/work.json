@@ -12,6 +12,7 @@
     "search": "尋找任務",
     "filter_agent": "依 AI 代理篩選",
     "all_agents": "全部 AI 代理",
+    "hide_done": "隱藏已完成",
     "zoom_in": "放大",
     "zoom_out": "縮小",
     "fit": "整棵樹",

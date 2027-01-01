@@ -12,6 +12,7 @@
     "search": "Find an issue",
     "filter_agent": "Filter by agent",
     "all_agents": "All agents",
+    "hide_done": "Hide completed",
     "zoom_in": "Zoom in",
     "zoom_out": "Zoom out",
     "fit": "Whole tree",

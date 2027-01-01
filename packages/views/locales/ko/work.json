@@ -12,6 +12,7 @@
     "search": "태스크 찾기",
     "filter_agent": "에이전트로 필터",
     "all_agents": "모든 에이전트",
+    "hide_done": "완료 항목 숨기기",
     "zoom_in": "확대",
     "zoom_out": "축소",
     "fit": "전체 트리",

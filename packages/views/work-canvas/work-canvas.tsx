@@ -39,7 +39,7 @@ import { SharedCard } from "./shared-card";
 import { canLeaveShared } from "./shared-dialogs";
 import { isReviewed, isSharedReviewed } from "./role-actions";
 import { picturedPullRequests, useResults } from "./run-result";
-import { openPullRequests, treeInputs, type SharedNode, type WorkNode } from "./use-work-tree";
+import { isDone, openPullRequests, treeInputs, type SharedNode, type WorkNode } from "./use-work-tree";
 
 /** Waits this long for a second click before one click opens the chat beside the tree. */
 export const DOUBLE_CLICK_MS = 230;
@@ -47,6 +47,7 @@ export const DOUBLE_CLICK_MS = 230;
 export const CLOSE_UP_LIMIT = 30;
 const DRAG_THRESHOLD = 6;
 const NO_CARDS: readonly string[] = [];
+const NONE_HIDDEN: ReadonlySet<string> = new Set();
 const NO_OFFSETS: Readonly<Record<string, TreeOffset>> = {};
 /** How often cards coming into view are looked up while the camera moves. */
 const LOOK_MS = 200;
@@ -105,6 +106,8 @@ function partsByCard(inputs: readonly TreeCardInput[]) {
 export interface WorkCanvasProps {
   nodes: readonly WorkNode[];
   shared: readonly SharedNode[];
+  /** Cards left out of the tree. What they are inside still counts them. */
+  hiddenIds?: ReadonlySet<string>;
   clashes: readonly CardClash[];
   /** What a card is called in a sentence. */
   nameOf: (id: string) => string;
@@ -152,9 +155,10 @@ export interface WorkCanvasProps {
 }
 
 export function WorkCanvas({
-  nodes,
-  shared,
-  clashes,
+  nodes: allNodes,
+  shared: allShared,
+  hiddenIds = NONE_HIDDEN,
+  clashes: allClashes,
   nameOf,
   onClash,
   updatingShared,
@@ -198,6 +202,12 @@ export function WorkCanvas({
   const [far, setFar] = useState(false);
 
   const viewOnly = past !== undefined;
+  const nodes = useMemo(() => allNodes.filter((node) => !hiddenIds.has(node.issue.id)), [allNodes, hiddenIds]);
+  const shared = useMemo(() => allShared.filter((node) => !hiddenIds.has(node.shared.id)), [allShared, hiddenIds]);
+  const clashes = useMemo(
+    () => allClashes.filter(({ sides }) => !sides.some((side) => hiddenIds.has(side.cardId))),
+    [allClashes, hiddenIds],
+  );
   const offsets = useMemo(
     // Cards were moved on the current tree, where the same ones may stand.
     () => (viewOnly ? NO_OFFSETS : drag ? { ...savedOffsets, [drag.id]: drag.offset } : savedOffsets),
@@ -231,50 +241,54 @@ export function WorkCanvas({
     [cards, openFrame, columns, offsets],
   );
 
+  /** Everything inside each card, with what is left out of the tree. */
+  const allParts = useMemo(() => partsByCard(treeInputs(allNodes, allShared)).parts, [allNodes, allShared]);
   /** What each card says about the cards inside it. */
   const branches = useMemo(() => {
-    const byId = new Map(nodes.map((node) => [node.issue.id, node]));
+    const byId = new Map(allNodes.map((node) => [node.issue.id, node]));
     const looks = new Map<string, { number: number; tone: WorkCardTone }>([
       ...nodes.map(({ issue, state }) => [issue.id, { number: issue.number, tone: state.tone }] as const),
       ...shared.map(({ shared: one, state }) => [one.id, { number: one.pull_request.number, tone: state.tone }] as const),
     ]);
-    const within = (id: string, found = new Set<string>()): Set<string> => {
-      for (const part of parts.get(id) ?? []) {
+    const within = (id: string, from: typeof parts, found = new Set<string>()): Set<string> => {
+      for (const part of from.get(id) ?? []) {
         if (found.has(part.id) || part.id === id) continue;
         found.add(part.id);
-        within(part.id, found);
+        within(part.id, from, found);
       }
       return found;
     };
+    const accepted = (ids: Iterable<string>) => [...ids].flatMap((id) => byId.get(id) ?? []).filter((part) => !part.proposed);
     const maps = new Map<string, Pick<CardBranch, "rows" | "links"> & { inside: ReadonlySet<string> }>();
     const tasks = new Map<string, CardBranch & { all: readonly WorkNode[] }>();
-    for (const [id, own] of parts) {
-      const list = [...own];
+    for (const [id, own] of allParts) {
+      if (hiddenIds.has(id)) continue;
+      const list = [...(parts.get(id) ?? [])];
       const ids = new Set(list.map((part) => part.id));
       const map = {
         rows: partRows(list).map((row) => row.map((part) => ({ id: part, ...looks.get(part)! }))),
         links: list.flatMap((part) => (part.after ?? []).filter((from) => ids.has(from)).map((from) => ({ from, to: part.id }))),
-        inside: within(id),
+        inside: within(id, parts),
       };
       maps.set(id, map);
       const node = byId.get(id);
       if (!node) continue;
-      const direct = list.flatMap((part) => byId.get(part.id) ?? []).filter((part) => !part.proposed);
-      const inside = [...map.inside].flatMap((part) => byId.get(part) ?? []).filter((part) => !part.proposed);
+      const direct = accepted([...own].map((part) => part.id));
+      const inside = accepted(map.inside);
       tasks.set(id, {
         ...map,
-        done: direct.filter((part) => part.finished || part.state.kind === "merged").length,
+        done: direct.filter(isDone).length,
         total: direct.length,
         proposed: list.filter((part) => byId.get(part.id)?.proposed).length,
         // The task itself has a say only while something happens on it.
         urgent: mostUrgent([...(node.waits || node.state.run ? [node] : []), ...inside]) ?? node,
         waits: node.waits || inside.some((part) => part.waits),
         past: viewOnly,
-        all: [node, ...inside],
+        all: [node, ...accepted(within(id, allParts))],
       });
     }
     return { maps, tasks };
-  }, [nodes, shared, parts, viewOnly]);
+  }, [allNodes, nodes, shared, parts, allParts, hiddenIds, viewOnly]);
 
   const proposals = useMemo(() => {
     const counts = new Map<string, number>();
@@ -694,8 +708,8 @@ export function WorkCanvas({
     if (layout.open === id) {
       const loose = sources.filter(
         (source) =>
-          !source.issue_ids.some((issue) => layout.cards.has(issue)) &&
-          !shared.some((other) => other.shared.pull_request.id === source.pull_request_id),
+          !source.issue_ids.some((issue) => layout.cards.has(issue) || hiddenIds.has(issue)) &&
+          !allShared.some((other) => other.shared.pull_request.id === source.pull_request_id),
       );
       return <SharedFrame key={id} {...common} loose={loose.map(({ number }) => `#${number}`)} onClose={closeFrame} />;
     }
@@ -724,7 +738,7 @@ export function WorkCanvas({
   const last = releases?.releases[0];
   const merged = releases
     ? releases.next.items.length + releases.next.hidden_count
-    : nodes.filter((node) => node.state.kind === "merged").length;
+    : allNodes.filter((node) => node.state.kind === "merged").length;
 
   return (
     // The cards inside carry the keyboard; the canvas itself only pans.

@@ -12,6 +12,7 @@
     "search": "查找任务",
     "filter_agent": "按智能体筛选",
     "all_agents": "全部智能体",
+    "hide_done": "隐藏已完成",
     "zoom_in": "放大",
     "zoom_out": "缩小",
     "fit": "整棵树",
