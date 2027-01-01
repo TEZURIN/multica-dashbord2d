@@ -433,21 +433,22 @@ func (q *Queries) CreateChatMessage(ctx context.Context, arg CreateChatMessagePa
 }
 
 const createChatSession = `-- name: CreateChatSession :one
-INSERT INTO chat_session (workspace_id, agent_id, creator_id, title, runtime_id, is_agent_intro, project_id, id)
-SELECT $1, $2, $3, $4, (SELECT runtime_id FROM agent WHERE id = $2), $5, $6, COALESCE($7::uuid, gen_random_uuid())
+INSERT INTO chat_session (workspace_id, agent_id, creator_id, title, runtime_id, is_agent_intro, project_id, id, work_tree_scope)
+SELECT $1, $2, $3, $4, (SELECT runtime_id FROM agent WHERE id = $2), $5, $6, COALESCE($7::uuid, gen_random_uuid()), $8
 WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = $1 FOR KEY SHARE)
   AND EXISTS (SELECT 1 FROM agent WHERE agent.id = $2 FOR KEY SHARE)
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type CreateChatSessionParams struct {
-	WorkspaceID  pgtype.UUID `json:"workspace_id"`
-	AgentID      pgtype.UUID `json:"agent_id"`
-	CreatorID    pgtype.UUID `json:"creator_id"`
-	Title        string      `json:"title"`
-	IsAgentIntro bool        `json:"is_agent_intro"`
-	ProjectID    pgtype.UUID `json:"project_id"`
-	ID           pgtype.UUID `json:"id"`
+	WorkspaceID   pgtype.UUID `json:"workspace_id"`
+	AgentID       pgtype.UUID `json:"agent_id"`
+	CreatorID     pgtype.UUID `json:"creator_id"`
+	Title         string      `json:"title"`
+	IsAgentIntro  bool        `json:"is_agent_intro"`
+	ProjectID     pgtype.UUID `json:"project_id"`
+	ID            pgtype.UUID `json:"id"`
+	WorkTreeScope pgtype.Text `json:"work_tree_scope"`
 }
 
 // Callers take LockWorkspaceForChatSessionCreate first; the statement takes
@@ -468,6 +469,7 @@ func (q *Queries) CreateChatSession(ctx context.Context, arg CreateChatSessionPa
 		arg.IsAgentIntro,
 		arg.ProjectID,
 		arg.ID,
+		arg.WorkTreeScope,
 	)
 	var i ChatSession
 	err := row.Scan(
@@ -495,6 +497,7 @@ func (q *Queries) CreateChatSession(ctx context.Context, arg CreateChatSessionPa
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -739,7 +742,7 @@ INSERT INTO chat_session (workspace_id, agent_id, creator_id, title, runtime_id,
 SELECT $1, $2, $3, $4, (SELECT runtime_id FROM agent WHERE id = $2), FALSE, $5, TRUE, now(), COALESCE($6::uuid, gen_random_uuid())
 WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = $1 FOR KEY SHARE)
   AND EXISTS (SELECT 1 FROM agent WHERE agent.id = $2 FOR KEY SHARE)
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type CreateProjectMainChatSessionParams struct {
@@ -786,6 +789,7 @@ func (q *Queries) CreateProjectMainChatSession(ctx context.Context, arg CreatePr
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -1072,7 +1076,7 @@ SET session_id = NULL,
     ),
     updated_at = now()
 WHERE cs.id = $1
-RETURNING cs.id, cs.workspace_id, cs.agent_id, cs.creator_id, cs.title, cs.session_id, cs.work_dir, cs.status, cs.created_at, cs.updated_at, cs.unread_since, cs.runtime_id, cs.last_read_at, cs.is_agent_intro, cs.pinned_at, cs.project_id, cs.explicitly_created_at, cs.is_project_main, cs.rolling_summary, cs.rolling_summary_cursor_at, cs.rolling_summary_cursor_id, cs.rolling_summary_updated_at, cs.session_rollover_at, cs.is_project_channel
+RETURNING cs.id, cs.workspace_id, cs.agent_id, cs.creator_id, cs.title, cs.session_id, cs.work_dir, cs.status, cs.created_at, cs.updated_at, cs.unread_since, cs.runtime_id, cs.last_read_at, cs.is_agent_intro, cs.pinned_at, cs.project_id, cs.explicitly_created_at, cs.is_project_main, cs.rolling_summary, cs.rolling_summary_cursor_at, cs.rolling_summary_cursor_id, cs.rolling_summary_updated_at, cs.session_rollover_at, cs.is_project_channel, cs.work_tree_scope
 `
 
 // Atomically clears the active provider session pointer and advances
@@ -1110,6 +1114,7 @@ func (q *Queries) ForceRotateChatSession(ctx context.Context, id pgtype.UUID) (C
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -1262,7 +1267,7 @@ func (q *Queries) GetChatSendPosition(ctx context.Context, chatSessionID pgtype.
 }
 
 const getChatSession = `-- name: GetChatSession :one
-SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel FROM chat_session
+SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope FROM chat_session
 WHERE id = $1
 `
 
@@ -1294,6 +1299,7 @@ func (q *Queries) GetChatSession(ctx context.Context, id pgtype.UUID) (ChatSessi
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -1323,7 +1329,7 @@ func (q *Queries) GetChatSessionAgentState(ctx context.Context, arg GetChatSessi
 }
 
 const getChatSessionInWorkspace = `-- name: GetChatSessionInWorkspace :one
-SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel FROM chat_session
+SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope FROM chat_session
 WHERE id = $1 AND workspace_id = $2 AND NOT is_project_channel
 `
 
@@ -1361,6 +1367,7 @@ func (q *Queries) GetChatSessionInWorkspace(ctx context.Context, arg GetChatSess
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -1608,7 +1615,7 @@ func (q *Queries) GetLatestAssistantChatMessageForSession(ctx context.Context, c
 }
 
 const getOldestActiveChatSessionForCreatorAgent = `-- name: GetOldestActiveChatSessionForCreatorAgent :one
-SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel FROM chat_session
+SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope FROM chat_session
 WHERE workspace_id = $1
   AND creator_id = $2
   AND agent_id = $3
@@ -1658,6 +1665,7 @@ func (q *Queries) GetOldestActiveChatSessionForCreatorAgent(ctx context.Context,
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -1692,7 +1700,7 @@ func (q *Queries) GetPendingChatTask(ctx context.Context, chatSessionID pgtype.U
 }
 
 const getPublicChatSessionInWorkspace = `-- name: GetPublicChatSessionInWorkspace :one
-SELECT cs.id, cs.workspace_id, cs.agent_id, cs.creator_id, cs.title, cs.session_id, cs.work_dir, cs.status, cs.created_at, cs.updated_at, cs.unread_since, cs.runtime_id, cs.last_read_at, cs.is_agent_intro, cs.pinned_at, cs.project_id, cs.explicitly_created_at, cs.is_project_main, cs.rolling_summary, cs.rolling_summary_cursor_at, cs.rolling_summary_cursor_id, cs.rolling_summary_updated_at, cs.session_rollover_at, cs.is_project_channel FROM chat_session AS cs
+SELECT cs.id, cs.workspace_id, cs.agent_id, cs.creator_id, cs.title, cs.session_id, cs.work_dir, cs.status, cs.created_at, cs.updated_at, cs.unread_since, cs.runtime_id, cs.last_read_at, cs.is_agent_intro, cs.pinned_at, cs.project_id, cs.explicitly_created_at, cs.is_project_main, cs.rolling_summary, cs.rolling_summary_cursor_at, cs.rolling_summary_cursor_id, cs.rolling_summary_updated_at, cs.session_rollover_at, cs.is_project_channel, cs.work_tree_scope FROM chat_session AS cs
 WHERE cs.id = $1
   AND NOT cs.is_project_channel
   AND cs.workspace_id = $2
@@ -1745,6 +1753,7 @@ func (q *Queries) GetPublicChatSessionInWorkspace(ctx context.Context, arg GetPu
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -2030,7 +2039,7 @@ WHERE session.id = $2
       AND other_message.message_kind != 'channel_command'
       AND other_message.id != $3
   )
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type InitializeChatSessionMediaTitleParams struct {
@@ -2067,6 +2076,7 @@ func (q *Queries) InitializeChatSessionMediaTitle(ctx context.Context, arg Initi
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -2082,7 +2092,7 @@ WHERE session.id = $2
       AND message.role = 'user'
       AND message.message_kind != 'channel_command'
   )
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type InitializeChatSessionTitleParams struct {
@@ -2118,6 +2128,7 @@ func (q *Queries) InitializeChatSessionTitle(ctx context.Context, arg Initialize
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -2295,7 +2306,7 @@ func (q *Queries) ListAgentBuilderSessionsByCreator(ctx context.Context, arg Lis
 }
 
 const listAllChatSessionsByCreator = `-- name: ListAllChatSessionsByCreator :many
-SELECT cs.id, cs.workspace_id, cs.agent_id, cs.creator_id, cs.title, cs.session_id, cs.work_dir, cs.status, cs.created_at, cs.updated_at, cs.unread_since, cs.runtime_id, cs.last_read_at, cs.is_agent_intro, cs.pinned_at, cs.project_id, cs.explicitly_created_at, cs.is_project_main, cs.rolling_summary, cs.rolling_summary_cursor_at, cs.rolling_summary_cursor_id, cs.rolling_summary_updated_at, cs.session_rollover_at, cs.is_project_channel,
+SELECT cs.id, cs.workspace_id, cs.agent_id, cs.creator_id, cs.title, cs.session_id, cs.work_dir, cs.status, cs.created_at, cs.updated_at, cs.unread_since, cs.runtime_id, cs.last_read_at, cs.is_agent_intro, cs.pinned_at, cs.project_id, cs.explicitly_created_at, cs.is_project_main, cs.rolling_summary, cs.rolling_summary_cursor_at, cs.rolling_summary_cursor_id, cs.rolling_summary_updated_at, cs.session_rollover_at, cs.is_project_channel, cs.work_tree_scope,
        CASE WHEN cs.status = 'archived' THEN 0
             ELSE (SELECT count(*) FROM chat_message m
                     WHERE m.chat_session_id = cs.id
@@ -2357,6 +2368,7 @@ type ListAllChatSessionsByCreatorRow struct {
 	RollingSummaryUpdatedAt  pgtype.Timestamptz `json:"rolling_summary_updated_at"`
 	SessionRolloverAt        pgtype.Timestamptz `json:"session_rollover_at"`
 	IsProjectChannel         bool               `json:"is_project_channel"`
+	WorkTreeScope            pgtype.Text        `json:"work_tree_scope"`
 	UnreadCount              int32              `json:"unread_count"`
 	LastMessageContent       string             `json:"last_message_content"`
 	LastMessageRole          string             `json:"last_message_role"`
@@ -2406,6 +2418,7 @@ func (q *Queries) ListAllChatSessionsByCreator(ctx context.Context, arg ListAllC
 			&i.RollingSummaryUpdatedAt,
 			&i.SessionRolloverAt,
 			&i.IsProjectChannel,
+			&i.WorkTreeScope,
 			&i.UnreadCount,
 			&i.LastMessageContent,
 			&i.LastMessageRole,
@@ -3281,7 +3294,7 @@ func (q *Queries) ListChatSessionGCStatuses(ctx context.Context, arg ListChatSes
 }
 
 const listChatSessionsByAgents = `-- name: ListChatSessionsByAgents :many
-SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel FROM chat_session
+SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope FROM chat_session
 WHERE agent_id = ANY($1::uuid[])
 ORDER BY id
 `
@@ -3323,6 +3336,7 @@ func (q *Queries) ListChatSessionsByAgents(ctx context.Context, agentIds []pgtyp
 			&i.RollingSummaryUpdatedAt,
 			&i.SessionRolloverAt,
 			&i.IsProjectChannel,
+			&i.WorkTreeScope,
 		); err != nil {
 			return nil, err
 		}
@@ -3335,7 +3349,7 @@ func (q *Queries) ListChatSessionsByAgents(ctx context.Context, agentIds []pgtyp
 }
 
 const listChatSessionsByCreator = `-- name: ListChatSessionsByCreator :many
-SELECT cs.id, cs.workspace_id, cs.agent_id, cs.creator_id, cs.title, cs.session_id, cs.work_dir, cs.status, cs.created_at, cs.updated_at, cs.unread_since, cs.runtime_id, cs.last_read_at, cs.is_agent_intro, cs.pinned_at, cs.project_id, cs.explicitly_created_at, cs.is_project_main, cs.rolling_summary, cs.rolling_summary_cursor_at, cs.rolling_summary_cursor_id, cs.rolling_summary_updated_at, cs.session_rollover_at, cs.is_project_channel,
+SELECT cs.id, cs.workspace_id, cs.agent_id, cs.creator_id, cs.title, cs.session_id, cs.work_dir, cs.status, cs.created_at, cs.updated_at, cs.unread_since, cs.runtime_id, cs.last_read_at, cs.is_agent_intro, cs.pinned_at, cs.project_id, cs.explicitly_created_at, cs.is_project_main, cs.rolling_summary, cs.rolling_summary_cursor_at, cs.rolling_summary_cursor_id, cs.rolling_summary_updated_at, cs.session_rollover_at, cs.is_project_channel, cs.work_tree_scope,
        (SELECT count(*) FROM chat_message m
           WHERE m.chat_session_id = cs.id
             AND m.role = 'assistant'
@@ -3395,6 +3409,7 @@ type ListChatSessionsByCreatorRow struct {
 	RollingSummaryUpdatedAt  pgtype.Timestamptz `json:"rolling_summary_updated_at"`
 	SessionRolloverAt        pgtype.Timestamptz `json:"session_rollover_at"`
 	IsProjectChannel         bool               `json:"is_project_channel"`
+	WorkTreeScope            pgtype.Text        `json:"work_tree_scope"`
 	UnreadCount              int32              `json:"unread_count"`
 	LastMessageContent       string             `json:"last_message_content"`
 	LastMessageRole          string             `json:"last_message_role"`
@@ -3440,6 +3455,7 @@ func (q *Queries) ListChatSessionsByCreator(ctx context.Context, arg ListChatSes
 			&i.RollingSummaryUpdatedAt,
 			&i.SessionRolloverAt,
 			&i.IsProjectChannel,
+			&i.WorkTreeScope,
 			&i.UnreadCount,
 			&i.LastMessageContent,
 			&i.LastMessageRole,
@@ -4007,7 +4023,7 @@ func (q *Queries) LockChatSessionForDelete(ctx context.Context, id pgtype.UUID) 
 }
 
 const lockChatSessionForDraftWrite = `-- name: LockChatSessionForDraftWrite :one
-SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel FROM chat_session
+SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope FROM chat_session
 WHERE id = $1
 FOR UPDATE
 `
@@ -4060,12 +4076,13 @@ func (q *Queries) LockChatSessionForDraftWrite(ctx context.Context, id pgtype.UU
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
 
 const lockChatSessionForEnqueue = `-- name: LockChatSessionForEnqueue :one
-SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel FROM chat_session
+SELECT id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope FROM chat_session
 WHERE id = $1
 FOR NO KEY UPDATE
 `
@@ -4134,6 +4151,7 @@ func (q *Queries) LockChatSessionForEnqueue(ctx context.Context, id pgtype.UUID)
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -4362,7 +4380,7 @@ const markChatSessionExplicitlyCreated = `-- name: MarkChatSessionExplicitlyCrea
 UPDATE chat_session
 SET explicitly_created_at = COALESCE(explicitly_created_at, now())
 WHERE id = $1
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 func (q *Queries) MarkChatSessionExplicitlyCreated(ctx context.Context, id pgtype.UUID) (ChatSession, error) {
@@ -4393,6 +4411,7 @@ func (q *Queries) MarkChatSessionExplicitlyCreated(ctx context.Context, id pgtyp
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -4803,7 +4822,7 @@ WHERE session.id = $2
       AND message.role = 'user'
       AND message.message_kind != 'channel_command'
   )
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type ReplaceImplicitChatSessionTitleParams struct {
@@ -4843,6 +4862,7 @@ func (q *Queries) ReplaceImplicitChatSessionTitle(ctx context.Context, arg Repla
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -5089,7 +5109,7 @@ UPDATE chat_session
 SET status = CASE WHEN $2::bool THEN 'archived' ELSE 'active' END,
     updated_at = now()
 WHERE id = $1
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type SetChatSessionArchivedParams struct {
@@ -5129,6 +5149,7 @@ func (q *Queries) SetChatSessionArchived(ctx context.Context, arg SetChatSession
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -5137,7 +5158,7 @@ const setChatSessionPinned = `-- name: SetChatSessionPinned :one
 UPDATE chat_session
 SET pinned_at = CASE WHEN $2::bool THEN COALESCE(pinned_at, now()) ELSE NULL END
 WHERE id = $1
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type SetChatSessionPinnedParams struct {
@@ -5178,6 +5199,7 @@ func (q *Queries) SetChatSessionPinned(ctx context.Context, arg SetChatSessionPi
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -5403,7 +5425,7 @@ SET agent_id = $2,
     work_dir = $5,
     updated_at = now()
 WHERE id = $1
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type UpdateChatSessionAgentParams struct {
@@ -5448,6 +5470,7 @@ func (q *Queries) UpdateChatSessionAgent(ctx context.Context, arg UpdateChatSess
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -5456,7 +5479,7 @@ const updateChatSessionProject = `-- name: UpdateChatSessionProject :one
 UPDATE chat_session
 SET project_id = $1
 WHERE id = $2 AND workspace_id = $3
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type UpdateChatSessionProjectParams struct {
@@ -5495,6 +5518,7 @@ func (q *Queries) UpdateChatSessionProject(ctx context.Context, arg UpdateChatSe
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -5570,7 +5594,7 @@ func (q *Queries) UpdateChatSessionSession(ctx context.Context, arg UpdateChatSe
 const updateChatSessionTitle = `-- name: UpdateChatSessionTitle :one
 UPDATE chat_session SET title = $2, updated_at = now()
 WHERE id = $1
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type UpdateChatSessionTitleParams struct {
@@ -5606,6 +5630,7 @@ func (q *Queries) UpdateChatSessionTitle(ctx context.Context, arg UpdateChatSess
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }
@@ -5613,7 +5638,7 @@ func (q *Queries) UpdateChatSessionTitle(ctx context.Context, arg UpdateChatSess
 const updateChatSessionTitleIfCurrent = `-- name: UpdateChatSessionTitleIfCurrent :one
 UPDATE chat_session SET title = $1, updated_at = now()
 WHERE id = $2 AND title = $3
-RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel
+RETURNING id, workspace_id, agent_id, creator_id, title, session_id, work_dir, status, created_at, updated_at, unread_since, runtime_id, last_read_at, is_agent_intro, pinned_at, project_id, explicitly_created_at, is_project_main, rolling_summary, rolling_summary_cursor_at, rolling_summary_cursor_id, rolling_summary_updated_at, session_rollover_at, is_project_channel, work_tree_scope
 `
 
 type UpdateChatSessionTitleIfCurrentParams struct {
@@ -5658,6 +5683,7 @@ func (q *Queries) UpdateChatSessionTitleIfCurrent(ctx context.Context, arg Updat
 		&i.RollingSummaryUpdatedAt,
 		&i.SessionRolloverAt,
 		&i.IsProjectChannel,
+		&i.WorkTreeScope,
 	)
 	return i, err
 }

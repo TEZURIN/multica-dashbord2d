@@ -111,6 +111,17 @@
     "full_screen": "全屏",
     "close": "关闭聊天"
   },
+  "tree_chat": {
+    "label": "任务树聊天",
+    "about": "范围：",
+    "choose_scope": "聊天范围",
+    "all_projects": "所有项目",
+    "loading": "正在加载聊天",
+    "covers": "未完成的任务：{{count}} 个。包括子任务，以及被搜索或筛选隐藏的任务。",
+    "empty_title": "把整棵树的工作交给智能体",
+    "empty_text": "智能体会自行读取任务，看不到你无法打开的任务。发送消息之前不会启动任何工作。",
+    "load_failed": "无法加载项目"
+  },
   "merge": {
     "title": "将 #{{number}} 合并到 {{base}}？",
     "title_short": "合并 #{{number}}",

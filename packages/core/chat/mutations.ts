@@ -252,6 +252,7 @@ export function useCreateChatSession() {
       agent_id: string;
       title?: string;
       project_id?: string | null;
+      work_tree?: boolean;
     }) => {
       logger.info("createChatSession.start", {
         agent_id: data.agent_id,

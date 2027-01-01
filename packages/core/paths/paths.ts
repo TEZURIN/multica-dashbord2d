@@ -105,9 +105,12 @@ function workspaceScoped(slug: string) {
     myAgents: () => `${ws}/my-issues?scope=${MY_AGENTS_SCOPE}`,
     views: () => `${ws}/views`,
     work: () => `${ws}/work`,
+    // The tree with the chat about all of it open.
+    workTreeChat: () => `${ws}/work?chat=tree`,
     // The tree with one issue's conversation open, beside it or full screen.
-    workIssue: (ref: IssueRouteRef, full = false) =>
-      `${ws}/work?issue=${encode(ref)}${full ? "&view=full" : ""}`,
+    // `treeChat`: closing it leads back to the chat about the tree.
+    workIssue: (ref: IssueRouteRef, full = false, treeChat = false) =>
+      `${ws}/work?issue=${encode(ref)}${full ? "&view=full" : ""}${treeChat ? "&chat=tree" : ""}`,
     // The tree as it was when a release went out.
     workRelease: (id: string) => `${ws}/work?release=${encode(id)}`,
     runtimes: () => `${ws}/runtimes`,

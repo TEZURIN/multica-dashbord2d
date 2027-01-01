@@ -111,6 +111,17 @@
     "full_screen": "Plein écran",
     "close": "Fermer la discussion"
   },
+  "tree_chat": {
+    "label": "Discussion de l'arbre",
+    "about": "Sujet :",
+    "choose_scope": "Sujet de la discussion",
+    "all_projects": "Tous les projets",
+    "loading": "Chargement des discussions",
+    "covers": "Tâches ouvertes : {{count}}. Les sous-tâches et celles masquées par la recherche ou le filtre sont comprises.",
+    "empty_title": "Confiez à un agent un travail sur tout l'arbre",
+    "empty_text": "Il lit lui-même les tâches et n'en voit aucune que vous ne pouvez pas ouvrir. Rien ne démarre avant l'envoi d'un message.",
+    "load_failed": "Impossible de charger les projets"
+  },
   "merge": {
     "title": "Fusionner #{{number}} dans {{base}} ?",
     "title_short": "Fusionner #{{number}}",

@@ -111,6 +111,17 @@
     "full_screen": "Tela cheia",
     "close": "Fechar o chat"
   },
+  "tree_chat": {
+    "label": "Chat da árvore",
+    "about": "Sobre:",
+    "choose_scope": "Do que trata o chat",
+    "all_projects": "Todos os projetos",
+    "loading": "Carregando os chats",
+    "covers": "Tarefas abertas: {{count}}. Inclui as subtarefas e as ocultas pela busca ou pelo filtro.",
+    "empty_title": "Peça a um agente algo sobre a árvore inteira",
+    "empty_text": "Ele lê as tarefas por conta própria e não vê nenhuma que você não possa abrir. Nada começa até você enviar uma mensagem.",
+    "load_failed": "Não foi possível carregar os projetos"
+  },
   "merge": {
     "title": "Mesclar #{{number}} em {{base}}?",
     "title_short": "Mesclar #{{number}}",

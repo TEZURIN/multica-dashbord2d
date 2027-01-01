@@ -28,7 +28,7 @@ import { Input } from "@multica/ui/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multica/ui/components/ui/select";
 import { Spinner } from "@multica/ui/components/ui/spinner";
 import { useIsCompact } from "@multica/ui/hooks/use-mobile";
-import { FolderKanban, Inbox, ListTodo, Minus, Plus, Scan, type IconComponent } from "@multica/ui/icons";
+import { FolderKanban, Inbox, ListTodo, MessagesSquare, Minus, Plus, Scan, type IconComponent } from "@multica/ui/icons";
 import { useSuppressChatFab } from "../chat/floating-chat-visibility";
 import { useT } from "../i18n";
 import { PageHeader } from "../layout/page-header";
@@ -40,6 +40,7 @@ import { PastTree, ReleaseSwitcher, type TreeLanding } from "./past-tree";
 import { NextReleaseDialog, NoReleasesDialog, TakeOutDialog } from "./release-dialogs";
 import { CombineDialog, SplitSharedDialog, TakePartDialog, canLeaveShared, useSharedProblem } from "./shared-dialogs";
 import { SplitWorkDialog, useDecideProposals } from "./split-work";
+import { TreeChat } from "./tree-chat";
 import { TreeStage } from "./tree-stage";
 import { openPullRequests, treeInputs, useWorkTree, type SharedNode, type WorkNode } from "./use-work-tree";
 import { CLOSE_UP_LIMIT, WorkCanvas, type PullEnd } from "./work-canvas";
@@ -64,6 +65,8 @@ type WorkDialog =
  * The Work page: every open task of the workspace as one tree, from the last
  * release down to the next. The task chat opens over it, named by the URL
  * (`?issue=MUL-1`, and `&view=full` over the whole page), so Back closes it.
+ * `?chat=tree` opens the chat about the whole tree in the same place; an issue
+ * opened from there covers it and leads back to it.
  * `?release=` shows the tree an earlier release grew from instead.
  */
 export function WorkPage() {
@@ -107,18 +110,20 @@ function WorkTreePage() {
     : undefined;
   const openId = openIssue?.id ?? null;
   const full = compact || navigation.searchParams.get("view") === "full";
-  const tree = p.work();
+  const treeChat = navigation.searchParams.get("chat") === "tree";
+  const tree = treeChat ? p.workTreeChat() : p.work();
   const open = useCallback(
     (issue: Pick<Issue, "id" | "identifier">, wantsFull: boolean) => {
-      const path = p.workIssue(issueRouteRef(issue), wantsFull);
+      const path = p.workIssue(issueRouteRef(issue), wantsFull, treeChat);
       // One history entry for the chat, however many tasks it walks through.
       if (!ref) (navigation.pushWithReturnPath ?? navigation.push)(path);
       else if (!navigation.replaceReturnEntry?.(path)) navigation.replace(path);
     },
-    [navigation, p, ref],
+    [navigation, p, ref, treeChat],
   );
   const close = () => {
-    if (!navigation.backToReturnPath?.(tree)) navigation.replace(tree);
+    // A return path is the page alone, without what was open on it.
+    if (!navigation.backToReturnPath?.(p.work())) navigation.replace(tree);
     // The page under a full-screen chat takes focus only once it is no longer inert.
     if (openId) requestAnimationFrame(() => stage.focusCard(openId));
   };
@@ -130,6 +135,13 @@ function WorkTreePage() {
     [byId, open],
   );
 
+  const treeChatButton = useRef<HTMLButtonElement>(null);
+  const toggleTreeChat = () => {
+    if (!treeChat || ref) return (navigation.pushWithReturnPath ?? navigation.push)(p.workTreeChat());
+    if (!navigation.backToReturnPath?.(p.work())) navigation.replace(p.work());
+    requestAnimationFrame(() => treeChatButton.current?.focus());
+  };
+
   // ---- A past release, from the URL too. One that is not known shows the current tree.
   const [pastStage] = useState(() => new TreeStage());
   const pastId = navigation.searchParams.get("release");
@@ -138,9 +150,9 @@ function WorkTreePage() {
   const goTo = useCallback(
     (id: string | null, land?: TreeLanding) => {
       landing.current = land ?? null;
-      navigation.push(id ? p.workRelease(id) : tree);
+      navigation.push(id ? p.workRelease(id) : p.work());
     },
-    [navigation, p, tree],
+    [navigation, p],
   );
   const pageRef = useRef<HTMLDivElement>(null);
   const shownPast = past?.id ?? null;
@@ -428,7 +440,7 @@ function WorkTreePage() {
   const moved = useWorkTreeStore((s) => Object.keys(s.offsets).length > 0);
   const tidyUp = useWorkTreeStore((s) => s.tidyUp);
 
-  useEscape(dialog || past ? null : parent ? closeForm : ref ? close : openFrame ? () => setOpenFrame(null) : null);
+  useEscape(dialog || past ? null : parent ? closeForm : ref ? close : openFrame ? () => setOpenFrame(null) : treeChat ? toggleTreeChat : null);
 
   let body: ReactNode;
   if (isError) {
@@ -506,16 +518,25 @@ function WorkTreePage() {
           {nodes.length === 0 && <Note>{t(($) => $.page.empty)}</Note>}
           {hidden > 0 && <Note>{t(($) => $.page.partial, { shown: total - hidden, total })}</Note>}
           {unchecked > 0 && <Note>{t(($) => $.clash.unchecked, { count: unchecked })}</Note>}
+          {compact && (
+            <Button ref={treeChatButton} size="sm" variant="outline" onClick={toggleTreeChat} className="pointer-events-auto self-end bg-popover shadow-floating">
+              <MessagesSquare />
+              {t(($) => $.tree_chat.label)}
+            </Button>
+          )}
           <CommandBar onCreated={onCreated} />
         </div>
       </>
     );
   }
 
+  const treeChatPanel = treeChat && !ref && !past && !isLoading && !isError && (
+    <TreeChat narrow={compact} projectIds={nodes.map(({ issue }) => issue.project_id)} total={total} onClose={toggleTreeChat} />
+  );
   const shownStage = past ? pastStage : stage;
   return (
     <div ref={pageRef} className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <div className="flex min-h-0 flex-1 flex-col" inert={!!ref && full && !!openIssue}>
+      <div className="flex min-h-0 flex-1 flex-col" inert={(!!ref && full && !!openIssue) || (compact && !!treeChatPanel)}>
         <PageHeader className="gap-1.5">
           <h1 className="shrink-0 pr-1 text-body font-medium">{t(($) => $.page.title)}</h1>
           {!past && (
@@ -549,6 +570,18 @@ function WorkTreePage() {
             </>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            {!past && !compact && (
+              <Button
+                ref={treeChatButton}
+                size="sm"
+                variant={treeChat && !ref ? "brandSubtle" : "outline"}
+                aria-pressed={treeChat && !ref}
+                onClick={toggleTreeChat}
+              >
+                <MessagesSquare />
+                <span className="max-lg:sr-only">{t(($) => $.tree_chat.label)}</span>
+              </Button>
+            )}
             {moved && !past && (
               <Button size="sm" variant="ghost" onClick={tidyUp}>
                 {t(($) => $.toolbar.tidy_up)}
@@ -605,9 +638,11 @@ function WorkTreePage() {
                 onClose={close}
               />
             )}
+            {!compact && treeChatPanel}
           </div>
         )}
       </div>
+      {compact && treeChatPanel}
       {openIssue && full && (
         <WorkChat
           issue={openIssue}

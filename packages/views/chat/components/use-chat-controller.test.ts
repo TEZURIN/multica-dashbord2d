@@ -186,6 +186,16 @@ describe("planProjectContextChange", () => {
     ).toEqual({ kind: "detachCurrent", sessionId: "sB" });
   });
 
+  it("starts a fresh chat when the project of a chat about the task tree is removed", () => {
+    expect(
+      planProjectContextChange({
+        targetProjectId: null,
+        activeSessionId: "sB",
+        currentSession: { ...sessionB, work_tree_scope: "project" },
+      }),
+    ).toEqual({ kind: "startFreshChat", agentId: "agent-b", projectId: null });
+  });
+
   it("starts a fresh chat pinned to the open session's agent, ignoring a stale selectedAgentId", () => {
     // The stale `selectedAgentId` never reaches this function — the plan pins
     // the fresh chat to the open session's agent by construction, which is

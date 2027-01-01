@@ -4815,6 +4815,7 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 			return resp, deliveredCommentIDs, issueSnapshot, agentSkillCount, builtinSkillCount,
 				h.rejectClaimSourceLoad(r.Context(), task, err, "quoted chat messages", uuidToString(task.ID))
 		}
+		prependWorkTreeScope(cs, chatProjectID, resp.ProjectTitle, currentTurnMessages)
 		for _, m := range currentTurnMessages {
 			if strings.TrimSpace(m.Content) != "" {
 				parts = append(parts, m.Content)

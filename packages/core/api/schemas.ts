@@ -3282,6 +3282,7 @@ export const ChatSessionSchema: z.ZodType<ChatSession> = z.object({
   last_message: ChatLastMessageSchema.nullable().optional().catch(undefined),
   pinned: z.boolean().optional(),
   is_project_main: z.boolean().optional().catch(undefined),
+  work_tree_scope: z.enum(["project", "workspace"]).optional().catch(undefined),
   channel_source: ChatChannelSourceSchema.optional().catch(undefined),
   is_current_channel_route: z.boolean().optional().catch(undefined),
   created_at: z.string().default(""),

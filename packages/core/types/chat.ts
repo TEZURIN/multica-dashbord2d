@@ -116,6 +116,9 @@ export interface ChatSession {
   pinned?: boolean;
   /** True when this session is a Project workbench's canonical 1:1 Lead chat. */
   is_project_main?: boolean;
+  /** Set for a chat opened beside the Work tree: every turn is about the whole
+   *  tree of `project_id`, or of the workspace. Such a chat keeps its project. */
+  work_tree_scope?: "project" | "workspace";
   /** Present for Chats created by an external Channel. Historical Chats keep
    *  their source even after a newer route generation becomes current. */
   channel_source?: ChatChannelSource;

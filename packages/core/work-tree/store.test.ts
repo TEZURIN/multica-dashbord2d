@@ -8,7 +8,7 @@ import { useWorkTreeStore } from "./store";
 beforeEach(() => {
   localStorage.clear();
   setCurrentWorkspace("one", "ws-1");
-  useWorkTreeStore.setState({ offsets: {}, agentId: null });
+  useWorkTreeStore.setState({ offsets: {}, agentId: null, chatScope: null });
 });
 
 describe("useWorkTreeStore", () => {
@@ -22,11 +22,12 @@ describe("useWorkTreeStore", () => {
 
   it("does not carry one workspace's tree into another", async () => {
     useWorkTreeStore.getState().setOffset("a", { x: 5, y: 6 });
+    useWorkTreeStore.getState().setChatScope("project-1");
     setCurrentWorkspace("two", "ws-2");
     await useWorkTreeStore.persist.rehydrate();
-    expect(useWorkTreeStore.getState().offsets).toEqual({});
+    expect(useWorkTreeStore.getState()).toMatchObject({ offsets: {}, chatScope: null });
     setCurrentWorkspace("one", "ws-1");
     await useWorkTreeStore.persist.rehydrate();
-    expect(useWorkTreeStore.getState().offsets).toEqual({ a: { x: 5, y: 6 } });
+    expect(useWorkTreeStore.getState()).toMatchObject({ offsets: { a: { x: 5, y: 6 } }, chatScope: "project-1" });
   });
 });

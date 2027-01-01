@@ -111,6 +111,17 @@
     "full_screen": "Full screen",
     "close": "Close the chat"
   },
+  "tree_chat": {
+    "label": "Tree chat",
+    "about": "About:",
+    "choose_scope": "What the chat is about",
+    "all_projects": "All projects",
+    "loading": "Loading the chats",
+    "covers": "Open issues: {{count}}. Sub-issues count too, and so do issues hidden by search or filter.",
+    "empty_title": "Give an agent work on the whole tree",
+    "empty_text": "It reads the issues itself and sees none that you cannot open. Nothing starts until you send a message.",
+    "load_failed": "Could not load the projects"
+  },
   "merge": {
     "title": "Merge #{{number}} into {{base}}?",
     "title_short": "Merge #{{number}}",
