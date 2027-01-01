@@ -699,7 +699,7 @@ const WorkReleaseSchema = z.object({
   repo_owner: z.string().optional().default(""),
   repo_name: z.string().optional().default(""),
   contents_known: z.boolean().optional().default(true),
-  other_numbers: lenientArray(z.number()),
+  other_numbers: lenientArray(z.number()).catch([]),
   released_at: z.string().optional().default(""),
   released_by_id: z.string().optional().default(""),
   released_by_name: z.string().optional().default(""),
