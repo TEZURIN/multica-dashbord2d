@@ -4,11 +4,13 @@ import { toast } from "sonner";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useWorkspacePaths } from "@multica/core/paths";
 import { useCurrentMember } from "@multica/core/permissions";
+import { projectListOptions } from "@multica/core/projects/queries";
 import type { WorkAuto } from "@multica/core/types";
 import { useSetWorkAuto, useStopWorkAuto, workAutoOptions } from "@multica/core/work-tree";
 import { Button, buttonVariants } from "@multica/ui/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@multica/ui/components/ui/dialog";
 import { FastForward } from "@multica/ui/icons";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multica/ui/components/ui/select";
 import { cn } from "@multica/ui/lib/utils";
 import { useT } from "../i18n";
 import { AppLink } from "../navigation";
@@ -42,6 +44,12 @@ const REASONS = [
 const useAuto = () => useQuery({ ...workAutoOptions(useWorkspaceId()), enabled: false }).data ?? undefined;
 
 const isManager = (role: string | null | undefined) => role === "owner" || role === "admin";
+
+/** The switch of an issue's project, and whether it brings the issue in once a person starts it. */
+function useProjectSwitch({ issue, auto }: WorkNode) {
+  const on = useAuto()?.projects?.find((one) => one.project_id === issue.project_id);
+  return { on, joins: on !== undefined && auto === null && !on.out_issue_ids.includes(issue.id) };
+}
 
 /** What happens next, in one line. */
 function useNextStep() {
@@ -77,18 +85,20 @@ export function AutoSign({ node }: { node: WorkNode }) {
   const { role } = useCurrentMember(useWorkspaceId());
   const supported = useAuto() !== undefined;
   const nextStep = useNextStep();
+  const { joins } = useProjectSwitch(node);
   const [open, setOpen] = useState(false);
   const { issue, auto } = node;
+  const says = auto ? nextStep(node) : joins ? t(($) => $.auto.project.joins) : null;
   if (!auto && (!supported || !isManager(role) || node.finished || node.proposed)) return null;
   return (
     <span data-work-control="" data-work-auto={auto ? auto.step : undefined} className="relative z-1 flex shrink-0">
       <Button
         size="icon-xs"
         variant="ghost"
-        title={auto ? `${t(($) => $.auto.title)}: ${nextStep(node)}` : t(($) => $.auto.title)}
+        title={says ? `${t(($) => $.auto.title)}: ${says}` : t(($) => $.auto.title)}
         aria-label={`${t(($) => $.auto.title)}: ${issue.title}`}
-        aria-pressed={auto !== null}
-        className={cn(auto && "bg-brand/15 text-brand hover:text-brand")}
+        aria-pressed={auto !== null || joins}
+        className={cn(auto && "bg-brand/15", (auto || joins) && "text-brand hover:text-brand")}
         onClick={() => setOpen(true)}
       >
         <FastForward />
@@ -135,14 +145,18 @@ function AutoDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) 
   const usable = (list: readonly { id: string }[], id: string | null | undefined) => list.find((agent) => agent.id === id)?.id;
   const [developer, setDeveloper] = useState<string | null>(null);
   const [reviewer, setReviewer] = useState<string | null>(null);
+  const { on: projectOn, joins } = useProjectSwitch(node);
+  const { data: projects = [] } = useQuery({ ...projectListOptions(wsId), enabled: !!issue.project_id });
+  const project = projects.find((one) => one.id === issue.project_id);
+  const [whole, setWhole] = useState(false);
   const developerId = developer ?? usable(developers, auto?.developer_id) ?? usable(developers, issue.assignee_id) ?? developers[0]?.id ?? null;
   const reviewerId = reviewer ?? usable(reviewers, auto?.reviewer_id) ?? reviewers[0]?.id ?? null;
   const ready = developerId !== null && reviewerId !== null;
   const manages = isManager(role);
-  const starts = !auto || auto.step === "person";
+  const starts = !joins && (!auto || auto.step === "person");
 
-  const set = (on: boolean) =>
-    mutateAsync({ issueId: issue.id, on: on && ready ? { developer_id: developerId, reviewer_id: reviewerId } : null }).then(onClose, () => {
+  const set = (on: boolean, ofProject = false) =>
+    mutateAsync({ id: ofProject && project ? project.id : issue.id, whole: ofProject, on: on && ready ? { developer_id: developerId, reviewer_id: reviewerId } : null }).then(onClose, () => {
       toast.error(t(($) => $.auto.failed));
     });
 
@@ -164,6 +178,21 @@ function AutoDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) 
             {auto.root_issue_id !== issue.id && <p className="text-muted-foreground">{t(($) => $.auto.follows)}</p>}
           </div>
         )}
+        {projectOn && project && (
+          <div className="flex flex-col items-start gap-2">
+            <p>
+              {t(($) => $.auto.project.on, { project: project.title })}{" "}
+              <span className="text-muted-foreground">
+                {joins ? t(($) => $.auto.project.joins) : !auto && t(($) => $.auto.project.out)}
+              </span>
+            </p>
+            {(manages || projectOn.enabled_by === userId) && (
+              <Button size="sm" variant="outline" disabled={isPending} onClick={() => void set(false, true)}>
+                {t(($) => $.auto.project.turn_off)}
+              </Button>
+            )}
+          </div>
+        )}
         {starts && limits && (
           <p className="text-muted-foreground">
             {t(($) => $.auto.about, { rounds: limits.fix_limit, runs: limits.run_limit, tasks: limits.tasks_at_once })}
@@ -172,7 +201,13 @@ function AutoDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) 
         {starts &&
           manages &&
           (ready ? (
-            <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+              {!auto && !projectOn && limits?.projects && project && !project.archived_at && (
+                <>
+                  <span>{t(($) => $.auto.project.scope)}</span>
+                  <ScopeSelect project={project.title} whole={whole} onChange={setWhole} />
+                </>
+              )}
               <span>{t(($) => $.auto.developer)}</span>
               <AgentSelect agents={developers} agentId={developerId} onChange={setDeveloper} required />
               <span>{t(($) => $.auto.reviewer)}</span>
@@ -181,11 +216,17 @@ function AutoDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) 
           ) : (
             <p>{t(($) => $.auto.missing)}</p>
           ))}
-        {auto && <p className="text-muted-foreground">{t(($) => $.auto.off_note)}</p>}
+        {whole && <p>{t(($) => $.auto.project.joins)}</p>}
+        {(auto || projectOn) && <p className="text-muted-foreground">{t(($) => $.auto.off_note)}</p>}
         <DialogFooter>
           <Button variant="outline" disabled={isPending} onClick={onClose}>
             {t(($) => $.create.cancel)}
           </Button>
+          {joins && manages && (
+            <Button variant="outline" disabled={isPending} onClick={() => void set(false)}>
+              {t(($) => $.auto.project.keep_out)}
+            </Button>
+          )}
           {auto && (manages || auto.enabled_by === userId) && (
             <Button variant={starts ? "outline" : "default"} disabled={isPending} onClick={() => void set(false)}>
               {t(($) => $.auto.turn_off)}
@@ -194,7 +235,7 @@ function AutoDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) 
           {starts &&
             manages &&
             (ready ? (
-              <Button disabled={isPending} onClick={() => void set(true)}>
+              <Button disabled={isPending} onClick={() => void set(true, whole)}>
                 {auto ? t(($) => $.auto.again) : t(($) => $.auto.turn_on)}
               </Button>
             ) : (
@@ -208,13 +249,38 @@ function AutoDialog({ node, onClose }: { node: WorkNode; onClose: () => void }) 
   );
 }
 
+function ScopeSelect({ project, whole, onChange }: { project: string; whole: boolean; onChange: (whole: boolean) => void }) {
+  const { t } = useT("work");
+  const items = [
+    { value: "issue", label: t(($) => $.auto.project.only_issue) },
+    { value: "project", label: t(($) => $.auto.project.whole, { project }) },
+  ];
+  return (
+    <Select items={items} value={whole ? "project" : "issue"} onValueChange={(value) => onChange(value === "project")}>
+      <SelectTrigger size="sm" aria-label={t(($) => $.auto.project.scope)} className="w-full min-w-0">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 /** The sign on the tree that work goes on without a person, and the one button that ends all of it. */
 export function AutoBar({ auto }: { auto: WorkAuto }) {
   const { t } = useT("work");
   const wsId = useWorkspaceId();
   const { userId, role } = useCurrentMember(wsId);
   const { mutateAsync, isPending } = useStopWorkAuto(wsId);
-  if (auto.issues.length === 0) return null;
+  const on = auto.projects ?? [];
+  const { data: projects = [] } = useQuery({ ...projectListOptions(wsId), enabled: on.length > 0 });
+  if (auto.issues.length + on.length === 0) return null;
+  const names = on.flatMap((one) => projects.find((project) => project.id === one.project_id)?.title ?? []).join(", ");
   const count = auto.issues.filter((one) => one.step !== "parts").length;
   return (
     <div
@@ -223,8 +289,13 @@ export function AutoBar({ auto }: { auto: WorkAuto }) {
       className="pointer-events-auto flex items-center gap-2 rounded-md border bg-popover py-1 pr-1 pl-3 text-label text-popover-foreground"
     >
       <FastForward aria-hidden className="size-4 shrink-0 text-brand" />
-      <span className="tabular-nums">{t(($) => $.auto.bar, { count })}</span>
-      {(isManager(role) || auto.issues.some((one) => one.enabled_by === userId)) && (
+      <span className="shrink-0 tabular-nums">{count > 0 || !names ? t(($) => $.auto.bar, { count }) : t(($) => $.auto.title)}</span>
+      {names && (
+        <span title={names} className="max-w-48 min-w-0 truncate text-muted-foreground">
+          {t(($) => $.auto.project.bar, { names })}
+        </span>
+      )}
+      {(isManager(role) || [...auto.issues, ...on].some((one) => one.enabled_by === userId)) && (
         <Button
           size="xs"
           variant="destructive"

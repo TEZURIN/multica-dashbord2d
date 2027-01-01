@@ -444,6 +444,17 @@
     "starting": "即将开始",
     "waits_merge": "等待 {{names}} 合并",
     "ready_no_checks": "已就绪，但没有检查",
+    "project": {
+      "scope": "范围",
+      "only_issue": "仅此任务",
+      "whole": "整个项目 {{project}}",
+      "on": "已对整个项目 {{project}} 开启。",
+      "joins": "由人开始的任务之后会自动推进。",
+      "out": "此任务不参与。",
+      "turn_off": "对项目关闭",
+      "keep_out": "排除此任务",
+      "bar": "项目：{{names}}"
+    },
     "step": {
       "develop": "开发者工作中，接下来审查",
       "review": "审查者检查中",

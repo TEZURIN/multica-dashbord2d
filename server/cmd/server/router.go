@@ -2571,6 +2571,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Post("/pull-requests/{prId}/merge", h.MergeWorkPullRequest)
 					r.Post("/auto/stop", h.StopWorkAuto)
 					r.Put("/auto/{issueId}", h.SetWorkAuto)
+					r.Put("/auto/projects/{projectId}", h.SetWorkAutoProject)
 					r.Post("/shared", h.CreateWorkShared)
 					r.Post("/shared/{sharedId}/update", h.UpdateWorkShared)
 					r.Post("/shared/{sharedId}/split", h.SplitWorkShared)

@@ -7471,6 +7471,14 @@ export class ApiClient {
     });
   }
 
+  /** The same for every issue of a project that a person starts from now on. */
+  async setWorkAutoProject(projectId: string, on: { developer_id: string; reviewer_id: string } | null): Promise<void> {
+    await this.fetch<unknown>(`/api/work/auto/projects/${encodeURIComponent(projectId)}`, {
+      method: "PUT",
+      body: JSON.stringify({ enabled: on !== null, ...on }),
+    });
+  }
+
   /** Ends the runs on everything that goes on without a person, and switches it off. */
   async stopWorkAuto(): Promise<void> {
     await this.fetch<unknown>("/api/work/auto/stop", { method: "POST" });

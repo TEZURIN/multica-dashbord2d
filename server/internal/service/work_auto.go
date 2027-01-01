@@ -311,6 +311,10 @@ func (s *WorkAutoService) Tick(ctx context.Context) error {
 // TickWorkspace is one pass over one workspace.
 func (s *WorkAutoService) TickWorkspace(ctx context.Context, ws pgtype.UUID) error {
 	q := s.Tasks.Queries
+	joined, err := q.AddWorkAutoFromProjects(ctx, ws)
+	if err != nil {
+		return err
+	}
 	added, err := q.AddWorkAutoParts(ctx, ws)
 	if err != nil {
 		return err
@@ -351,7 +355,7 @@ func (s *WorkAutoService) TickWorkspace(ctx context.Context, ws pgtype.UUID) err
 		}
 		items = append(items, item{row, issue, facts})
 	}
-	changed := added > 0
+	changed := joined+added > 0
 	for _, it := range items {
 		it.facts.Room = busy < WorkAutoTasksAtOnce
 		step := nextWorkAutoStep(it.facts)
@@ -663,4 +667,36 @@ func (s *WorkAutoService) TurnOff(ctx context.Context, ws, issueID pgtype.UUID, 
 		s.PublishChanged(ws)
 	}
 	return len(rows) > 0, errors.Join(errs...)
+}
+
+// TurnOnProject lets the issues of a project that a person starts from now on
+// go on without them.
+func (s *WorkAutoService) TurnOnProject(ctx context.Context, arg db.EnableWorkAutoProjectParams) error {
+	err := s.Tasks.runInTx(ctx, func(q *db.Queries) error {
+		if err := q.EnableWorkAutoProject(ctx, arg); err != nil {
+			return err
+		}
+		return q.ForgetWorkAutoOfProject(ctx, db.ForgetWorkAutoOfProjectParams{WorkspaceID: arg.WorkspaceID, ProjectID: arg.ProjectID})
+	})
+	if err == nil {
+		s.PublishChanged(arg.WorkspaceID)
+	}
+	return err
+}
+
+// TurnOffProject turns off a project and the issues its switch brought in, as
+// TurnOff does. Issues a person switched themselves go on.
+func (s *WorkAutoService) TurnOffProject(ctx context.Context, ws, projectID pgtype.UUID, stop bool, actor TaskCancellationActor) error {
+	q := s.Tasks.Queries
+	if _, err := q.DisableWorkAutoProject(ctx, db.DisableWorkAutoProjectParams{WorkspaceID: ws, ProjectID: projectID}); err != nil {
+		return err
+	}
+	issues, err := q.ListWorkAutoOfProject(ctx, db.ListWorkAutoOfProjectParams{WorkspaceID: ws, ProjectID: projectID})
+	errs := []error{err}
+	for _, issue := range issues {
+		_, err := s.TurnOff(ctx, ws, issue, stop, actor)
+		errs = append(errs, err)
+	}
+	s.PublishChanged(ws)
+	return errors.Join(errs...)
 }

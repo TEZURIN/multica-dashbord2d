@@ -444,6 +444,17 @@
     "starting": "まもなく開始",
     "waits_merge": "{{names}} のマージを待っています",
     "ready_no_checks": "準備完了 (チェックなし)",
+    "project": {
+      "scope": "範囲",
+      "only_issue": "このタスクだけ",
+      "whole": "プロジェクト {{project}} 全体",
+      "on": "プロジェクト {{project}} 全体でオンです。",
+      "joins": "人が始めたタスクは、その後ひとりでに進みます。",
+      "out": "このタスクは対象外です。",
+      "turn_off": "プロジェクトでオフにする",
+      "keep_out": "このタスクを外す",
+      "bar": "プロジェクト: {{names}}"
+    },
     "step": {
       "develop": "開発者が作業中、次はレビュー",
       "review": "レビュアーが確認中",

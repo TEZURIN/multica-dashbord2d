@@ -444,6 +444,17 @@
     "starting": "即將開始",
     "waits_merge": "等待 {{names}} 合併",
     "ready_no_checks": "已就緒，但沒有檢查",
+    "project": {
+      "scope": "範圍",
+      "only_issue": "僅此任務",
+      "whole": "整個專案 {{project}}",
+      "on": "已對整個專案 {{project}} 開啟。",
+      "joins": "由人開始的任務之後會自動推進。",
+      "out": "此任務不參與。",
+      "turn_off": "對專案關閉",
+      "keep_out": "排除此任務",
+      "bar": "專案：{{names}}"
+    },
     "step": {
       "develop": "開發者工作中，接著審查",
       "review": "審查者檢查中",

@@ -444,6 +444,17 @@
     "starting": "Démarre dans un instant",
     "waits_merge": "Attend la fusion de {{names}}",
     "ready_no_checks": "Prête, mais sans vérifications",
+    "project": {
+      "scope": "Où",
+      "only_issue": "Seulement cette tâche",
+      "whole": "Tout le projet {{project}}",
+      "on": "Activé pour tout le projet {{project}}.",
+      "joins": "Une tâche continue seule dès qu'une personne la démarre.",
+      "out": "Cette tâche reste en dehors.",
+      "turn_off": "Désactiver pour le projet",
+      "keep_out": "Laisser cette tâche en dehors",
+      "bar": "Projets : {{names}}"
+    },
     "step": {
       "develop": "Le développeur travaille, puis revue",
       "review": "Le relecteur vérifie",

@@ -12,12 +12,12 @@ export const workAutoOptions = (wsId: string) =>
     enabled: !!wsId,
   });
 
-/** Switches one issue and its parts. Null turns it off; runs that are going finish. */
+/** Switches one issue and its parts, or a whole project. Null turns it off; runs that are going finish. */
 export function useSetWorkAuto(wsId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ issueId, on }: { issueId: string; on: { developer_id: string; reviewer_id: string } | null }) =>
-      api.setWorkAuto(issueId, on),
+    mutationFn: ({ id, whole = false, on }: { id: string; whole?: boolean; on: { developer_id: string; reviewer_id: string } | null }) =>
+      whole ? api.setWorkAutoProject(id, on) : api.setWorkAuto(id, on),
     onSettled: () => client.invalidateQueries({ queryKey: workKeys.auto(wsId) }),
   });
 }

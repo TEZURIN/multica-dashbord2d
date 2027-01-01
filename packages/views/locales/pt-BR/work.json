@@ -444,6 +444,17 @@
     "starting": "Começa em instantes",
     "waits_merge": "Aguarda a mesclagem de {{names}}",
     "ready_no_checks": "Pronta, mas sem verificações",
+    "project": {
+      "scope": "Onde",
+      "only_issue": "Só esta tarefa",
+      "whole": "Todo o projeto {{project}}",
+      "on": "Ativo para todo o projeto {{project}}.",
+      "joins": "Uma tarefa segue sozinha depois que uma pessoa a inicia.",
+      "out": "Esta tarefa fica de fora.",
+      "turn_off": "Desativar para o projeto",
+      "keep_out": "Deixar esta tarefa de fora",
+      "bar": "Projetos: {{names}}"
+    },
     "step": {
       "develop": "O desenvolvedor trabalha, depois revisão",
       "review": "O revisor verifica",

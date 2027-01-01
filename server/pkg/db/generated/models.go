@@ -2893,6 +2893,16 @@ type WorkAuto struct {
 	ActedKey    string             `json:"acted_key"`
 	ActedAt     pgtype.Timestamptz `json:"acted_at"`
 	WakeupID    pgtype.UUID        `json:"wakeup_id"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+}
+
+type WorkAutoProject struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	EnabledBy   pgtype.UUID        `json:"enabled_by"`
+	EnabledAt   pgtype.Timestamptz `json:"enabled_at"`
+	DeveloperID pgtype.UUID        `json:"developer_id"`
+	ReviewerID  pgtype.UUID        `json:"reviewer_id"`
 }
 
 type WorkRelease struct {

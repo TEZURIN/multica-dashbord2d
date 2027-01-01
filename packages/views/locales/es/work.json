@@ -444,6 +444,17 @@
     "starting": "Empieza enseguida",
     "waits_merge": "Espera a que se fusione {{names}}",
     "ready_no_checks": "Lista, pero no hay comprobaciones",
+    "project": {
+      "scope": "Dónde",
+      "only_issue": "Solo esta tarea",
+      "whole": "Todo el proyecto {{project}}",
+      "on": "Activo para todo el proyecto {{project}}.",
+      "joins": "Una tarea sigue sola cuando una persona la empieza.",
+      "out": "Esta tarea queda fuera.",
+      "turn_off": "Desactivar para el proyecto",
+      "keep_out": "Dejar fuera esta tarea",
+      "bar": "Proyectos: {{names}}"
+    },
     "step": {
       "develop": "El desarrollador trabaja, luego revisión",
       "review": "El revisor comprueba",

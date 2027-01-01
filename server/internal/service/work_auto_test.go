@@ -354,3 +354,84 @@ func TestWorkAutoAsksAPersonWhenTheAgentMayNotRun(t *testing.T) {
 	w.pass(t)
 	w.expect(t, "person:no_agent", 0)
 }
+
+func TestWorkAutoProjectTakesOnlyWhatAPersonStarts(t *testing.T) {
+	w := newWorkAutoFixture(t)
+	ctx := context.Background()
+	if _, err := w.auto.TurnOff(ctx, w.ws, w.issue, false, TaskCancellationActor{}); err != nil {
+		t.Fatal(err)
+	}
+	project := w.Project(t, "goes on by itself")
+	projectID := parseTestUUID(t, project)
+	w.Cleanup(t, "DELETE FROM work_auto_project WHERE workspace_id=$1", w.ws)
+	on := func() {
+		t.Helper()
+		if err := w.auto.TurnOnProject(ctx, db.EnableWorkAutoProjectParams{WorkspaceID: w.ws, ProjectID: projectID,
+			EnabledBy: parseTestUUID(t, w.UserID), DeveloperID: parseTestUUID(t, w.developer), ReviewerID: parseTestUUID(t, w.reviewer)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	issue := func(title string) pgtype.UUID {
+		id := parseTestUUID(t, w.Issue(t, title, testutil.Cols{"project_id": project}))
+		w.watch(t, id)
+		return id
+	}
+	run := func(issue pgtype.UUID, agent, source string, over testutil.Cols) {
+		t.Helper()
+		cols := testutil.Cols{"issue_id": issue, "status": "completed", "completed_at": testutil.Raw("now()"), "originator_source": source}
+		for k, v := range over {
+			cols[k] = v
+		}
+		w.Task(t, agent, cols)
+	}
+	joined := func(issue pgtype.UUID) bool {
+		t.Helper()
+		return w.Count(t, "SELECT count(*) FROM work_auto WHERE issue_id=$1 AND enabled", issue) == 1
+	}
+
+	before := issue("Started before")
+	run(before, w.developer, "direct_human", testutil.Cols{"created_at": testutil.Raw("now()-interval '1 hour'")})
+	on()
+	started, made, idle, reviewed, out := issue("Started by a person"), issue("Started by an agent"), issue("Not started"), issue("Only reviewed"), issue("Kept out")
+	if err := w.q.KeepOutOfWorkAutoProject(ctx, db.KeepOutOfWorkAutoProjectParams{WorkspaceID: w.ws, IssueID: out}); err != nil {
+		t.Fatal(err)
+	}
+	run(started, w.developer, "direct_human", nil)
+	run(made, w.developer, "delegation", nil)
+	run(reviewed, w.reviewer, "direct_human", nil)
+	run(out, w.developer, "direct_human", nil)
+	w.pass(t)
+	if !joined(started) {
+		t.Fatal("what a person started did not join")
+	}
+	for name, id := range map[string]pgtype.UUID{"started before": before, "started by an agent": made, "not started": idle, "only reviewed": reviewed, "kept out": out} {
+		if joined(id) {
+			t.Errorf("an issue that was %s joined", name)
+		}
+	}
+	rows, err := w.q.ListWorkAutoProjects(ctx, w.ws)
+	if err != nil || len(rows) != 1 || len(rows[0].OutIssueIds) != 1 || rows[0].OutIssueIds[0] != out {
+		t.Fatalf("projects = %+v, %v", rows, err)
+	}
+
+	// Off takes along what the project brought in, and not what a person switched.
+	w.enable(t, out)
+	if err := w.auto.TurnOffProject(ctx, w.ws, projectID, false, TaskCancellationActor{}); err != nil {
+		t.Fatal(err)
+	}
+	w.pass(t)
+	if joined(started) || !joined(out) {
+		t.Fatalf("after the project went off: started %v, switched by a person %v", joined(started), joined(out))
+	}
+	// On again, an old start does not count, and a new one does.
+	on()
+	w.pass(t)
+	if joined(started) {
+		t.Fatal("an old start brought the issue back")
+	}
+	run(started, w.developer, "direct_human", nil)
+	w.pass(t)
+	if !joined(started) {
+		t.Fatal("a new start did not bring the issue back")
+	}
+}

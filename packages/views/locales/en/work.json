@@ -444,6 +444,17 @@
     "starting": "Starts in a moment",
     "waits_merge": "Waits for the merge of {{names}}",
     "ready_no_checks": "Ready, but there are no checks",
+    "project": {
+      "scope": "Where",
+      "only_issue": "Only this issue",
+      "whole": "The whole project {{project}}",
+      "on": "On for the whole project {{project}}.",
+      "joins": "An issue goes on by itself once a person starts it.",
+      "out": "This issue stays out of it.",
+      "turn_off": "Turn off for the project",
+      "keep_out": "Leave this issue out",
+      "bar": "Projects: {{names}}"
+    },
     "step": {
       "develop": "Developer works, review is next",
       "review": "Reviewer checks",

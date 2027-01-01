@@ -444,6 +444,17 @@
     "starting": "곧 시작",
     "waits_merge": "{{names}} 병합 대기 중",
     "ready_no_checks": "준비됨, 검사 없음",
+    "project": {
+      "scope": "범위",
+      "only_issue": "이 태스크만",
+      "whole": "프로젝트 {{project}} 전체",
+      "on": "프로젝트 {{project}} 전체에 켜져 있습니다.",
+      "joins": "사람이 시작한 태스크는 그다음부터 스스로 진행됩니다.",
+      "out": "이 태스크는 제외됩니다.",
+      "turn_off": "프로젝트에서 끄기",
+      "keep_out": "이 태스크 제외",
+      "bar": "프로젝트: {{names}}"
+    },
     "step": {
       "develop": "개발자 작업 중, 다음은 리뷰",
       "review": "리뷰어 확인 중",

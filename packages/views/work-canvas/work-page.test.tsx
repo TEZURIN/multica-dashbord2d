@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@multica/core/api";
-import type { Agent, AgentTask, Issue, WorkAuto, WorkAutoIssue, WorkMergePreview, WorkShared, WorkRelease, WorkReleaseItem, WorkReleases } from "@multica/core/types";
+import type { Agent, AgentTask, Issue, WorkAuto, WorkAutoIssue, WorkAutoProject, WorkMergePreview, WorkShared, WorkRelease, WorkReleaseItem, WorkReleases } from "@multica/core/types";
 import { agentTaskSnapshotKeys } from "@multica/core/agents";
 import { useWorkTreeStore, workAutoOptions } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
@@ -30,7 +30,7 @@ const h = vi.hoisted(() => {
     nav,
     tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0, auto: undefined as unknown },
     role: "member",
-    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn(), getAgentTaskSnapshot: vi.fn(), listWorkAuto: vi.fn(), setWorkAuto: vi.fn(), stopWorkAuto: vi.fn() },
+    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn(), getAgentTaskSnapshot: vi.fn(), listWorkAuto: vi.fn(), setWorkAuto: vi.fn(), setWorkAutoProject: vi.fn(), listProjects: vi.fn(), stopWorkAuto: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -1049,7 +1049,7 @@ describe("without a person", () => {
     step, reason: "", fix_rounds: 0, runs: 1, ...patch,
   });
   const show = (...issues: WorkAutoIssue[]) => {
-    h.tree.auto = { issues, tasks_at_once: 2, run_limit: 6, fix_limit: 2 } satisfies WorkAuto;
+    h.tree.auto = { issues, projects: [], tasks_at_once: 2, run_limit: 6, fix_limit: 2 } satisfies WorkAuto;
   };
   const sign = (number = 1) => screen.queryByRole("button", { name: `Without a person: Task ${number}` });
   const todo = { status: "todo", assignee_type: null, assignee_id: null } as const;
@@ -1130,6 +1130,70 @@ describe("without a person", () => {
     dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
     await waitFor(() => expect(h.api.setWorkAuto).toHaveBeenLastCalledWith("i1", null));
+  });
+
+  describe("for a whole project", () => {
+    const inProject = { ...todo, project_id: "p1" } as const;
+    const on = (patch: Partial<WorkAutoProject> = {}) => {
+      const project = { project_id: "p1", enabled_by: "me", developer_id: "dev", reviewer_id: "rev", out_issue_ids: [], ...patch };
+      h.tree.auto = { issues: [], projects: [project], tasks_at_once: 2, run_limit: 6, fix_limit: 2 } satisfies WorkAuto;
+    };
+    beforeEach(() => {
+      h.api.listProjects.mockResolvedValue({ projects: [{ id: "p1", title: "Notes", archived_at: null }], total: 1 });
+      h.api.setWorkAuto.mockResolvedValue(undefined);
+      h.api.setWorkAutoProject.mockResolvedValue(undefined);
+    });
+
+    it("is switched on from any of its issues", async () => {
+      h.tree.nodes = [node(1, {}, inProject)];
+      show();
+      await renderPage([DEV, REV]);
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      await userEvent.click(await within(dialog).findByRole("combobox", { name: "Where" }));
+      await userEvent.click(await screen.findByRole("option", { name: "The whole project Notes" }));
+      expect(dialog).toHaveTextContent("once a person starts it");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
+      await waitFor(() => expect(h.api.setWorkAutoProject).toHaveBeenCalledWith("p1", { developer_id: "dev", reviewer_id: "rev" }));
+      expect(h.api.setWorkAuto).not.toHaveBeenCalled();
+    });
+
+    it("says so on the tree and lets one issue stay out", async () => {
+      h.tree.nodes = [node(1, {}, inProject)];
+      on();
+      await renderPage([DEV, REV]);
+      expect(await screen.findByText("Projects: Notes")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Stop everything" })).toBeInTheDocument();
+      expect(sign()).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByRole("button", { name: "Turn on" })).toBeNull();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Leave this issue out" }));
+      await waitFor(() => expect(h.api.setWorkAuto).toHaveBeenCalledWith("i1", null));
+    });
+
+    it("is switched off, and an issue that stays out can still be switched on", async () => {
+      h.tree.nodes = [node(1, {}, inProject)];
+      on({ out_issue_ids: ["i1"] });
+      await renderPage([DEV, REV]);
+      expect(sign()).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      expect(await within(dialog).findByText("This issue stays out of it.")).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Turn on" })).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Turn off for the project" }));
+      await waitFor(() => expect(h.api.setWorkAutoProject).toHaveBeenCalledWith("p1", null));
+    });
+
+    it("is not offered where the server can only switch issues", async () => {
+      h.tree.nodes = [node(1, {}, inProject)];
+      h.tree.auto = { issues: [], projects: null, tasks_at_once: 2, run_limit: 6, fix_limit: 2 } satisfies WorkAuto;
+      await renderPage([DEV, REV]);
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      await waitFor(() => expect(h.api.listProjects).toHaveBeenCalled());
+      expect(within(dialog).queryByRole("combobox", { name: "Where" })).toBeNull();
+    });
   });
 
   it("stops everything with one button", async () => {

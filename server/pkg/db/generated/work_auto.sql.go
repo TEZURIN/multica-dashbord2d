@@ -11,6 +11,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addWorkAutoFromProjects = `-- name: AddWorkAutoFromProjects :execrows
+INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, project_id)
+SELECT i.id, p.workspace_id, i.id, true, p.enabled_by, started.at, p.developer_id, p.reviewer_id, p.project_id
+FROM work_auto_project p
+JOIN project ON project.id = p.project_id AND project.workspace_id = p.workspace_id AND project.archived_at IS NULL
+JOIN issue i ON i.project_id = p.project_id AND i.workspace_id = p.workspace_id
+JOIN LATERAL (
+    SELECT min(t.created_at)::timestamptz AS at
+    FROM agent_task_queue t
+    JOIN agent ON agent.id = t.agent_id
+    WHERE t.issue_id = i.id AND t.created_at >= p.enabled_at
+      AND t.originator_source = 'direct_human' AND t.trigger_comment_id IS NULL
+      AND agent.work_role IS DISTINCT FROM 'reviewer'
+) started ON started.at IS NOT NULL
+WHERE p.workspace_id = $1
+  AND i.triage_state IS NULL AND i.status NOT IN ('done', 'cancelled')
+  AND NOT EXISTS (SELECT 1 FROM work_auto a WHERE a.workspace_id = p.workspace_id AND a.issue_id = i.id)
+FOR KEY SHARE OF p
+ON CONFLICT (workspace_id, issue_id) DO NOTHING
+`
+
+// Issues a person started since their project was switched on: a run they
+// asked for themselves, not one an agent or a schedule caused, not an answer to
+// a comment, and not a review. That run counts. The lock makes switching the
+// project off wait, so it sees every issue that came in.
+func (q *Queries) AddWorkAutoFromProjects(ctx context.Context, workspaceID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, addWorkAutoFromProjects, workspaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const addWorkAutoParts = `-- name: AddWorkAutoParts :execrows
 INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, developer_id, reviewer_id)
 SELECT i.id, a.workspace_id, a.root_issue_id, true, a.enabled_by, a.developer_id, a.reviewer_id
@@ -75,7 +108,7 @@ UPDATE work_auto SET
 WHERE workspace_id = $2
   AND (issue_id = $1::uuid OR root_issue_id = $1::uuid)
   AND enabled
-RETURNING workspace_id, issue_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, step, reason, fix_rounds, acted_key, acted_at, wakeup_id
+RETURNING workspace_id, issue_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, step, reason, fix_rounds, acted_key, acted_at, wakeup_id, project_id
 `
 
 type DisableWorkAutoParams struct {
@@ -109,6 +142,7 @@ func (q *Queries) DisableWorkAuto(ctx context.Context, arg DisableWorkAutoParams
 			&i.ActedKey,
 			&i.ActedAt,
 			&i.WakeupID,
+			&i.ProjectID,
 		); err != nil {
 			return nil, err
 		}
@@ -118,6 +152,23 @@ func (q *Queries) DisableWorkAuto(ctx context.Context, arg DisableWorkAutoParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const disableWorkAutoProject = `-- name: DisableWorkAutoProject :execrows
+DELETE FROM work_auto_project WHERE workspace_id = $1 AND project_id = $2
+`
+
+type DisableWorkAutoProjectParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ProjectID   pgtype.UUID `json:"project_id"`
+}
+
+func (q *Queries) DisableWorkAutoProject(ctx context.Context, arg DisableWorkAutoProjectParams) (int64, error) {
+	result, err := q.db.Exec(ctx, disableWorkAutoProject, arg.WorkspaceID, arg.ProjectID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const dropWorkAutoParts = `-- name: DropWorkAutoParts :exec
@@ -144,7 +195,7 @@ WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = $2::uuid FOR KEY SHAR
 ON CONFLICT (workspace_id, issue_id) DO UPDATE SET
     root_issue_id = EXCLUDED.root_issue_id, enabled = true, enabled_by = EXCLUDED.enabled_by, enabled_at = now(),
     developer_id = EXCLUDED.developer_id, reviewer_id = EXCLUDED.reviewer_id,
-    step = '', reason = '', fix_rounds = 0, acted_key = '', acted_at = NULL, wakeup_id = NULL
+    step = '', reason = '', fix_rounds = 0, acted_key = '', acted_at = NULL, wakeup_id = NULL, project_id = NULL
 `
 
 type EnableWorkAutoParams struct {
@@ -168,8 +219,58 @@ func (q *Queries) EnableWorkAuto(ctx context.Context, arg EnableWorkAutoParams) 
 	return err
 }
 
+const enableWorkAutoProject = `-- name: EnableWorkAutoProject :exec
+INSERT INTO work_auto_project (workspace_id, project_id, enabled_by, developer_id, reviewer_id)
+SELECT p.workspace_id, p.id, $1::uuid, $2::uuid, $3::uuid
+FROM project p
+WHERE p.workspace_id = $4 AND p.id = $5
+FOR KEY SHARE OF p
+ON CONFLICT (workspace_id, project_id) DO UPDATE SET
+    enabled_by = EXCLUDED.enabled_by, enabled_at = now(),
+    developer_id = EXCLUDED.developer_id, reviewer_id = EXCLUDED.reviewer_id
+`
+
+type EnableWorkAutoProjectParams struct {
+	EnabledBy   pgtype.UUID `json:"enabled_by"`
+	DeveloperID pgtype.UUID `json:"developer_id"`
+	ReviewerID  pgtype.UUID `json:"reviewer_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ProjectID   pgtype.UUID `json:"project_id"`
+}
+
+// Takes the project row, so it cannot outlive a project that is being deleted.
+func (q *Queries) EnableWorkAutoProject(ctx context.Context, arg EnableWorkAutoProjectParams) error {
+	_, err := q.db.Exec(ctx, enableWorkAutoProject,
+		arg.EnabledBy,
+		arg.DeveloperID,
+		arg.ReviewerID,
+		arg.WorkspaceID,
+		arg.ProjectID,
+	)
+	return err
+}
+
+const forgetWorkAutoOfProject = `-- name: ForgetWorkAutoOfProject :exec
+DELETE FROM work_auto a
+WHERE a.workspace_id = $1 AND NOT a.enabled
+  AND a.root_issue_id IN (SELECT r.issue_id FROM work_auto r
+                          WHERE r.workspace_id = $1 AND r.project_id = $2 AND NOT r.enabled)
+`
+
+type ForgetWorkAutoOfProjectParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ProjectID   pgtype.UUID `json:"project_id"`
+}
+
+// Issues an earlier switch of the project brought in, and that are off now,
+// may join again.
+func (q *Queries) ForgetWorkAutoOfProject(ctx context.Context, arg ForgetWorkAutoOfProjectParams) error {
+	_, err := q.db.Exec(ctx, forgetWorkAutoOfProject, arg.WorkspaceID, arg.ProjectID)
+	return err
+}
+
 const getWorkAuto = `-- name: GetWorkAuto :one
-SELECT workspace_id, issue_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, step, reason, fix_rounds, acted_key, acted_at, wakeup_id FROM work_auto WHERE workspace_id = $1 AND issue_id = $2
+SELECT workspace_id, issue_id, root_issue_id, enabled, enabled_by, enabled_at, developer_id, reviewer_id, step, reason, fix_rounds, acted_key, acted_at, wakeup_id, project_id FROM work_auto WHERE workspace_id = $1 AND issue_id = $2
 `
 
 type GetWorkAutoParams struct {
@@ -195,6 +296,7 @@ func (q *Queries) GetWorkAuto(ctx context.Context, arg GetWorkAutoParams) (WorkA
 		&i.ActedKey,
 		&i.ActedAt,
 		&i.WakeupID,
+		&i.ProjectID,
 	)
 	return i, err
 }
@@ -253,8 +355,28 @@ func (q *Queries) IsWorkAutoOn(ctx context.Context, arg IsWorkAutoOnParams) (boo
 	return enabled, err
 }
 
+const keepOutOfWorkAutoProject = `-- name: KeepOutOfWorkAutoProject :exec
+INSERT INTO work_auto (issue_id, workspace_id, root_issue_id, enabled, enabled_by, developer_id, reviewer_id)
+SELECT i.id, i.workspace_id, i.id, false, p.enabled_by, p.developer_id, p.reviewer_id
+FROM issue i
+JOIN work_auto_project p ON p.workspace_id = i.workspace_id AND p.project_id = i.project_id
+WHERE i.workspace_id = $1 AND i.id = $2
+ON CONFLICT (workspace_id, issue_id) DO UPDATE SET project_id = NULL
+`
+
+type KeepOutOfWorkAutoProjectParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	IssueID     pgtype.UUID `json:"issue_id"`
+}
+
+// A person decided about this issue, whatever the switch of its project says.
+func (q *Queries) KeepOutOfWorkAutoProject(ctx context.Context, arg KeepOutOfWorkAutoProjectParams) error {
+	_, err := q.db.Exec(ctx, keepOutOfWorkAutoProject, arg.WorkspaceID, arg.IssueID)
+	return err
+}
+
 const listEnabledWorkAuto = `-- name: ListEnabledWorkAuto :many
-SELECT a.workspace_id, a.issue_id, a.root_issue_id, a.enabled, a.enabled_by, a.enabled_at, a.developer_id, a.reviewer_id, a.step, a.reason, a.fix_rounds, a.acted_key, a.acted_at, a.wakeup_id FROM work_auto a
+SELECT a.workspace_id, a.issue_id, a.root_issue_id, a.enabled, a.enabled_by, a.enabled_at, a.developer_id, a.reviewer_id, a.step, a.reason, a.fix_rounds, a.acted_key, a.acted_at, a.wakeup_id, a.project_id FROM work_auto a
 JOIN issue i ON i.id = a.issue_id AND i.workspace_id = a.workspace_id
 WHERE a.workspace_id = $1 AND a.enabled
 ORDER BY i.number
@@ -285,6 +407,7 @@ func (q *Queries) ListEnabledWorkAuto(ctx context.Context, workspaceID pgtype.UU
 			&i.ActedKey,
 			&i.ActedAt,
 			&i.WakeupID,
+			&i.ProjectID,
 		); err != nil {
 			return nil, err
 		}
@@ -352,6 +475,82 @@ func (q *Queries) ListWorkAuto(ctx context.Context, workspaceID pgtype.UUID) ([]
 	return items, nil
 }
 
+const listWorkAutoOfProject = `-- name: ListWorkAutoOfProject :many
+SELECT issue_id FROM work_auto
+WHERE workspace_id = $1 AND project_id = $2 AND enabled
+`
+
+type ListWorkAutoOfProjectParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ProjectID   pgtype.UUID `json:"project_id"`
+}
+
+func (q *Queries) ListWorkAutoOfProject(ctx context.Context, arg ListWorkAutoOfProjectParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listWorkAutoOfProject, arg.WorkspaceID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var issue_id pgtype.UUID
+		if err := rows.Scan(&issue_id); err != nil {
+			return nil, err
+		}
+		items = append(items, issue_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkAutoProjects = `-- name: ListWorkAutoProjects :many
+SELECT p.project_id, p.enabled_by, p.developer_id, p.reviewer_id,
+       ARRAY(SELECT a.issue_id FROM work_auto a
+             JOIN issue i ON i.id = a.issue_id AND i.workspace_id = a.workspace_id
+             WHERE a.workspace_id = p.workspace_id AND i.project_id = p.project_id
+               AND NOT a.enabled AND a.root_issue_id = a.issue_id)::uuid[] AS out_issue_ids
+FROM work_auto_project p
+WHERE p.workspace_id = $1
+ORDER BY p.enabled_at, p.project_id
+`
+
+type ListWorkAutoProjectsRow struct {
+	ProjectID   pgtype.UUID   `json:"project_id"`
+	EnabledBy   pgtype.UUID   `json:"enabled_by"`
+	DeveloperID pgtype.UUID   `json:"developer_id"`
+	ReviewerID  pgtype.UUID   `json:"reviewer_id"`
+	OutIssueIds []pgtype.UUID `json:"out_issue_ids"`
+}
+
+// out_issue_ids are the issues the switch of the project does not bring in.
+func (q *Queries) ListWorkAutoProjects(ctx context.Context, workspaceID pgtype.UUID) ([]ListWorkAutoProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkAutoProjects, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkAutoProjectsRow{}
+	for rows.Next() {
+		var i ListWorkAutoProjectsRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.EnabledBy,
+			&i.DeveloperID,
+			&i.ReviewerID,
+			&i.OutIssueIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkAutoTasks = `-- name: ListWorkAutoTasks :many
 SELECT id, agent_id, status, created_at, completed_at, (created_at >= $1::timestamptz)::bool AS counted
 FROM agent_task_queue
@@ -404,7 +603,9 @@ func (q *Queries) ListWorkAutoTasks(ctx context.Context, arg ListWorkAutoTasksPa
 }
 
 const listWorkAutoWorkspaces = `-- name: ListWorkAutoWorkspaces :many
-SELECT DISTINCT workspace_id FROM work_auto WHERE enabled
+SELECT workspace_id FROM work_auto WHERE enabled
+UNION
+SELECT workspace_id FROM work_auto_project
 `
 
 func (q *Queries) ListWorkAutoWorkspaces(ctx context.Context) ([]pgtype.UUID, error) {

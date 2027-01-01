@@ -32,11 +32,23 @@ type WorkAutoIssue struct {
 	Runs      int32  `json:"runs"`
 }
 
+// WorkAutoProject is a project whose issues go on without a person once a
+// person starts them.
+type WorkAutoProject struct {
+	ProjectID   string `json:"project_id"`
+	EnabledBy   string `json:"enabled_by"`
+	DeveloperID string `json:"developer_id"`
+	ReviewerID  string `json:"reviewer_id"`
+	// OutIssueIDs are the issues its switch does not bring in.
+	OutIssueIDs []string `json:"out_issue_ids"`
+}
+
 type WorkAutoResponse struct {
-	Issues      []WorkAutoIssue `json:"issues"`
-	TasksAtOnce int             `json:"tasks_at_once"`
-	RunLimit    int             `json:"run_limit"`
-	FixLimit    int             `json:"fix_limit"`
+	Issues      []WorkAutoIssue   `json:"issues"`
+	Projects    []WorkAutoProject `json:"projects"`
+	TasksAtOnce int               `json:"tasks_at_once"`
+	RunLimit    int               `json:"run_limit"`
+	FixLimit    int               `json:"fix_limit"`
 }
 
 // ListWorkAuto (GET /api/work/auto) lists what goes on without a person.
@@ -55,7 +67,7 @@ func (h *Handler) ListWorkAuto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := WorkAutoResponse{
-		Issues: []WorkAutoIssue{}, TasksAtOnce: service.WorkAutoTasksAtOnce,
+		Issues: []WorkAutoIssue{}, Projects: []WorkAutoProject{}, TasksAtOnce: service.WorkAutoTasksAtOnce,
 		RunLimit: service.WorkAutoRunLimit, FixLimit: service.WorkAutoFixLimit,
 	}
 	for _, row := range rows {
@@ -66,6 +78,24 @@ func (h *Handler) ListWorkAuto(w http.ResponseWriter, r *http.Request) {
 			IssueID: uuidToString(row.IssueID), RootIssueID: uuidToString(row.RootIssueID), EnabledBy: uuidToString(row.EnabledBy),
 			DeveloperID: uuidToString(row.DeveloperID), ReviewerID: uuidToString(row.ReviewerID),
 			Step: row.Step, Reason: row.Reason, FixRounds: row.FixRounds, Runs: row.Runs,
+		})
+	}
+	projects, err := h.Queries.ListWorkAutoProjects(r.Context(), member.WorkspaceID)
+	if err != nil {
+		h.writeWorkAutoError(w, r, err)
+		return
+	}
+	for _, row := range projects {
+		if !hidden.CanSeeProject(row.ProjectID) {
+			continue
+		}
+		out := make([]string, len(row.OutIssueIds))
+		for i, id := range row.OutIssueIds {
+			out[i] = uuidToString(id)
+		}
+		resp.Projects = append(resp.Projects, WorkAutoProject{
+			ProjectID: uuidToString(row.ProjectID), EnabledBy: uuidToString(row.EnabledBy),
+			DeveloperID: uuidToString(row.DeveloperID), ReviewerID: uuidToString(row.ReviewerID), OutIssueIDs: out,
 		})
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -100,13 +130,23 @@ func (h *Handler) SetWorkAuto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Who switched it on can always switch it off.
-	if (req.Enabled || !current.Enabled || current.EnabledBy != member.UserID) && !h.requireWorkAutoManager(w, r, member, issue) {
+	if (req.Enabled || !current.Enabled || current.EnabledBy != member.UserID) && !h.requireWorkAutoManager(w, r, member, issue.ProjectID) {
 		return
 	}
 	if !req.Enabled {
-		if _, err := auto.TurnOff(r.Context(), issue.WorkspaceID, issue.ID, false, service.TaskCancellationActor{}); err != nil {
+		// First, so that the switch of its project does not bring it in meanwhile.
+		err := h.Queries.KeepOutOfWorkAutoProject(r.Context(), db.KeepOutOfWorkAutoProjectParams{WorkspaceID: issue.WorkspaceID, IssueID: issue.ID})
+		if err != nil {
 			h.writeWorkAutoError(w, r, err)
 			return
+		}
+		off, err := auto.TurnOff(r.Context(), issue.WorkspaceID, issue.ID, false, service.TaskCancellationActor{})
+		if err != nil {
+			h.writeWorkAutoError(w, r, err)
+			return
+		}
+		if !off {
+			auto.PublishChanged(issue.WorkspaceID)
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -144,6 +184,68 @@ func (h *Handler) SetWorkAuto(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// SetWorkAutoProject (PUT /api/work/auto/projects/{projectId}) switches a whole
+// project. What is going on already stays as it is when it is turned on.
+func (h *Handler) SetWorkAutoProject(w http.ResponseWriter, r *http.Request) {
+	var req SetWorkAutoRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	member, ok := h.workMember(w, r)
+	if !ok {
+		return
+	}
+	projectID, ok := parseUUIDOrBadRequest(w, chi.URLParam(r, "projectId"), "project_id")
+	if !ok {
+		return
+	}
+	hidden, ok := h.requestHiddenProjects(w, r, uuidToString(member.WorkspaceID))
+	if !ok {
+		return
+	}
+	project, err := h.Queries.GetProjectInWorkspace(r.Context(), db.GetProjectInWorkspaceParams{ID: projectID, WorkspaceID: member.WorkspaceID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		h.writeWorkAutoError(w, r, err)
+		return
+	}
+	if err != nil || !hidden.CanSeeProject(project.ID) {
+		writeError(w, http.StatusNotFound, "project not found")
+		return
+	}
+	if !h.requireWorkAutoManager(w, r, member, project.ID) {
+		return
+	}
+	auto := service.WorkAutoService{Tasks: h.TaskService}
+	if !req.Enabled {
+		if err := auto.TurnOffProject(r.Context(), project.WorkspaceID, project.ID, false, service.TaskCancellationActor{}); err != nil {
+			h.writeWorkAutoError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if project.ArchivedAt.Valid {
+		writeError(w, http.StatusConflict, "the project is archived")
+		return
+	}
+	developer, ok := h.workAutoAgent(w, r, member, req.DeveloperID, "developer")
+	if !ok {
+		return
+	}
+	reviewer, ok := h.workAutoAgent(w, r, member, req.ReviewerID, "reviewer")
+	if !ok {
+		return
+	}
+	if err := auto.TurnOnProject(r.Context(), db.EnableWorkAutoProjectParams{
+		EnabledBy: member.UserID, DeveloperID: developer, ReviewerID: reviewer, WorkspaceID: project.WorkspaceID, ProjectID: project.ID,
+	}); err != nil {
+		h.writeWorkAutoError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // StopWorkAuto (POST /api/work/auto/stop) ends the runs on everything that
 // goes on without a person and switches it off: all of it for an owner or
 // admin, what they switched on themselves for anybody else.
@@ -161,17 +263,28 @@ func (h *Handler) StopWorkAuto(w http.ResponseWriter, r *http.Request) {
 		h.writeWorkAutoError(w, r, err)
 		return
 	}
+	projects, err := h.Queries.ListWorkAutoProjects(r.Context(), member.WorkspaceID)
+	if err != nil {
+		h.writeWorkAutoError(w, r, err)
+		return
+	}
+	mayStop := func(enabledBy, projectID pgtype.UUID) bool {
+		return enabledBy == member.UserID || projectaccess.IsManagerRole(member.Role) && hidden.CanSeeProject(projectID)
+	}
 	auto := service.WorkAutoService{Tasks: h.TaskService}
 	actor := h.taskCancellationActor(r.Context(), "member", uuidToString(member.UserID))
 	var errs []error
+	// Projects first, so that they bring in nothing new.
+	for _, row := range projects {
+		if mayStop(row.EnabledBy, row.ProjectID) {
+			errs = append(errs, auto.TurnOffProject(r.Context(), member.WorkspaceID, row.ProjectID, true, actor))
+		}
+	}
 	// Parts go off with the issue a person switched, and so follow it again
 	// when it is switched on.
 	roots := map[pgtype.UUID]bool{}
 	for _, row := range rows {
-		if row.EnabledBy != member.UserID && !(projectaccess.IsManagerRole(member.Role) && hidden.CanSeeProject(row.ProjectID)) {
-			continue
-		}
-		if roots[row.RootIssueID] {
+		if !mayStop(row.EnabledBy, row.ProjectID) || roots[row.RootIssueID] {
 			continue
 		}
 		roots[row.RootIssueID] = true
@@ -186,18 +299,18 @@ func (h *Handler) StopWorkAuto(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// requireWorkAutoManager answers 403 unless the member manages the issue's
+// requireWorkAutoManager answers 403 unless the member manages the
 // project. An issue without a project is the workspace managers' business.
-func (h *Handler) requireWorkAutoManager(w http.ResponseWriter, r *http.Request, member db.Member, issue db.Issue) bool {
+func (h *Handler) requireWorkAutoManager(w http.ResponseWriter, r *http.Request, member db.Member, projectID pgtype.UUID) bool {
 	const denied = "only who manages the project can let agents work without a person"
 	if projectaccess.IsManagerRole(member.Role) {
 		return true
 	}
-	if !issue.ProjectID.Valid {
+	if !projectID.Valid {
 		writeError(w, http.StatusForbidden, denied)
 		return false
 	}
-	project, err := h.Queries.GetProjectInWorkspace(r.Context(), db.GetProjectInWorkspaceParams{ID: issue.ProjectID, WorkspaceID: issue.WorkspaceID})
+	project, err := h.Queries.GetProjectInWorkspace(r.Context(), db.GetProjectInWorkspaceParams{ID: projectID, WorkspaceID: member.WorkspaceID})
 	if err != nil {
 		h.writeWorkAutoError(w, r, err)
 		return false

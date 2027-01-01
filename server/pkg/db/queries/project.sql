@@ -121,6 +121,8 @@ DELETE FROM project WHERE id = $1 AND workspace_id = $2;
 -- flight. Each statement uses the index that leads with project_id.
 WITH removed_channel_posts AS (
     DELETE FROM project_channel_post WHERE project_id = @project_id AND workspace_id = @workspace_id
+), removed_work_auto AS (
+    DELETE FROM work_auto_project WHERE project_id = @project_id AND workspace_id = @workspace_id
 ), removed_channel_readers AS (
     DELETE FROM project_channel_reader WHERE project_id = @project_id AND workspace_id = @workspace_id
 ), removed_member_chats AS (

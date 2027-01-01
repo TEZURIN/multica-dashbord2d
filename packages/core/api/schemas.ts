@@ -806,6 +806,13 @@ export const WorkAutoSchema = z.object({
     fix_rounds: z.number().optional().default(0),
     runs: z.number().optional().default(0),
   }).loose()),
+  projects: lenientArray(z.object({
+    project_id: z.string(),
+    enabled_by: z.string().optional().default(""),
+    developer_id: z.string().optional().default(""),
+    reviewer_id: z.string().optional().default(""),
+    out_issue_ids: lenientArray(z.string()),
+  }).loose()).nullable().default(null),
   tasks_at_once: z.number().optional().default(0),
   run_limit: z.number().optional().default(0),
   fix_limit: z.number().optional().default(0),
