@@ -74,7 +74,7 @@ test("creates a task, stops and resumes its run, and pulls out a sub-issue", asy
   expect(await api.getIssue(childId)).toMatchObject({ parent_issue_id: created[1] });
 });
 
-test("keeps a dragged branch after a reload and opens its chat", async ({ page }) => {
+test("opens a task in place, keeps where it was dragged, and opens its chat", async ({ page }) => {
   const stamp = Date.now();
   const parent = await api.createIssue(`Tree parent ${stamp}`);
   const child = await api.createIssue(`Tree child ${stamp}`, { parent_issue_id: parent.id });
@@ -83,6 +83,11 @@ test("keeps a dragged branch after a reload and opens its chat", async ({ page }
 
   const card = page.locator(`[data-work-card="${parent.id}"]`);
   const childCard = page.locator(`[data-work-card="${child.id}"]`);
+  // One card on the tree, with its parts inside.
+  await expect(card).toContainText("Done 0 of 1");
+  await expect(childCard).toBeHidden();
+  await settled(card);
+  await card.getByRole("button", { name: parent.title, exact: true }).click();
   await expect(childCard).toBeVisible();
   const gap = async () => {
     const [a, b] = [await center(card), await center(childCard)];
@@ -96,7 +101,7 @@ test("keeps a dragged branch after a reload and opens its chat", async ({ page }
   await page.mouse.down();
   await page.mouse.move(start.x + 120, start.y + 40, { steps: 6 });
   await page.mouse.up();
-  // The sub-issue travels with its task.
+  // The sub-issue travels with the frame it is in.
   await expect.poll(gap).toEqual(together);
   await expect.poll(() => page.evaluate(() => JSON.stringify({ ...localStorage }))).toContain(parent.id);
 
@@ -105,10 +110,15 @@ test("keeps a dragged branch after a reload and opens its chat", async ({ page }
   await settled(card);
 
   await card.getByRole("button", { name: parent.title, exact: true }).click();
+  await expect(childCard).toBeVisible();
+  await settled(card);
+  await card.getByRole("button", { name: parent.title, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`issue=${parent.identifier}`));
   await expect(page.getByRole("button", { name: "Full screen" })).toBeVisible();
   await page.getByRole("button", { name: "Close the chat" }).click();
   await expect(page).not.toHaveURL(/issue=/);
+  await page.getByRole("button", { name: `Collapse ${parent.title}` }).click();
+  await expect(childCard).toBeHidden();
 });
 
 test("says why a pull request cannot be merged, and releases what is merged", async ({ page }) => {
@@ -209,6 +219,8 @@ test("starts a proposed sub-issue only when a person accepts it", async ({ page 
 
   const at = (id: string) => page.locator(`[data-work-card="${id}"]`);
   const [first, second, third] = parts.map((part) => part.id) as [string, string, string];
+  await settled(at(parent.id));
+  await at(parent.id).getByRole("button", { name: parent.title, exact: true }).click();
   await expect(at(third)).toBeVisible();
   await settled(at(third));
   await expect(at(first)).toContainText("Proposal");

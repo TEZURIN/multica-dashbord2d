@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { WORK_TREE_METRICS as M, layoutWorkTree, resolveContainers, type TreeCardInput } from "./layout";
+import { WORK_TREE_METRICS as M, layoutWorkTree, partRows, resolveContainers, type TreeCardInput } from "./layout";
 
 const card = (id: string, parentId: string | null = null, sourceIds?: string[]): TreeCardInput => ({
   id,
@@ -9,13 +9,14 @@ const card = (id: string, parentId: string | null = null, sourceIds?: string[]):
 });
 const at = (layout: ReturnType<typeof layoutWorkTree>, id: string) => layout.cards.get(id)!;
 
-/** No two visible cards may cover each other. */
+/** No two visible cards may cover each other, except a frame its own parts. */
 function expectNoOverlap(layout: ReturnType<typeof layoutWorkTree>) {
   const cards = layout.visible.map((id) => at(layout, id));
   for (const [i, a] of cards.entries()) {
     for (const b of cards.slice(i + 1)) {
+      if (a.frame === b.id || b.frame === a.id) continue;
       const apart =
-        a.x + M.cardWidth <= b.x || b.x + M.cardWidth <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+        a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
       expect(apart, `${a.id} covers ${b.id}`).toBe(true);
     }
   }
@@ -28,22 +29,13 @@ describe("layoutWorkTree", () => {
     expect(layout.nextReleaseY).toBe(M.rootHeight + M.gapY);
   });
 
-  it("grows downwards, with sub-tasks centred under their task", () => {
-    const layout = layoutWorkTree({ cards: [card("a"), card("a1", "a"), card("a2", "a")] });
-    const a = at(layout, "a");
-    expect(a.x).toBe(-M.cardWidth / 2);
-    expect(a.y).toBe(M.rootHeight + M.gapY);
-    expect(at(layout, "a1").y).toBe(a.y + a.height + M.gapY);
-    expect((at(layout, "a1").x + at(layout, "a2").x) / 2).toBe(a.x);
-    expect(layout.nextReleaseY).toBeGreaterThan(at(layout, "a1").y + a.height);
-    expect(a.descendants).toEqual(["a1", "a2"]);
-    expect(at(layout, "a1").ancestors).toEqual(["a"]);
-  });
-
-  it("keeps cards apart in an uneven tree", () => {
-    const cards = [card("a"), card("b"), card("c")];
-    for (let i = 0; i < 5; i++) cards.push(card(`a${i}`, "a"), card(`a${i}x`, `a${i}`), card(`a${i}y`, `a${i}`));
-    expectNoOverlap(layoutWorkTree({ cards }));
+  it("shows a task with parts as one card", () => {
+    const layout = layoutWorkTree({ cards: [card("a"), card("a1", "a"), card("a1x", "a1"), card("b")] });
+    expect(layout.visible).toEqual(["a", "b"]);
+    expect(layout.open).toBeNull();
+    expect(at(layout, "a")).toMatchObject({ y: M.rootHeight + M.gapY, width: M.cardWidth, foldedInto: null });
+    expect(at(layout, "a").descendants).toEqual(["a1", "a1x"]);
+    expect(at(layout, "a1x")).toMatchObject({ foldedInto: "a", ancestors: ["a1", "a"], x: at(layout, "a").x });
   });
 
   it("wraps many top-level tasks into bands", () => {
@@ -53,27 +45,12 @@ describe("layoutWorkTree", () => {
     expectNoOverlap(layout);
   });
 
-  it("folds a branch into its card", () => {
-    const cards = [card("a"), card("b", "a"), card("c", "b"), card("d")];
-    const layout = layoutWorkTree({ cards, folded: new Set(["a", "b"]) });
-    expect(layout.visible).toEqual(["a", "d"]);
-    expect(at(layout, "a").height).toBe(M.foldedHeight);
-    expect(at(layout, "c")).toMatchObject({ foldedInto: "a", x: at(layout, "a").x, y: at(layout, "a").y });
-  });
-
-  it("ignores a fold on a card without sub-tasks", () => {
-    expect(at(layoutWorkTree({ cards: [card("a")], folded: new Set(["a"]) }), "a").height).toBe(M.cardHeight);
-  });
-
-  it("moves a dragged card with everything below it, and nothing else", () => {
-    const cards = [card("a"), card("b", "a"), card("c", "b"), card("d")];
+  it("moves a dragged card and nothing else", () => {
+    const cards = [card("a"), card("b")];
     const before = layoutWorkTree({ cards });
-    const after = layoutWorkTree({ cards, offsets: { a: { x: 50, y: 20 }, b: { x: -5, y: 1 } } });
-    const moved = (id: string) => ({ x: at(after, id).x - at(before, id).x, y: at(after, id).y - at(before, id).y });
-    expect(moved("a")).toEqual({ x: 50, y: 20 });
-    expect(moved("b")).toEqual({ x: 45, y: 21 });
-    expect(moved("c")).toEqual({ x: 45, y: 21 });
-    expect(moved("d")).toEqual({ x: 0, y: 0 });
+    const after = layoutWorkTree({ cards, offsets: { a: { x: 50, y: 20 } } });
+    expect(at(after, "a")).toMatchObject({ x: at(before, "a").x + 50, y: at(before, "a").y + 20 });
+    expect(at(after, "b")).toMatchObject({ x: at(before, "b").x, y: at(before, "b").y });
   });
 
   it("keeps the next release below a card dragged down", () => {
@@ -82,38 +59,114 @@ describe("layoutWorkTree", () => {
   });
 });
 
-describe("cards with several sources", () => {
-  it("hangs the joined card below all of its sources", () => {
-    const layout = layoutWorkTree({ cards: [card("a"), card("b"), card("c"), card("pr", null, ["a", "c"])] });
-    const pr = at(layout, "pr");
-    expect(pr.y).toBe(at(layout, "a").y + M.cardHeight + M.gapY);
-    expect((at(layout, "a").x + at(layout, "c").x) / 2).toBe(pr.x);
-    expect(pr.ancestors).toEqual([]);
+describe("an open card", () => {
+  const cards: TreeCardInput[] = [
+    card("before"),
+    card("a"),
+    { ...card("a1", "a"), height: 104 },
+    { ...card("a2", "a"), after: ["a1"] },
+    { ...card("a3", "a"), after: ["a1"] },
+    card("a2x", "a2"),
+    card("next"),
+  ];
+
+  it("holds its parts in order, and the neighbours move aside", () => {
+    const closed = layoutWorkTree({ cards });
+    const layout = layoutWorkTree({ cards, open: "a" });
+    expect(layout.open).toBe("a");
+    // One level only: what is in a part stays in it.
+    expect(layout.visible).toEqual(["before", "a", "a1", "a2", "a3", "next"]);
+    expect(at(layout, "a2x").foldedInto).toBe("a2");
+    expect(layout.links).toEqual([{ from: "a1", to: "a2" }, { from: "a1", to: "a3" }]);
+    const frame = at(layout, "a");
+    for (const id of ["a1", "a2", "a3"]) {
+      const part = at(layout, id);
+      expect(part.frame).toBe("a");
+      expect(part.x).toBeGreaterThanOrEqual(frame.x + M.framePad);
+      expect(part.x + part.width).toBeLessThanOrEqual(frame.x + frame.width - M.framePad);
+      expect(part.y).toBeGreaterThanOrEqual(frame.y + M.frameHeader);
+      expect(part.y + part.height).toBeLessThan(frame.y + frame.height);
+    }
+    expect(at(layout, "a2").y).toBe(at(layout, "a1").y + 104 + M.frameGapY);
+    expect(at(layout, "a3").y).toBe(at(layout, "a2").y);
+    expect(at(layout, "before").x).toBeLessThan(at(closed, "before").x);
+    expect(at(layout, "next").x).toBeGreaterThan(at(closed, "next").x);
+    expect(layout.nextReleaseY).toBeGreaterThan(closed.nextReleaseY);
     expectNoOverlap(layout);
   });
 
-  it("goes below the deepest source and stays inside the task the sources share", () => {
-    const cards = [card("a"), card("a1", "a"), card("a2", "a"), card("deep", "a1"), card("pr", null, ["a1", "a2"])];
-    const layout = layoutWorkTree({ cards });
+  it("takes as many parts side by side as there is room for", () => {
+    const layout = layoutWorkTree({ cards, open: "a", columns: 1 });
+    expect(at(layout, "a").width).toBe(M.frameWidth);
+    expect(at(layout, "a3").y).toBeGreaterThan(at(layout, "a2").y);
+    expectNoOverlap(layout);
+  });
+
+  it("takes its parts along when it is dragged", () => {
+    const before = layoutWorkTree({ cards, open: "a" });
+    const after = layoutWorkTree({ cards, open: "a", offsets: { a: { x: 30, y: 9 }, a1: { x: 500, y: 500 } } });
+    for (const id of ["a", "a1", "a3"]) {
+      expect(at(after, id)).toMatchObject({ x: at(before, id).x + 30, y: at(before, id).y + 9 });
+    }
+  });
+
+  it.each(["before", "a2", "gone"])("stays closed when it has nothing to show or is a part itself: %s", (open) => {
+    expect(layoutWorkTree({ cards, open })).toMatchObject({ open: null, visible: ["before", "a", "next"] });
+  });
+});
+
+describe("shared pull requests", () => {
+  it("hold what they are made of", () => {
+    const cards = [card("a"), card("b"), card("c"), { ...card("pr", null, ["a", "c"]), after: ["a", "c"] }];
+    expect(layoutWorkTree({ cards }).visible).toEqual(["b", "pr"]);
+    const layout = layoutWorkTree({ cards, open: "pr" });
+    expect(layout.visible).toEqual(["a", "b", "c", "pr"]);
+    expect(at(layout, "a").frame).toBe("pr");
+    expectNoOverlap(layout);
+  });
+
+  it("stay inside the task all of their parts belong to, after those parts", () => {
+    const cards = [card("a"), card("a1", "a"), card("a2", "a"), { ...card("pr", null, ["a1", "a2"]), after: ["a1", "a2"] }];
     expect(resolveContainers(cards).get("pr")).toBe("a");
-    expect(at(layout, "pr").y).toBeGreaterThan(at(layout, "deep").y + M.cardHeight);
-    expect(layoutWorkTree({ cards, folded: new Set(["a"]) }).visible).toEqual(["a"]);
+    const layout = layoutWorkTree({ cards, open: "a" });
+    expect(at(layout, "pr").y).toBeGreaterThan(at(layout, "a1").y);
+    expect(layout.links).toEqual([{ from: "a1", to: "pr" }, { from: "a2", to: "pr" }]);
+  });
+
+  it("leave a task with parts of its own where it is, and show it while open", () => {
+    const cards = [card("big"), card("big1", "big"), card("b"), card("pr", null, ["big", "b"])];
+    expect(layoutWorkTree({ cards }).visible).toEqual(["big", "pr"]);
+    const layout = layoutWorkTree({ cards, open: "pr" });
+    expect(at(layout, "big").frame).toBe("pr");
+    expect(at(layout, "big1").foldedInto).toBe("big");
     expectNoOverlap(layout);
   });
 
-  it("joins joined cards again", () => {
-    const layout = layoutWorkTree({
-      cards: [card("a"), card("b"), card("c"), card("ab", null, ["a", "b"]), card("all", null, ["ab", "c"])],
-    });
-    expect(at(layout, "all").y).toBeGreaterThan(at(layout, "ab").y);
-    expectNoOverlap(layout);
+  it("can be combined again", () => {
+    const cards = [card("a"), card("b"), card("c"), card("ab", null, ["a", "b"]), card("all", null, ["ab", "c"])];
+    expect(layoutWorkTree({ cards }).visible).toEqual(["all"]);
+    const layout = layoutWorkTree({ cards, open: "all" });
+    expect(layout.visible).toEqual(["c", "ab", "all"]);
+    expect(at(layout, "a").foldedInto).toBe("ab");
   });
 
-  it("accepts a single source and sources that are gone", () => {
+  it("accept a single source and sources that are gone", () => {
     const layout = layoutWorkTree({ cards: [card("a"), card("one", null, ["a", "gone"]), card("none", null, ["gone"])] });
-    expect(at(layout, "one").y).toBeGreaterThan(at(layout, "a").y);
-    expect(layout.visible).toHaveLength(3);
+    expect(layout.visible).toContain("one");
+    expect(layout.visible).toContain("none");
     expectNoOverlap(layout);
+  });
+});
+
+describe("partRows", () => {
+  it("puts every part below what it comes after, also through a third one", () => {
+    const part = (id: string, ...after: string[]) => ({ id, after });
+    expect(partRows([part("c", "b", "a"), part("a"), part("b", "a"), part("d", "gone")])).toEqual([["a", "d"], ["b"], ["c"]]);
+  });
+
+  it("places parts that wait for each other", () => {
+    const rows = partRows([{ id: "a", after: ["b"] }, { id: "b", after: ["a"] }]);
+    expect(rows.flat().sort()).toEqual(["a", "b"]);
   });
 });
 
@@ -124,8 +177,10 @@ describe("bad data", () => {
     ["parents in a circle", [card("a", "b"), card("b", "c"), card("c", "a"), card("d", "a")]],
     ["joins in a circle", [card("a", null, ["b"]), card("b", null, ["a"])]],
   ])("still places every card with %s", (_, cards) => {
-    const layout = layoutWorkTree({ cards });
-    expect(layout.visible).toHaveLength(cards.length);
-    for (const id of layout.visible) expect(Number.isFinite(at(layout, id).x + at(layout, id).y)).toBe(true);
+    for (const open of [null, "a", "b"]) {
+      const layout = layoutWorkTree({ cards, open });
+      expect(layout.visible.length).toBeGreaterThan(0);
+      for (const { id } of cards) expect(Number.isFinite(at(layout, id).x + at(layout, id).y)).toBe(true);
+    }
   });
 });

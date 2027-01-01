@@ -68,10 +68,6 @@
     "no_agent": "Sans agent"
   },
   "card": {
-    "fold": "Replier la branche",
-    "unfold": "Déplier la branche",
-    "sub_tasks": "Sous-tâches : {{count}}",
-    "waiting_inside": "Vous attendent : {{waiting}} sur {{total}}",
     "no_messages": "Aucun message pour l'instant",
     "stop": "Arrêter",
     "stop_note": "L'agent s'arrête. Vous pourrez le reprendre plus tard depuis la carte.",
@@ -227,7 +223,8 @@
       "over_limit": "{{max}} pull requests au maximum peuvent être réunies.",
       "failed": "Cela n'a pas fonctionné. Rien n'a été modifié.",
       "unclear": "Impossible de savoir si cela a fonctionné. Regardez l'arbre avant de réessayer."
-    }
+    },
+    "no_card": "sans carte : {{names}}"
   },
   "clash": {
     "lines": "Mêmes lignes : {{file}}",
@@ -357,5 +354,23 @@
     "close": "Annuler {{issue}}",
     "failed": "Échec. Sous-tâches créées ici — {{made}}.",
     "task": "Réalisez une variante indépendante de {{issue}} sur votre branche. Ouvrez une pull request liée à cette sous-tâche pour révision. Ne fusionnez pas."
+  },
+  "parts": {
+    "done": "Terminé : {{done}} sur {{total}}",
+    "close": "Replier",
+    "close_named": "Replier {{title}}",
+    "take_out_title": "Retirer {{name}} de la PR partagée n° {{number}} ?",
+    "take_out_about": "La PR partagée n° {{number}} est fermée et le reste est combiné dans une nouvelle. Aucun commit n'est perdu.",
+    "stays": "Restent ensemble : {{names}}",
+    "taken_out": "{{name}} est retiré. Le reste est dans la PR partagée n° {{number}}",
+    "rest_apart": "La PR partagée n° {{number}} est séparée, mais le reste n'a pas pu être combiné de nouveau. {{problem}}",
+    "proposed": "Propositions : {{count}}"
+  },
+  "steps": {
+    "title": "Étapes",
+    "done": "Terminé",
+    "now": "En cours",
+    "next": "Ensuite",
+    "count": "Étapes : {{done}} sur {{total}}"
   }
 }

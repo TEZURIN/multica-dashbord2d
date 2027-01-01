@@ -57,21 +57,30 @@ export function fitTree(
   return { zoom, x, y };
 }
 
-/** Centres one card at a size its text can be read at. */
+/**
+ * Centres one card at a size its text can be read at. A frame that does not fit
+ * gets smaller for its width, and shows its top when it is too tall.
+ */
 export function centerOnCard(
-  card: { x: number; y: number; height: number },
+  card: { x: number; y: number; width: number; height: number },
   camera: TreeCamera,
   viewport: TreeViewport,
+  bottomInset = 0,
 ): TreeCamera {
-  const zoom = clamp(camera.zoom, 0.75, 1);
+  const margin = 16;
+  const free = Math.max(1, viewport.height - bottomInset);
+  const wide = Math.max(1, viewport.width - margin * 2) / card.width;
+  const tall = (free - margin * 2) / card.height;
+  const zoom = Math.max(MIN_OPEN_ZOOM, Math.min(clamp(camera.zoom, 0.75, 1), wide, Math.max(0.75, tall)));
+  const height = card.height * zoom;
   return {
     zoom,
-    x: viewport.width / 2 - (card.x + WORK_TREE_METRICS.cardWidth / 2) * zoom,
-    y: viewport.height / 2 - (card.y + card.height / 2) * zoom,
+    x: viewport.width / 2 - (card.x + card.width / 2) * zoom,
+    y: (height > free - margin * 2 ? margin : (free - height) / 2) - card.y * zoom,
   };
 }
 
-/** The unfolded cards on screen, with half a card of margin around it. */
+/** The cards that show on screen, with half a card of margin around it. */
 export function cardsInView(layout: TreeLayout, camera: TreeCamera, viewport: TreeViewport): string[] {
   const { cardWidth } = WORK_TREE_METRICS;
   const margin = cardWidth / 2;
@@ -81,6 +90,6 @@ export function cardsInView(layout: TreeLayout, camera: TreeCamera, viewport: Tr
   const bottom = top + viewport.height / camera.zoom + margin * 2;
   return layout.visible.filter((id) => {
     const card = layout.cards.get(id)!;
-    return card.x < right && card.x + cardWidth > left && card.y < bottom && card.y + card.height > top;
+    return card.x < right && card.x + card.width > left && card.y < bottom && card.y + card.height > top;
   });
 }
