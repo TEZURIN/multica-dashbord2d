@@ -133,6 +133,56 @@ export interface WorkShared {
   hidden_count: number;
 }
 
+/** An issue that goes on without a person. */
+export interface WorkAutoIssue {
+  issue_id: string;
+  /** The issue a person switched: this one, or one above it. */
+  root_issue_id: string;
+  enabled_by: string;
+  developer_id: string;
+  reviewer_id: string;
+  /** What happens next. Newer servers may send steps this version does not know. */
+  step: string;
+  /** Why it waits for a person, or what to know before merging. */
+  reason: string;
+  fix_rounds: number;
+  runs: number;
+  /** It merges by itself when it is ready, and also when there are no checks. */
+  merges: boolean;
+  merges_without_checks: boolean;
+}
+
+/** A project whose issues go on without a person once a person starts them. */
+export interface WorkAutoProject {
+  project_id: string;
+  enabled_by: string;
+  developer_id: string;
+  reviewer_id: string;
+  merges: boolean;
+  merges_without_checks: boolean;
+  /** Issues its switch does not bring in. */
+  out_issue_ids: string[];
+}
+
+export interface WorkAuto {
+  issues: WorkAutoIssue[];
+  /** Null on a server that can only switch single issues. */
+  projects: WorkAutoProject[] | null;
+  /** How many issues agents work on at the same time. */
+  tasks_at_once: number;
+  run_limit: number;
+  fix_limit: number;
+  /** "ready", "no_github", or empty on a server that cannot merge by itself. */
+  merging: string;
+}
+
+export interface WorkAutoOn {
+  developer_id: string;
+  reviewer_id: string;
+  merges?: boolean;
+  merges_without_checks?: boolean;
+}
+
 /** Whether two pull requests are known to change the same lines, or only the same file. */
 export type WorkClashKind = "lines" | "file";
 

@@ -4,9 +4,9 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@multica/core/api";
-import type { Agent, AgentTask, Issue, WorkMergePreview, WorkShared, WorkRelease, WorkReleaseItem, WorkReleases } from "@multica/core/types";
+import type { Agent, AgentTask, Issue, WorkAuto, WorkAutoIssue, WorkAutoProject, WorkMergePreview, WorkShared, WorkRelease, WorkReleaseItem, WorkReleases } from "@multica/core/types";
 import { agentTaskSnapshotKeys } from "@multica/core/agents";
-import { useWorkTreeStore } from "@multica/core/work-tree";
+import { useWorkTreeStore, workAutoOptions } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
 import { TooltipProvider } from "@multica/ui/components/ui/tooltip";
 import { renderWithI18n } from "../test/i18n";
@@ -28,8 +28,9 @@ const h = vi.hoisted(() => {
   };
   return {
     nav,
-    tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0 },
-    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn(), getAgentTaskSnapshot: vi.fn() },
+    tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0, auto: undefined as unknown },
+    role: "member",
+    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn(), getAgentTaskSnapshot: vi.fn(), listWorkAuto: vi.fn(), setWorkAuto: vi.fn(), setWorkAutoProject: vi.fn(), setWorkAutoMerges: vi.fn(), listProjects: vi.fn(), stopWorkAuto: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -73,7 +74,7 @@ vi.mock("@multica/core/platform", async (importOriginal) => ({
 }));
 vi.mock("@multica/core/permissions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@multica/core/permissions")>()),
-  useCurrentMember: () => ({ userId: "me", role: "member" }),
+  useCurrentMember: () => ({ userId: "me", role: h.role }),
 }));
 vi.mock("@multica/core/inbox/queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@multica/core/inbox/queries")>()),
@@ -125,6 +126,7 @@ vi.mock("./use-work-tree", async (importOriginal) => ({
     sharedOf: h.tree.sharedOf,
     clashes: h.tree.clashes,
     unchecked: h.tree.unchecked,
+    auto: h.tree.auto,
     total: h.tree.nodes.length + h.tree.hidden,
     hidden: h.tree.hidden,
     isLoading: false,
@@ -161,6 +163,7 @@ const node = (number: number, patch: Partial<WorkNode> = {}, fields: Partial<Iss
   shared: false,
   proposed: false,
   review: { kind: "none" },
+  auto: null,
   read: false,
   ...patch,
 });
@@ -179,6 +182,7 @@ const ADA = { id: "agent-1", name: "Ada", owner_id: "me", archived_at: null } as
 async function renderPage(agents: Agent[] = [ADA]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(agentListOptions("ws-1").queryKey, agents);
+  if (h.tree.auto) client.setQueryData(workAutoOptions("ws-1").queryKey, h.tree.auto as WorkAuto);
   const ui = () => (
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -193,7 +197,8 @@ async function renderPage(agents: Agent[] = [ADA]) {
 
 beforeEach(() => {
   h.nav.path = "/acme/work";
-  h.tree = { nodes: [node(1), node(2), node(3)], hidden: 0, releases: undefined, shared: [], sharedOf: undefined, clashes: [], unchecked: 0 };
+  h.role = "member";
+  h.tree = { nodes: [node(1), node(2), node(3)], hidden: 0, releases: undefined, shared: [], sharedOf: undefined, clashes: [], unchecked: 0, auto: undefined };
   for (const method of Object.values(h.api)) method.mockReset();
   h.api.listWorkRuns.mockResolvedValue({ computers: [], runs: [] });
   h.api.getIssue.mockImplementation(async (id: string) => ({ id, description: null }));
@@ -316,7 +321,7 @@ describe("the tree", () => {
   });
 
   it("invents no release, and says when issues are left out", async () => {
-    h.tree = { nodes: [node(1, { finished: true, state: { kind: "merged", tone: "ok" } })], hidden: 12, releases: undefined, shared: [], sharedOf: undefined, clashes: [], unchecked: 0 };
+    h.tree = { nodes: [node(1, { finished: true, state: { kind: "merged", tone: "ok" } })], hidden: 12, releases: undefined, shared: [], sharedOf: undefined, clashes: [], unchecked: 0, auto: undefined };
     await renderPage();
     expect(screen.getByText("Releases are not loaded")).toBeInTheDocument();
     expect(screen.getByText("Merged: 1")).toBeInTheDocument();
@@ -1033,6 +1038,242 @@ describe("pulling a line to the next release", () => {
     await renderPage();
     expect(await pullToNext()).toBe("MUL-1 has no open pull request to merge");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("without a person", () => {
+  const DEV = { ...ADA, id: "dev", name: "Dev", work_role: "developer" } as Agent;
+  const REV = { ...ADA, id: "rev", name: "Rev", work_role: "reviewer" } as Agent;
+  const going = (number: number, step: string, patch: Partial<WorkAutoIssue> = {}): WorkAutoIssue => ({
+    issue_id: `i${number}`, root_issue_id: `i${number}`, enabled_by: "me", developer_id: "dev", reviewer_id: "rev",
+    step, reason: "", fix_rounds: 0, runs: 1, merges: false, merges_without_checks: false, ...patch,
+  });
+  const show = (...issues: WorkAutoIssue[]) => {
+    h.tree.auto = { issues, projects: [], tasks_at_once: 2, run_limit: 6, fix_limit: 2, merging: "ready" } satisfies WorkAuto;
+  };
+  const sign = (number = 1) => screen.queryByRole("button", { name: `Without a person: Task ${number}` });
+  const todo = { status: "todo", assignee_type: null, assignee_id: null } as const;
+  beforeEach(() => void (h.role = "owner"));
+
+  it("is switched on for one task with its developer and reviewer", async () => {
+    h.tree.nodes = [node(1, {}, todo)];
+    show();
+    h.api.setWorkAuto.mockResolvedValue(undefined);
+    await renderPage([ADA, DEV, REV]);
+    expect(sign()).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("button", { name: "Stop everything" })).toBeNull();
+    fireEvent.click(sign()!);
+    const dialog = await screen.findByRole("dialog", { name: "Without a person" });
+    expect(dialog).toHaveTextContent("at most 2 times");
+    expect(within(dialog).getByRole("switch", { name: "Merge by itself" })).not.toBeChecked();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(h.api.setWorkAuto).toHaveBeenCalledWith("i1", { developer_id: "dev", reviewer_id: "rev" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("says which roles are missing", async () => {
+    h.tree.nodes = [node(1, {}, todo)];
+    show();
+    await renderPage([ADA, DEV]);
+    fireEvent.click(sign()!);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("another the reviewer role");
+    expect(within(dialog).queryByRole("button", { name: "Turn on" })).toBeNull();
+    expect(within(dialog).getByRole("link", { name: "Open agents" })).toBeInTheDocument();
+  });
+
+  it("is offered only to who manages the work, and only where the server can do it", async () => {
+    h.tree.nodes = [node(1, {}, todo)];
+    const { unmount } = await renderPage([DEV, REV]);
+    expect(sign()).toBeNull();
+    unmount();
+    h.role = "member";
+    show();
+    await renderPage([DEV, REV]);
+    expect(sign()).toBeNull();
+  });
+
+  it("says what happens next, and takes the buttons for it away", async () => {
+    const blocked_by = [{ id: "i9", identifier: "MUL-9", closed: false, via: "manual" }] as unknown as Issue["blocked_by"];
+    h.tree.nodes = [
+      node(1, { auto: going(1, "fix", { fix_rounds: 1 }), state: { kind: "fix_first", tone: "bad" } }),
+      node(2, { auto: going(2, "blocked") }, { ...todo, blocked_by }),
+      node(3, { auto: going(3, "ready", { reason: "no_checks" }) }),
+      node(4, { auto: going(4, "person", { reason: "rounds" }), state: { kind: "fix_first", tone: "bad" } }),
+      node(5, { auto: going(5, "something new") }),
+    ];
+    show(...h.tree.nodes.map((one) => (one as WorkNode).auto!));
+    await renderPage([DEV, REV]);
+    expect(within(card(1)).getByRole("button", { name: "Developer fixes, 1 of 2" })).toBeInTheDocument();
+    expect(within(card(1)).queryByRole("button", { name: "Give to the agent" })).toBeNull();
+    expect(within(card(2)).getByText("Waits for the merge of MUL-9")).toBeInTheDocument();
+    expect(within(card(2)).queryByRole("button", { name: /^Start work/ })).toBeNull();
+    expect(within(card(3)).getByText("Ready, but there are no checks")).toBeInTheDocument();
+    expect(within(card(4)).getByText("Needs you: still not fixed after all rounds")).toBeInTheDocument();
+    expect(within(card(4)).getByRole("button", { name: "Give to the agent" })).toBeInTheDocument();
+    expect(within(card(5)).getByText("Starts in a moment")).toBeInTheDocument();
+  });
+
+  it("is turned off for one task, and begins again after a person helped", async () => {
+    h.tree.nodes = [node(1, { auto: going(1, "person", { reason: "failed", root_issue_id: "i7", runs: 3 }) })];
+    show((h.tree.nodes[0] as WorkNode).auto!);
+    h.api.setWorkAuto.mockResolvedValue(undefined);
+    await renderPage([DEV, REV]);
+    fireEvent.click(sign()!);
+    let dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Runs: 3 of 6");
+    expect(dialog).toHaveTextContent("It is on because the issue above it is");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start again" }));
+    await waitFor(() => expect(h.api.setWorkAuto).toHaveBeenCalledWith("i1", { developer_id: "dev", reviewer_id: "rev" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(sign()!);
+    dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
+    await waitFor(() => expect(h.api.setWorkAuto).toHaveBeenLastCalledWith("i1", null));
+  });
+
+  describe("merging by itself", () => {
+    const mergeSwitch = (dialog: HTMLElement) => within(dialog).getByRole("switch", { name: "Merge by itself" });
+    beforeEach(() => {
+      h.api.setWorkAuto.mockResolvedValue(undefined);
+      h.api.setWorkAutoMerges.mockResolvedValue(undefined);
+    });
+
+    it("is a choice of its own when it is turned on", async () => {
+      h.tree.nodes = [node(1, {}, todo)];
+      show();
+      await renderPage([DEV, REV]);
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByRole("switch", { name: "Also when there are no checks" })).toBeNull();
+      fireEvent.click(mergeSwitch(dialog));
+      expect(within(dialog).getByRole("switch", { name: "Also when there are no checks" })).not.toBeChecked();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
+      await waitFor(() =>
+        expect(h.api.setWorkAuto).toHaveBeenCalledWith("i1", { developer_id: "dev", reviewer_id: "rev", merges: true, merges_without_checks: false }),
+      );
+    });
+
+    it("changes at once for what is on already, and the card says why it did not merge", async () => {
+      h.tree.nodes = [node(1, { auto: going(1, "ready", { reason: "rules", merges: true }) })];
+      show((h.tree.nodes[0] as WorkNode).auto!);
+      await renderPage([DEV, REV]);
+      fireEvent.click(within(card(1)).getByRole("button", { name: "Not merged: repository rules" }));
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(mergeSwitch(dialog));
+      await waitFor(() => expect(h.api.setWorkAutoMerges).toHaveBeenCalledWith("i1", false, { merges: false, merges_without_checks: false }));
+    });
+
+    it("says plainly that GitHub is not connected", async () => {
+      h.tree.nodes = [node(1, {}, todo)];
+      show();
+      (h.tree.auto as WorkAuto).merging = "no_github";
+      await renderPage([DEV, REV]);
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      expect(mergeSwitch(dialog)).toHaveAttribute("aria-disabled", "true");
+      expect(dialog).toHaveTextContent("GitHub is not connected to this workspace");
+    });
+  });
+
+  describe("for a whole project", () => {
+    const inProject = { ...todo, project_id: "p1" } as const;
+    const on = (patch: Partial<WorkAutoProject> = {}) => {
+      const project = { project_id: "p1", enabled_by: "me", developer_id: "dev", reviewer_id: "rev", merges: false, merges_without_checks: false, out_issue_ids: [], ...patch };
+      h.tree.auto = { issues: [], projects: [project], tasks_at_once: 2, run_limit: 6, fix_limit: 2, merging: "ready" } satisfies WorkAuto;
+    };
+    beforeEach(() => {
+      h.api.listProjects.mockResolvedValue({ projects: [{ id: "p1", title: "Notes", archived_at: null }], total: 1 });
+      h.api.setWorkAuto.mockResolvedValue(undefined);
+      h.api.setWorkAutoProject.mockResolvedValue(undefined);
+    });
+
+    it("is switched on from any of its issues", async () => {
+      h.tree.nodes = [node(1, {}, inProject)];
+      show();
+      await renderPage([DEV, REV]);
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      await userEvent.click(await within(dialog).findByRole("combobox", { name: "Where" }));
+      await userEvent.click(await screen.findByRole("option", { name: "The whole project Notes" }));
+      expect(dialog).toHaveTextContent("once a person starts it");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
+      await waitFor(() => expect(h.api.setWorkAutoProject).toHaveBeenCalledWith("p1", { developer_id: "dev", reviewer_id: "rev" }));
+      expect(h.api.setWorkAuto).not.toHaveBeenCalled();
+    });
+
+    it("says so on the tree and lets one issue stay out", async () => {
+      h.tree.nodes = [node(1, {}, inProject)];
+      on();
+      await renderPage([DEV, REV]);
+      expect(await screen.findByText("Projects: Notes")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Stop everything" })).toBeInTheDocument();
+      expect(sign()).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByRole("button", { name: "Turn on" })).toBeNull();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Leave this issue out" }));
+      await waitFor(() => expect(h.api.setWorkAuto).toHaveBeenCalledWith("i1", null));
+    });
+
+    it("is switched off, and an issue that stays out can still be switched on", async () => {
+      h.tree.nodes = [node(1, {}, inProject)];
+      on({ out_issue_ids: ["i1"] });
+      await renderPage([DEV, REV]);
+      expect(sign()).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      expect(await within(dialog).findByText("This issue stays out of it.")).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Turn on" })).toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Turn off for the project" }));
+      await waitFor(() => expect(h.api.setWorkAutoProject).toHaveBeenCalledWith("p1", null));
+    });
+
+    it("is not offered where the server can only switch issues", async () => {
+      h.tree.nodes = [node(1, {}, inProject)];
+      h.tree.auto = { issues: [], projects: null, tasks_at_once: 2, run_limit: 6, fix_limit: 2, merging: "ready" } satisfies WorkAuto;
+      await renderPage([DEV, REV]);
+      fireEvent.click(sign()!);
+      const dialog = await screen.findByRole("dialog");
+      await waitFor(() => expect(h.api.listProjects).toHaveBeenCalled());
+      expect(within(dialog).queryByRole("combobox", { name: "Where" })).toBeNull();
+    });
+  });
+
+  it("stops everything with one button", async () => {
+    show(going(1, "develop"), going(2, "parts"), going(3, "review"));
+    h.api.stopWorkAuto.mockResolvedValue(undefined);
+    await renderPage([DEV, REV]);
+    expect(screen.getByText("Without a person: 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop everything" }));
+    await waitFor(() => expect(h.api.stopWorkAuto).toHaveBeenCalledOnce());
+  });
+});
+
+describe("a review that does not say yes", () => {
+  const withReview = (kind: WorkNode["state"]["kind"], review: WorkNode["review"]) =>
+    node(1, { state: { kind, tone: "ask" }, pullRequests: [summary(7, 1)], review });
+
+  it("makes the next step the main button, and still lets a person merge", async () => {
+    h.tree.nodes = [withReview("fix_first", { kind: "fix", findings: 2 })];
+    h.comment.mockResolvedValue({});
+    await renderPage();
+    expect(within(card(1)).getByText("Fix first")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Merge" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Give to the agent" }));
+    await waitFor(() => expect(h.comment).toHaveBeenCalledWith("i1", expect.stringContaining("found things to fix first")));
+  });
+
+  it.each([
+    ["review_outdated", { kind: "outdated" }, "Review is outdated"],
+    ["tests_unchecked", { kind: "unchecked" }, "Tests not checked"],
+  ] as const)("does not call %s ready", async (kind, review, text) => {
+    h.tree.nodes = [withReview(kind, review)];
+    await renderPage([ADA, { ...ADA, id: "rev", name: "Rev", work_role: "reviewer" } as Agent]);
+    expect(within(card(1)).getByText(text)).toBeInTheDocument();
+    expect(within(card(1)).queryByText("Ready to merge")).toBeNull();
+    expect(screen.getByRole("button", { name: "Review: Task 1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Merge" })).toBeInTheDocument();
   });
 });
 

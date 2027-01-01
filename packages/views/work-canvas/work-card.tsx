@@ -6,7 +6,7 @@ import type { AgentTask } from "@multica/core/types";
 import type { WorkCardStateKind, WorkCardTone } from "@multica/core/work-tree";
 import { useActorName } from "@multica/core/workspace/hooks";
 import { Button } from "@multica/ui/components/ui/button";
-import { Play, Square } from "@multica/ui/icons";
+import { FastForward, Play, Square } from "@multica/ui/icons";
 import { cn } from "@multica/ui/lib/utils";
 import { ActorAvatar } from "../common/actor-avatar";
 import { redactSecrets } from "../common/task-transcript";
@@ -17,6 +17,7 @@ import { formatCompactClock } from "../issues/components/issue-agent-header-chip
 import { TerminateTaskConfirmDialog } from "../issues/components/terminate-task-confirm-dialog";
 import type { TreeStage } from "./tree-stage";
 import { useRefreshRuns, useRepair } from "./use-repair";
+import { AutoLine, AutoSign, isAutoGoing } from "./auto";
 import { ReviewLine, StartWork, isBusy, isReviewed } from "./role-actions";
 import { RunResult } from "./run-result";
 import { openPullRequests, type WorkNode } from "./use-work-tree";
@@ -214,6 +215,15 @@ export interface CardHandlers {
   onDecide: (id: string, accept: boolean) => void;
 }
 
+/** GitHub would take it. A person may still decide so against what a review says. */
+const CAN_MERGE: ReadonlySet<WorkCardStateKind> = new Set([
+  "ready_to_merge",
+  "ready_for_review",
+  "fix_first",
+  "review_outdated",
+  "tests_unchecked",
+]);
+
 export interface CardActionsProps {
   node: WorkNode;
   handlers: CardHandlers;
@@ -235,11 +245,11 @@ export function CardActions({ node, handlers, canAssemble, proposals, deciding, 
   const { issue, state } = node;
   const canStop = !!state.run && (state.kind === "working" || state.kind === "queued" || state.kind === "held");
   const canResume = !!state.run && (state.kind === "stopped" || state.kind === "run_failed");
-  const canHandOver = state.kind === "checks_failed" && node.agentIds.length > 0;
-  const canMerge =
-    (state.kind === "ready_to_merge" || state.kind === "ready_for_review") && !node.shared && openPullRequests(node).length > 0;
+  const canHandOver = (state.kind === "checks_failed" || state.kind === "fix_first") && node.agentIds.length > 0 && !isAutoGoing(node);
+  const canMerge = CAN_MERGE.has(state.kind) && !node.shared && openPullRequests(node).length > 0;
   const canTakeOut = inShared || (state.kind === "merged" && node.inNext.length > 0);
-  const canSplit = !node.finished && !node.proposed && proposals === 0;
+  // Three buttons do not fit on a card. What a review found comes before splitting.
+  const canSplit = !node.finished && !node.proposed && proposals === 0 && !(canHandOver && canMerge);
   if (node.proposed) {
     return (
       <>
@@ -260,7 +270,7 @@ export function CardActions({ node, handlers, canAssemble, proposals, deciding, 
         </Button>
       )}
       {canHandOver && <GiveToAgentButton node={node} />}
-      {!hasParts && proposals === 0 && <StartWork node={node} />}
+      {!hasParts && proposals === 0 && !isAutoGoing(node) && <StartWork node={node} />}
       {canMerge && (
         <Button size="xs" variant={state.kind === "ready_to_merge" ? "default" : "outline"} onClick={() => handlers.onMerge(issue.id)}>
           {t(($) => $.merge.submit)}
@@ -288,7 +298,7 @@ export function CardActions({ node, handlers, canAssemble, proposals, deciding, 
 }
 
 /** What a task is doing, in one line. */
-export function CardState({ node, far, closeUp }: { node: Pick<WorkNode, "state" | "proposed">; far: boolean; closeUp: boolean }) {
+export function CardState({ node, far, closeUp }: { node: Pick<WorkNode, "state" | "proposed" | "auto">; far: boolean; closeUp: boolean }) {
   const { t } = useT("work");
   const label = useStateLabel();
   const { state, proposed } = node;
@@ -300,6 +310,7 @@ export function CardState({ node, far, closeUp }: { node: Pick<WorkNode, "state"
       ) : (
         <span className="truncate">{proposed ? t(($) => $.propose.state) : label(state.kind)}</span>
       )}
+      {far && node.auto && <FastForward aria-hidden className="ml-auto size-5 shrink-0 text-muted-foreground" />}
     </div>
   );
 }
@@ -391,6 +402,7 @@ export const WorkCard = memo(function WorkCard({
               ...(allParts > 0 ? [t(($) => $.parts.done, { done: doneParts, total: allParts })] : []),
             ].join(" · ")}
           </span>
+          <AutoSign node={node} />
           <CardActors node={node} />
         </div>
       )}
@@ -411,8 +423,9 @@ export const WorkCard = memo(function WorkCard({
             </div>
           )}
           {isReviewed(node) && (
-            <ReviewLine issue={issue} pullRequests={openPRs} review={node.review} busy={isBusy(node)} />
+            <ReviewLine issue={issue} pullRequests={openPRs} review={node.review} busy={isBusy(node) || isAutoGoing(node)} />
           )}
+          {node.auto && <AutoLine node={node} />}
           <div data-work-control="" className="relative z-1 mt-auto flex w-fit gap-1.5 pb-2 empty:hidden">
             <CardActions {...actions} hasParts={allParts > 0} />
           </div>

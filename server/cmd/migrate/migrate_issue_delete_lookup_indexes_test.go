@@ -47,6 +47,7 @@ func TestIssueDeleteLookupIndexesMigrationAndPlans(t *testing.T) {
 		`CREATE TABLE issue_wakeup (id UUID PRIMARY KEY, issue_id UUID NOT NULL)`,
 		`CREATE TABLE issue_wakeup_receipt (wakeup_id UUID NOT NULL)`,
 		`CREATE TABLE issue_blocker (workspace_id UUID NOT NULL, issue_id UUID NOT NULL, blocker_issue_id UUID NOT NULL)`,
+		`CREATE TABLE work_auto (workspace_id UUID NOT NULL, issue_id UUID NOT NULL, PRIMARY KEY (workspace_id, issue_id))`,
 	}
 	for _, table := range []string{
 		"issue_vcs_pull_request", "issue_pr_automation", "issue_pull_request_exclusion",
