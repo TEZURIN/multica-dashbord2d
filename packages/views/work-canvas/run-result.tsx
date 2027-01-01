@@ -35,19 +35,40 @@ export function Picture({ run, className, parent }: { run: Run; className?: stri
   return picture.data ? <img alt="" className={className} src={picture.data} /> : null;
 }
 
+/** Asks the computer that holds the run for something, and waits for its answer. */
+async function ask(id: string, action: "open" | "share" | "unshare") {
+  let result = await api.workRunCommand(id, action);
+  for (let n = 0; result?.status === "pending" && n < 45; n++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    result = await api.workRunCommand(id, { commandId: result.id });
+  }
+  if (result?.status !== "succeeded") throw new Error(result?.error);
+  return result.output;
+}
+
+/** Opens the window of a native program on the computer that built it. `here` is whether that is this one. */
+function NativeWindow({ run, here }: { run: Run; here: boolean }) {
+  const { t } = useT("work");
+  const open = useMutation({ mutationFn: () => ask(run.id, "open"), gcTime: 0 });
+  const computer = run.computer_name;
+  return <>
+    {run.plan?.picture && !run.picture_at && !run.reason && <p role="status">{t(($) => $.result.native.drawing)}</p>}
+    <Button disabled={open.isPending || run.reason === "window_open"} onClick={() => open.mutate()}>
+      {here ? t(($) => $.result.native.open) : t(($) => $.result.native.open_on, { computer })}
+    </Button>
+    {!here && <p>{t(($) => $.result.native.elsewhere, { computer })}</p>}
+    {open.isError && run.reason !== "program_failed" && <p role="alert">{t(($) => $.result.native.unopened)}</p>}
+  </>;
+}
+
 function Phone({ id }: { id: string }) {
   const { t } = useT("work");
   const link = useMutation({
     mutationFn: async (action: "share" | "unshare") => {
-      let result = await api.workRunCommand(id, action);
-      for (let n = 0; result?.status === "pending" && n < 45; n++) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        result = await api.workRunCommand(id, { commandId: result.id });
-      }
-      if (result?.status !== "succeeded") throw new Error(result?.error);
+      const output = await ask(id, action);
       if (action === "unshare") return "";
-      if (!/^http:\/\/100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}:\d{1,5}\/__multica\/open\?ticket=[a-f0-9]{64}$/.test(result.output)) throw new Error();
-      return result.output;
+      if (!/^http:\/\/100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}:\d{1,5}\/__multica\/open\?ticket=[a-f0-9]{64}$/.test(output)) throw new Error();
+      return output;
     },
     gcTime: 0,
   });
@@ -63,7 +84,8 @@ function Phone({ id }: { id: string }) {
 const REASONS = [
   "branch_missing", "checkout_failed", "no_command", "invalid_plan", "scripts_changed", "full", "start_failed", "exited",
   "install_failed", "install_timeout", "no_page", "exposed", "memory_limit", "process_limit", "not_here", "expired",
-  "daemon_stopped", "stop_pending",
+  "daemon_stopped", "stop_pending", "no_access", "invalid_config", "program_missing",
+  "window_open", "program_failed", "picture_failed",
 ] as const;
 
 /** A whole command, however long: nobody should approve a part they cannot see. It stays one line for the shell. */
@@ -120,7 +142,11 @@ export function RunResult({ parent, prs, far, children }: { parent: Issue; prs: 
   const run = runs.find((r) => r.pull_request_id === pr.id);
   const active = run && run.status !== "failed" && run.status !== "stopped";
   const plan = run?.plan;
-  const state = run ? t(($) => $.result.states[run.status]) : t(($) => $.result.idle);
+  const native = plan?.source === "native";
+  const state = !run ? t(($) => $.result.idle)
+    : native && run.status === "installing" ? t(($) => $.result.native.building)
+      : native && run.status === "running" ? t(($) => $.result.native.built)
+        : t(($) => $.result.states[run.status]);
   const code = REASONS.find((reason) => reason === run?.reason);
   const show = run && pictured.has(pr.id);
   const usable = computers.some((c) => c.state === "ready" || c.state === "update");
@@ -154,8 +180,11 @@ export function RunResult({ parent, prs, far, children }: { parent: Issue; prs: 
           {active && <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate(() => api.stopWorkRun(run.id))}>{t(($) => $.result.stop)}</Button>}
         </div>}
         {run?.outdated && <p>{t(($) => $.result.old)}</p>}
-        {run && !active && code && <p role="status">{t(($) => $.result.reasons[code])}</p>}
-        {run?.status === "failed" && run.detail && <pre className="max-h-40 overflow-auto rounded-md bg-muted p-2 text-label whitespace-pre-wrap break-all">{run.detail}</pre>}
+        {run && (!active || (native && run.status === "running")) && code && <p role="status">
+          {native && code === "install_failed" ? t(($) => $.result.native.build_failed) : t(($) => $.result.reasons[code])}
+        </p>}
+        {native && run?.status === "installing" && run.detail && <p role="status" className="truncate text-label text-muted-foreground">{run.detail}</p>}
+        {(run?.status === "failed" || (native && run?.status === "running")) && run.detail && <pre className="max-h-40 overflow-auto rounded-md bg-muted p-2 text-label whitespace-pre-wrap break-all">{run.detail}</pre>}
         {!active && query.data && <>
           {!usable && <p>{computers.some((c) => c.state === "blocked") ? t(($) => $.result.reasons.not_here) : t(($) => $.result.offline)}</p>}
           {computers.map((c) =>
@@ -171,8 +200,20 @@ export function RunResult({ parent, prs, far, children }: { parent: Issue; prs: 
         }}>
           <p>{t(($) => $.result.warning)}</p>
           {plan.source === "none" && <p>{t(($) => $.result.none)}</p>}
-          <Command label={t(($) => $.result.install)} name="install" defaultValue={plan.install} />
-          <Command label={t(($) => $.result.start)} name="start" defaultValue={plan.start} required={plan.source !== "static"} />
+          {native ? <>
+            <p>{t(($) => $.result.native.hint)}</p>
+            <input type="hidden" name="install" value={plan.install} />
+            <input type="hidden" name="start" value={plan.start} />
+            <dl className="grid gap-1">
+              {([["build", plan.install], ["program", plan.start], ["picture", plan.picture]] as const).map(([name, command]) => command && <div key={name}>
+                <dt>{t(($) => $.result.native[name])}</dt>
+                <dd><code className="block rounded-md bg-muted p-2 text-label whitespace-pre-wrap break-all">{command}</code></dd>
+              </div>)}
+            </dl>
+          </> : <>
+            <Command label={t(($) => $.result.install)} name="install" defaultValue={plan.install} />
+            <Command label={t(($) => $.result.start)} name="start" defaultValue={plan.start} required={plan.source !== "static"} />
+          </>}
           {plan.source === "static" && <p>{t(($) => $.result.static)}</p>}
           {Object.keys(plan.scripts).length > 0 && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(plan.scripts, null, 2)}</pre>}
           <Button type="submit" disabled={action.isPending}>{t(($) => $.result.allow)}</Button>
@@ -180,7 +221,7 @@ export function RunResult({ parent, prs, far, children }: { parent: Issue; prs: 
         {run?.status === "running" && <>
           {run.picture_at && <Picture run={run} parent={parent} />}
           {run.url && (!daemonId || daemonId === run.computer_id) && <Button onClick={() => openExternal(run.url)}>{t(($) => $.result.local)}</Button>}
-          <Phone key={run.id} id={run.id} />
+          {native ? <NativeWindow key={run.id} run={run} here={daemonId === run.computer_id} /> : <Phone key={run.id} id={run.id} />}
         </>}
       </DialogContent>
     </Dialog>

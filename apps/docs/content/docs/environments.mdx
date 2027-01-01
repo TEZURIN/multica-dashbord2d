@@ -197,6 +197,27 @@ services:
 
 To declare more than one environment, add more tables to the same file. Each environment's processes stop with it, even when another environment from the same checkout talks to them. Servers that must keep running together, such as a web app and its API, belong in one environment, as in the Web + API example.
 
+## Desktop programs on the Work page [#native]
+
+On the Work page, **Open** runs the branch of a pull request on your own computer. For a program with a window of its own, such as a native game, add a `[native]` table to the same file. This works on Windows, macOS, and Linux:
+
+```toml
+[native]
+build = "cargo build --release --locked"
+program = "target/release/my-app"
+args = []
+picture_args = ["--screenshot", "{picture}"]
+```
+
+- `build`: shell command that builds the program, run from the repository root (`cmd.exe` on Windows, `/bin/sh` elsewhere). Optional.
+- `program`: the file the build makes, relative to the repository root and without `.exe`. It is started directly, not through a shell.
+- `args`: arguments for opening the window. Optional.
+- `picture_args`: arguments that make the program write a PNG or JPEG to `{picture}` and exit without opening a window. Optional; without them the card has no picture.
+
+You approve the commands once per computer, and again when they change. The program is then built, and the card shows its picture, also on your phone. The window opens only when you click **Open the window**, always on the computer that built it. Settings and saves go to a temporary folder that is deleted when the run stops.
+
+If the build needs a tool that is not on `PATH`, set [`MULTICA_BRANCH_RUN_ENV_PATH`](/environment-variables) on that computer. A private repository is read with that computer's own Git sign-in.
+
 ## Start and stop from the CLI [#cli]
 
 | Command | What it does |

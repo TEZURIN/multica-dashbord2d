@@ -366,6 +366,7 @@ The daemon periodically cleans up run directories, repository caches, session re
 | `MULTICA_GC_REPO_PRUNE_AGE` | `7d` | Expiry horizon passed to `git reflog expire` and `git gc --prune` during bare repository maintenance |
 | `MULTICA_REPO_PARTIAL_CLONE` | `true` | Whether new bare repository caches clone with `--filter=blob:none` (falling back to a full clone when the remote does not support object filtering) |
 | `MULTICA_BRANCH_RUNS` | `true` | Set to `false` so that results of the Work page never open on this computer. The computer that runs the Multica server is recognized by its address; use this where it is not, such as behind a proxy |
+| `MULTICA_BRANCH_RUN_ENV_<NAME>` | - | Set on this computer to give `<NAME>` to every branch opened from the Work page, for example `MULTICA_BRANCH_RUN_ENV_RUSTUP_TOOLCHAIN`. The folders in `MULTICA_BRANCH_RUN_ENV_PATH` go before `PATH`. Branches can read these values, so do not put secrets here |
 | `MULTICA_GC_CODEX_SESSION_TTL` | `14d` | How long Codex session records stay unused before removal; `0` keeps them |
 | `MULTICA_GC_CLAUDE_SESSION_TTL` | `14d` | How long orphan Claude Code project transcripts under `~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR/projects/`) whose Multica task directory no longer exists stay unused before removal; `0` keeps them |
 | `MULTICA_GC_HERMES_SESSION_TTL` | `14d` | How long Hermes session records stay unused before removal; `0` keeps them |

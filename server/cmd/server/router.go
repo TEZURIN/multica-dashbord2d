@@ -2574,6 +2574,7 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 					r.Post("/runs", h.OpenWorkRun)
 					r.Post("/runs/{workRunId}/start", h.StartWorkRun)
 					r.Post("/runs/{workRunId}/stop", h.StopWorkRun)
+					r.Post("/runs/{workRunId}/open", h.OpenWorkRunWindow)
 					r.Post("/runs/{workRunId}/share", h.ShareWorkRun)
 					r.Post("/runs/{workRunId}/unshare", h.UnshareWorkRun)
 					r.Post("/runs/{workRunId}/log", h.ReadWorkRunLog)

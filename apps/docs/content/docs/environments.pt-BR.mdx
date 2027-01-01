@@ -197,6 +197,27 @@ services:
 
 Para declarar mais de um ambiente, adicione mais tabelas ao mesmo arquivo. Os processos de cada ambiente param junto com ele, mesmo quando outro ambiente do mesmo checkout se comunica com eles. Servidores que precisam continuar rodando juntos, como um aplicativo web e sua API, pertencem ao mesmo ambiente, como no exemplo Web + API.
 
+## Programas de desktop na página Trabalho [#native]
+
+Na página Trabalho, **Abrir** executa a branch de um pull request no seu próprio computador. Para um programa com janela própria, como um jogo nativo, adicione uma tabela `[native]` ao mesmo arquivo. Isso funciona no Windows, macOS e Linux:
+
+```toml
+[native]
+build = "cargo build --release --locked"
+program = "target/release/my-app"
+args = []
+picture_args = ["--screenshot", "{picture}"]
+```
+
+- `build`: comando de shell que compila o programa, executado na raiz do repositório (`cmd.exe` no Windows, `/bin/sh` nos demais). Opcional.
+- `program`: o arquivo gerado pela compilação, relativo à raiz do repositório e sem `.exe`. Ele é iniciado diretamente, sem shell.
+- `args`: argumentos para abrir a janela. Opcional.
+- `picture_args`: argumentos que fazem o programa gravar um PNG ou JPEG em `{picture}` e sair sem abrir uma janela. Opcional; sem eles, o cartão não tem imagem.
+
+Você aprova os comandos uma vez por computador e novamente quando eles mudam. O programa é então compilado e o cartão mostra a imagem, inclusive no celular. A janela só abre quando você clica em **Abrir a janela**, sempre no computador que compilou o programa. Configurações e jogos salvos ficam em uma pasta temporária, excluída quando a execução para.
+
+Se a compilação precisar de uma ferramenta que não está no `PATH`, defina [`MULTICA_BRANCH_RUN_ENV_PATH`](/environment-variables) nesse computador. Um repositório privado é lido com o login do Git desse próprio computador.
+
 ## Iniciar e parar pela CLI [#cli]
 
 | Comando | O que faz |

@@ -56,6 +56,19 @@ const (
 	// was turned off on it.
 	ReasonNotHere       = "not_here"
 	ReasonDaemonStopped = "daemon_stopped"
+	// ReasonNoAccess: this computer's Git may not read the repository.
+	ReasonNoAccess = "no_access"
+	// ReasonConfig: the [native] table of the project has a mistake.
+	ReasonConfig = "invalid_config"
+	// ReasonNoProgram: the build made no program where the project says.
+	ReasonNoProgram = "program_missing"
+)
+
+// What a running native program is told beside its status.
+const (
+	ReasonWindowOpen = "window_open"
+	ReasonProgram    = "program_failed"
+	ReasonPicture    = "picture_failed"
 )
 
 const (
@@ -74,6 +87,10 @@ const (
 	// closing one does not end the other.
 	shotSuffix = "-picture"
 )
+
+// ErrNoAccess is what a Checkout returns when Git here has no access to the
+// repository.
+var ErrNoAccess = errors.New("Git on this computer cannot read the repository")
 
 // ErrBranchMissing is what a Checkout returns when the commit cannot be found.
 var ErrBranchMissing = errors.New("the commit is not in the repository")
@@ -130,6 +147,8 @@ type run struct {
 	view   *view
 	env    []string
 	live   bool
+	// opens asks a built native program to show its window; nil until it can.
+	opens chan chan error
 }
 
 type stopReason string
@@ -184,7 +203,7 @@ func (m *Manager) Recover() {
 		if data, err := os.ReadFile(filepath.Join(dir, stateFile)); err == nil {
 			_ = json.Unmarshal(data, &rec)
 		}
-		if rec.Token != "" && !(stopLeftovers(rec.Token) && stopLeftovers(rec.Token+shotSuffix)) {
+		if rec.Token != "" && !(stopLeftovers(rec.Token) && stopLeftovers(rec.Token+shotSuffix) && stopLeftovers(rec.Token+windowSuffix)) {
 			m.logger.Warn("branch run: processes of an earlier run are still there", "run_id", id)
 			continue
 		}
@@ -242,12 +261,19 @@ func (m *Manager) Prepare(ctx context.Context, req Request) {
 			m.reportStopped(r, context.Cause(ctx))
 		case errors.Is(err, ErrBranchMissing):
 			fail(ReasonBranchMissing, nil)
+		case errors.Is(err, ErrNoAccess):
+			fail(ReasonNoAccess, err)
 		default:
 			fail(ReasonCheckout, err)
 		}
 		return
 	}
 	plan := Detect(r.code())
+	if plan.problem != nil {
+		m.forget(r)
+		fail(ReasonConfig, plan.problem)
+		return
+	}
 	m.mu.Lock()
 	stopped := ctx.Err() != nil
 	if !stopped {
@@ -282,6 +308,10 @@ func (m *Manager) Start(ctx context.Context, runID string, commands Commands) er
 	}
 	reason := ""
 	commands.Install, commands.Start = strings.TrimSpace(commands.Install), strings.TrimSpace(commands.Start)
+	if r.plan.Source == SourceNative {
+		// These are changed in the repository, not on the way here.
+		commands.Install, commands.Start = r.plan.Install, r.plan.Start
+	}
 	switch {
 	case commands.ScriptsHash != r.plan.ScriptsHash || Detect(r.code()).ScriptsHash != r.plan.ScriptsHash:
 		reason = ReasonScriptsChanged
@@ -486,13 +516,17 @@ func (m *Manager) serve(ctx context.Context, r *run, commands Commands) error {
 		return startTree(cmd, r.token, m.Limits)
 	}
 
+	if r.plan.Source == SourceNative {
+		return m.serveNative(ctx, r, env, out, command)
+	}
+
 	if commands.Install != "" {
 		m.Report(State{RunID: id, Owner: r.req.Owner, Status: StatusInstalling})
 		t, err := command(commands.Install)
 		if err != nil {
 			return err
 		}
-		if err := m.finish(ctx, t, out); err != nil {
+		if err := m.finish(ctx, t, out, nil); err != nil {
 			return err
 		}
 	}
@@ -562,7 +596,8 @@ func (m *Manager) serve(ctx context.Context, r *run, commands Commands) error {
 }
 
 // finish waits for a command that is meant to end, and stops what it left.
-func (m *Manager) finish(ctx context.Context, t *tree, out *os.File) error {
+// progress, if any, is called now and then meanwhile.
+func (m *Manager) finish(ctx context.Context, t *tree, out *os.File, progress func()) error {
 	defer t.close()
 	defer t.stop()
 	limit := time.NewTimer(m.Limits.Install)
@@ -584,6 +619,9 @@ func (m *Manager) finish(ctx context.Context, t *tree, out *os.File) error {
 			// Having ended is what this command is for; done says how.
 			if err := m.check(t, out); err != nil && err != (failure{reason: ReasonExited}) {
 				return err
+			}
+			if progress != nil {
+				progress()
 			}
 		}
 	}

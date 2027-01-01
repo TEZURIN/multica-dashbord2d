@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -104,7 +105,7 @@ func (d *Daemon) newBranchRunService(client branchRunClient) *branchRunService {
 		// them with its own git access: no credential comes from the server.
 		repoURL, err := d.ensureRepoReady(ctx, req.WorkspaceID, req.RepoURL)
 		if err != nil {
-			return err
+			return withAccessHint(err)
 		}
 		cache, ok := d.repoCache.(interface {
 			CreateRunCheckout(ctx context.Context, workspaceID, repoURL, commit, dest string) error
@@ -116,9 +117,28 @@ func (d *Daemon) newBranchRunService(client branchRunClient) *branchRunService {
 		if errors.Is(err, repocache.ErrCommitMissing) {
 			return branchrun.ErrBranchMissing
 		}
-		return err
+		return withAccessHint(err)
 	}
 	return s
+}
+
+// noAccessSigns is how Git says that it is not signed in, or signed in as
+// somebody who may not read the repository: GitHub calls a private one missing.
+var noAccessSigns = []string{
+	"could not read Username", "could not read Password", "Authentication failed", "Repository not found",
+	"Permission denied (publickey", "user interactivity has been disabled",
+}
+
+func withAccessHint(err error) error {
+	if err == nil {
+		return nil
+	}
+	for _, sign := range noAccessSigns {
+		if strings.Contains(err.Error(), sign) {
+			return fmt.Errorf("%w: %w", branchrun.ErrNoAccess, err)
+		}
+	}
+	return err
 }
 
 // run reports how runs stand until the daemon ends, then stops them all.
@@ -289,6 +309,12 @@ func (s *branchRunService) carryOut(ctx context.Context, runtimeID string, cmd B
 		return "", s.manager.Start(ctx, cmd.RunID, branchrun.Commands{Install: cmd.Install, Start: cmd.Start, ScriptsHash: cmd.ScriptsHash})
 	case "stop":
 		return "", s.manager.Stop(cmd.RunID)
+	case "open":
+		// Allowed again each time: it starts the branch's program anew.
+		if !s.allowed(ctx) {
+			return "", errors.New(branchrun.ReasonNotHere)
+		}
+		return "", s.manager.Open(ctx, cmd.RunID)
 	case "share":
 		return s.manager.Share(ctx, cmd.RunID)
 	case "unshare":

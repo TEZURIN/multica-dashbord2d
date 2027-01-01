@@ -187,3 +187,38 @@ func TestStopWorkRunSaysWhenTheComputerIsAway(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestNativeWorkRunOpensItsWindowOnRequest(t *testing.T) {
+	f := newWorkFixture(t)
+	prID, _ := f.pullRequest(24, "open", nil)
+	runtimeID := f.computer(f.owner, "laptop", "online", protocol.DaemonCapabilityBranchRunV1)
+	var opened struct{ ID string }
+	f.open(f.owner, prID, "laptop").Want(http.StatusAccepted).JSON(&opened)
+	f.claim(f.owner, runtimeID)
+	window := func(userID string) *testutil.Response {
+		t.Helper()
+		return testutil.Call(t, testHandler.OpenWorkRunWindow, withURLParam(f.request(userID, "POST", "/", nil), "workRunId", opened.ID))
+	}
+	f.reportRun(f.owner, runtimeID, opened.ID, map[string]any{"status": "ready", "plan": map[string]any{
+		"source": "native", "install": "make", "start": "out/app", "picture": "out/app --shot {picture}", "scripts_hash": "one",
+	}})
+	if got := f.runs(f.owner).Runs; len(got) != 1 || got[0].Plan == nil || got[0].Plan.Picture != "out/app --shot {picture}" {
+		t.Fatalf("the person is shown %+v", got)
+	}
+	window(f.owner).Want(http.StatusConflict)
+
+	agree := f.request(f.owner, "POST", "/", map[string]string{"install": "", "start": "something else", "scripts_hash": "one"})
+	testutil.Call(t, testHandler.StartWorkRun, withURLParam(agree, "workRunId", opened.ID)).Want(http.StatusAccepted)
+	if cmd := f.claim(f.owner, runtimeID)["start"]; cmd.Install != "make" || cmd.Start != "out/app" {
+		t.Fatalf("got %+v, want what the repository says", cmd)
+	}
+	f.reportRun(f.owner, runtimeID, opened.ID, map[string]any{"status": "running"})
+	if cmd, ok := f.claim(f.owner, runtimeID)["open"]; ok {
+		t.Fatalf("a window opens by itself: %+v", cmd)
+	}
+	window(f.user("Other admin", "admin")).Want(http.StatusNotFound)
+	window(f.owner).Want(http.StatusAccepted)
+	if _, ok := f.claim(f.owner, runtimeID)["open"]; !ok {
+		t.Fatal("the daemon was not asked to open the window")
+	}
+}

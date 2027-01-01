@@ -287,7 +287,7 @@
       "unanswered": "No response",
       "unknown": "Unknown"
     },
-    "none": "No start command was found. Enter one, otherwise this branch cannot be shown.",
+    "none": "No start command was found. Enter one, otherwise this branch cannot be shown. A desktop program needs a [native] table in .multica/environments.toml.",
     "reasons": {
       "branch_missing": "This commit is not in the repository. The branch may have been deleted, or it lives in a fork.",
       "checkout_failed": "This computer could not get the branch. Check its Git access to the repository.",
@@ -306,7 +306,27 @@
       "not_here": "Results do not open on the computer that runs the Multica server, or where this was turned off.",
       "expired": "Time is up. An unanswered branch closes after 30 minutes, a running one after 2 hours.",
       "daemon_stopped": "Multica was closed on that computer.",
-      "stop_pending": "That computer is offline. It stops the branch when it is back, or when the time is up."
+      "stop_pending": "That computer is offline. It stops the branch when it is back, or when the time is up.",
+      "no_access": "Git on that computer cannot read this repository. Sign in to GitHub with Git there, then prepare the branch again.",
+      "invalid_config": "The [native] table in .multica/environments.toml has a mistake.",
+      "program_missing": "The build ended, but the program is not where .multica/environments.toml says.",
+      "window_open": "The window is open on that computer.",
+      "program_failed": "The program ended with an error.",
+      "picture_failed": "The program was built, but took no picture."
+    },
+    "native": {
+      "build": "Build command",
+      "program": "Opens the window",
+      "picture": "Takes the picture",
+      "hint": "This is a desktop program. It is built first and draws a picture without a window. Its window opens only when you ask. The commands come from .multica/environments.toml.",
+      "build_failed": "The build failed.",
+      "building": "Building",
+      "built": "Built",
+      "drawing": "Taking a picture...",
+      "open": "Open the window",
+      "open_on": "Open the window on {{computer}}",
+      "elsewhere": "The window opens on the screen of {{computer}}.",
+      "unopened": "The window did not open. Check that the computer is on and Multica is running there."
     }
   },
   "point": {

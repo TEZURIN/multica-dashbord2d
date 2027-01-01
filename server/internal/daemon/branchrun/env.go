@@ -28,19 +28,49 @@ var passedEnv = map[string]bool{
 	"PROGRAMW6432": true, "PROGRAMDATA": true, "COMMONPROGRAMFILES": true, "ALLUSERSPROFILE": true,
 }
 
+// personEnvPrefix starts the variables a computer's owner sets for its runs:
+// MULTICA_BRANCH_RUN_ENV_RUSTUP_TOOLCHAIN reaches them as RUSTUP_TOOLCHAIN. It
+// is how a run finds a toolchain that is not set up for the whole computer.
+// The folders in ..._PATH go before those of PATH.
+const personEnvPrefix = "MULTICA_BRANCH_RUN_ENV_"
+
+// displayEnvNames is how a program finds the person's screen on Linux.
+var displayEnvNames = []string{"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE"}
+
+// displayEnv is what a window needs beside the environment of a run. Only a
+// program the person opens gets it.
+func displayEnv() []string {
+	var out []string
+	for _, name := range displayEnvNames {
+		if value := os.Getenv(name); value != "" {
+			out = append(out, name+"="+value)
+		}
+	}
+	return out
+}
+
 // runEnv is the environment of a run's commands. home is a scratch folder that
 // stands in for the person's, so tools do not pick up saved logins; cache is
 // kept between runs of the same repository.
 func runEnv(base []string, home, cache, token string, port int) ([]string, error) {
 	tmp := filepath.Join(home, "tmp")
-	for _, dir := range []string{tmp, cache} {
+	dirs := []string{tmp, cache}
+	if runtime.GOOS == "windows" {
+		// Graphics drivers keep their caches here whatever LOCALAPPDATA says, and
+		// one of them waits forever, at full load, for a folder that is missing.
+		for _, name := range []string{"Local", "LocalLow", "Roaming"} {
+			dirs = append(dirs, filepath.Join(home, "AppData", name))
+		}
+	}
+	for _, dir := range dirs {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, err
 		}
 	}
 	out := make([]string, 0, 48)
 	hasRustup := false
-	realHome := ""
+	realHome, path, personPath := "", "", ""
+	var person []string
 	for _, kv := range base {
 		key, value, ok := strings.Cut(kv, "=")
 		if !ok || key == "" {
@@ -53,6 +83,16 @@ func runEnv(base []string, home, cache, token string, port int) ([]string, error
 		if name == "HOME" || name == "USERPROFILE" {
 			realHome = value
 		}
+		if name == "PATH" {
+			path = value
+		}
+		if own, ok := strings.CutPrefix(name, personEnvPrefix); ok && own != "" && value != "" {
+			if own == "PATH" {
+				personPath = value
+			} else {
+				person = append(person, own+"="+value)
+			}
+		}
 		if passedEnv[name] {
 			out = append(out, kv)
 			hasRustup = hasRustup || name == "RUSTUP_HOME"
@@ -64,7 +104,12 @@ func runEnv(base []string, home, cache, token string, port int) ([]string, error
 			out = append(out, "RUSTUP_HOME="+dir)
 		}
 	}
+	// The last of two values counts, so these come before what keeps a run apart.
+	out = append(out, person...)
 	set := func(key, value string) { out = append(out, key+"="+value) }
+	if personPath != "" {
+		set("PATH", personPath+string(os.PathListSeparator)+path)
+	}
 	set("HOME", home)
 	set("TMPDIR", tmp)
 	set("XDG_CACHE_HOME", cache)
@@ -80,6 +125,7 @@ func runEnv(base []string, home, cache, token string, port int) ([]string, error
 	set("npm_config_cache", filepath.Join(cache, "npm"))
 	set("npm_config_store_dir", filepath.Join(cache, "pnpm"))
 	set("YARN_CACHE_FOLDER", filepath.Join(cache, "yarn"))
+	set("CARGO_HOME", filepath.Join(cache, "cargo"))
 	set("COREPACK_ENABLE_DOWNLOAD_PROMPT", "0")
 	set("NO_UPDATE_NOTIFIER", "1")
 	set("NEXT_TELEMETRY_DISABLED", "1")
