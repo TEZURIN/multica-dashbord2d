@@ -106,7 +106,7 @@ function RoleDialog({
 }) {
   const { t } = useT("work");
   const p = useWorkspacePaths();
-  const [picked, setPicked] = useState(agents[0]?.id ?? null);
+  const [picked, setPicked] = useState<string | null>(agents[0]?.id ?? null);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-sm">
