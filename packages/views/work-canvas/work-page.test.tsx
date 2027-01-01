@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@multica/core/api";
-import type { Agent, AgentTask, Issue, WorkMergePreview, WorkShared, WorkRelease, WorkReleaseItem, WorkReleases } from "@multica/core/types";
+import type { Agent, AgentTask, ChatSession, Issue, Project, WorkMergePreview, WorkShared, WorkRelease, WorkReleaseItem, WorkReleases } from "@multica/core/types";
 import { agentTaskSnapshotKeys } from "@multica/core/agents";
 import { useWorkTreeStore } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
@@ -29,12 +29,14 @@ const h = vi.hoisted(() => {
   return {
     nav,
     tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0 },
-    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn(), getAgentTaskSnapshot: vi.fn() },
+    api: { createChatSession: vi.fn(), listProjects: vi.fn(), listChatSessions: vi.fn(), listPendingChatTasks: vi.fn(), uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn(), getAgentTaskSnapshot: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
     update: vi.fn(),
     comment: vi.fn(),
+    compact: false,
+    send: { current: null as null | ((text: string) => Promise<unknown>) },
   };
 });
 
@@ -113,6 +115,34 @@ vi.mock("../issues/components/issue-detail", () => ({
       {leadingAction}
       {trailingActions}
       {composerHeader}
+    </div>
+  ),
+}));
+vi.mock("@multica/ui/hooks/use-mobile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@multica/ui/hooks/use-mobile")>()),
+  useIsCompact: () => h.compact,
+}));
+// The engine and the body have their own tests. Here: what the panel gives them.
+vi.mock("../chat/components/use-chat-context-items", () => ({ useChatContextItems: () => [] }));
+vi.mock("../chat/components/use-chat-conversation", () => ({
+  useChatConversation: (options: {
+    sessionId: string | null;
+    agent: { id: string } | null;
+    draftKeyOverride: string;
+    ensureSession: () => Promise<string | null>;
+    onSendAccepted: (sent: object) => void;
+  }) => {
+    h.send.current = async () => {
+      const sessionId = options.sessionId ?? (await options.ensureSession());
+      options.onSendAccepted({ sessionId, sentFromSessionId: options.sessionId, agentId: options.agent?.id, stillInSourceWorkspace: true });
+    };
+    return options;
+  },
+}));
+vi.mock("../chat/components/chat-conversation-body", () => ({
+  ChatConversationBody: ({ conversation, emptyState }: { conversation: { sessionId: string | null; agent: { id: string } | null; draftKeyOverride: string }; emptyState: ReactNode }) => (
+    <div data-testid="conversation" data-session={conversation.sessionId ?? ""} data-agent={conversation.agent?.id ?? ""} data-draft={conversation.draftKeyOverride}>
+      {!conversation.sessionId && emptyState}
     </div>
   ),
 }));
@@ -204,7 +234,11 @@ beforeEach(() => {
   h.comment.mockReset();
   h.update.mockReset();
   h.create.mockImplementation(async (data: { title: string }) => issue(90, { title: data.title }));
-  useWorkTreeStore.setState({ offsets: {}, agentId: null, seenByUser: {} });
+  h.compact = false;
+  h.api.listChatSessions.mockResolvedValue([]);
+  h.api.listProjects.mockResolvedValue({ projects: [], total: 0 });
+  h.api.listPendingChatTasks.mockResolvedValue({ tasks: [] });
+  useWorkTreeStore.setState({ offsets: {}, agentId: null, chatScope: null, seenByUser: {} });
   // A canvas large enough to show the small test tree at full size.
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1200);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(1000);
@@ -257,6 +291,147 @@ describe("opening a task", () => {
     expect(h.nav.path).toBe("/acme/work?issue=MUL-3");
     fireEvent.click(screen.getByRole("button", { name: "Next: 1" }));
     expect(h.nav.path).toBe("/acme/work?issue=MUL-1");
+  });
+});
+
+describe("the chat about the whole tree", () => {
+  const BO = { id: "agent-2", name: "Bo", owner_id: "me", archived_at: null, runtime_id: "r1" } as Agent;
+  const projects = [
+    { id: "p1", title: "Notes app", issue_count: 9, done_count: 4, archived_at: null },
+    { id: "p2", title: "Website", issue_count: 2, done_count: 0, archived_at: null },
+  ] as Project[];
+  const chat = (id: string, fields: Partial<ChatSession>) =>
+    ({ id, title: id, status: "active", agent_id: "agent-1", project_id: null, has_unread: false, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", ...fields }) as ChatSession;
+  const sessions = [
+    chat("plain", { project_id: "p1", updated_at: "2026-02-01T00:00:00Z" }),
+    chat("old", { project_id: "p1", work_tree_scope: "project" }),
+    chat("new", { project_id: "p1", work_tree_scope: "project", agent_id: "agent-2", updated_at: "2026-01-05T00:00:00Z" }),
+    chat("site", { project_id: "p2", work_tree_scope: "project" }),
+    chat("whole", { work_tree_scope: "workspace" }),
+  ];
+  const panel = () => screen.queryByRole("region", { name: "Tree chat" });
+  const conversation = () => screen.getByTestId("conversation");
+  async function renderTreeChat(list: ChatSession[] = sessions) {
+    h.api.listChatSessions.mockResolvedValue(list);
+    h.api.listProjects.mockResolvedValue({ projects, total: projects.length });
+    const view = await renderPage([ADA, BO]);
+    if (h.nav.path.includes("chat=tree")) await screen.findByTestId("conversation");
+    return view;
+  }
+  const choose = async (label: string) => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("combobox", { name: "What the chat is about" }));
+    await user.click(await screen.findByRole("option", { name: label }));
+  };
+
+  it("opens beside the tree and closes again, without choosing a card", async () => {
+    await renderTreeChat();
+    const button = screen.getByRole("button", { name: "Tree chat" });
+    fireEvent.click(button);
+    expect(h.nav.path).toBe("/acme/work?chat=tree");
+    expect(panel()).toBeInTheDocument();
+    expect(card(1)).toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(h.nav.path).toBe("/acme/work");
+    expect(panel()).toBeNull();
+  });
+
+  it("gives way to an issue's chat and comes back after it", async () => {
+    h.nav.path = "/acme/work?chat=tree";
+    await renderTreeChat();
+    fireEvent.click(title(1), { detail: 0 });
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-1&chat=tree");
+    expect(panel()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close the chat" }));
+    expect(h.nav.path).toBe("/acme/work?chat=tree");
+    expect(panel()).toBeInTheDocument();
+  });
+
+  it("starts with the tree's only project, and keeps the chats and drafts of each one apart", async () => {
+    h.nav.path = "/acme/work?chat=tree";
+    h.tree.nodes = [node(1, {}, { project_id: "p1" }), node(2, {}, { project_id: "p1", parent_issue_id: "i1" })];
+    await renderTreeChat();
+    expect(screen.getByRole("combobox", { name: "What the chat is about" })).toHaveTextContent("Notes app");
+    expect(screen.getByText(/^Open issues: 5\./)).toBeInTheDocument();
+    // The latest tree chat of the project, not the newer ordinary one.
+    expect(conversation()).toHaveAttribute("data-session", "new");
+    expect(conversation()).toHaveAttribute("data-agent", "agent-2");
+    expect(conversation()).toHaveAttribute("data-draft", "work-tree:ws-1:p1");
+
+    await choose("Website");
+    expect(conversation()).toHaveAttribute("data-session", "site");
+    expect(conversation()).toHaveAttribute("data-draft", "work-tree:ws-1:p2");
+    await choose("All projects");
+    expect(conversation()).toHaveAttribute("data-session", "whole");
+    expect(useWorkTreeStore.getState().chatScope).toBe("workspace");
+  });
+
+  it("sends nowhere while the projects are not known", async () => {
+    h.nav.path = "/acme/work?chat=tree";
+    useWorkTreeStore.setState({ chatScope: "p1" });
+    h.api.listProjects.mockRejectedValue(new Error("offline"));
+    await renderPage();
+    expect(await screen.findByText("Could not load the projects")).toBeInTheDocument();
+    expect(screen.queryByTestId("conversation")).toBeNull();
+  });
+
+  it("covers what the filter hides", async () => {
+    h.nav.path = "/acme/work?chat=tree";
+    await renderTreeChat([]);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find an issue" }), { target: { value: "mul-3" } });
+    await waitFor(() => expect(card(1).style.opacity).toBe("0.16"));
+    expect(screen.getByText(/^Open issues: 3\./)).toBeInTheDocument();
+  });
+
+  it("creates the chat only when something is sent, with the picked agent and scope", async () => {
+    h.nav.path = "/acme/work?chat=tree";
+    useWorkTreeStore.setState({ chatScope: "p2" });
+    await renderTreeChat([]);
+    h.api.createChatSession.mockResolvedValue({ id: "made" });
+    expect(screen.getByText("Give an agent work on the whole tree")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "To: Ada. Change" }));
+    await user.click(await screen.findByText("Bo"));
+    expect(conversation()).toHaveAttribute("data-agent", "agent-2");
+    expect(h.api.createChatSession).not.toHaveBeenCalled();
+
+    await act(async () => void (await h.send.current!("Put it in order")));
+    expect(h.api.createChatSession).toHaveBeenCalledExactlyOnceWith(
+      { agent_id: "agent-2", project_id: "p2", work_tree: true },
+      { workspaceId: "ws-1" },
+    );
+    expect(conversation()).toHaveAttribute("data-session", "made");
+    expect(conversation()).toHaveAttribute("data-agent", "agent-2");
+    // New issues still go to whoever they went to before.
+    expect(useWorkTreeStore.getState().agentId).toBeNull();
+  });
+
+  it("starts a new chat for another agent and leaves the old one in the history", async () => {
+    h.nav.path = "/acme/work?chat=tree";
+    useWorkTreeStore.setState({ chatScope: "p1" });
+    await renderTreeChat();
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    expect(conversation()).toHaveAttribute("data-session", "");
+    expect(conversation()).toHaveAttribute("data-agent", "agent-2");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Chat history" }));
+    expect(screen.queryByRole("button", { name: /^plain/ })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: /^old/ }));
+    expect(conversation()).toHaveAttribute("data-session", "old");
+    expect(conversation()).toHaveAttribute("data-agent", "agent-1");
+  });
+
+  it("covers the tree on a narrow screen and leads back to it", async () => {
+    h.compact = true;
+    await renderTreeChat();
+    fireEvent.click(screen.getByRole("button", { name: "Tree chat" }));
+    expect(panel()).toBeInTheDocument();
+    expect(card(1).closest("[inert]")).not.toBeNull();
+    fireEvent.click(within(panel()!).getByRole("button", { name: "Show the tree" }));
+    expect(panel()).toBeNull();
+    expect(h.nav.path).toBe("/acme/work");
+    expect(card(1).closest("[inert]")).toBeNull();
   });
 });
 

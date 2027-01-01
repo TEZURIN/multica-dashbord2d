@@ -72,7 +72,8 @@ export function isStillOnComposeTarget(
  *    yet. Bail so a persisted selection resolving before its sessions query
  *    cannot misfile a project change into the new-chat draft.
  *  - `detachCurrent`: removing context from the open session — safe in place,
- *    it only changes what future turns receive.
+ *    it only changes what future turns receive. A chat about the Work tree
+ *    keeps its project, so there this starts a fresh chat too.
  *  - `startFreshChat`: switching to a DIFFERENT project. A fresh chat is
  *    started so the old project's provider memory / reused workdir cannot
  *    bleed in. It must stay bound to the agent whose session we are leaving
@@ -85,7 +86,7 @@ export function isStillOnComposeTarget(
 export type ProjectContextChange =
   | { kind: "awaitSession" }
   | { kind: "detachCurrent"; sessionId: string }
-  | { kind: "startFreshChat"; agentId: string; projectId: string }
+  | { kind: "startFreshChat"; agentId: string; projectId: string | null }
   | { kind: "setDraftProject"; projectId: string | null };
 
 export type ChatArchiveAdvanceDirection = "next" | "prev";
@@ -98,11 +99,11 @@ export type ChatArchiveAdvanceResult =
 export function planProjectContextChange(input: {
   targetProjectId: string | null;
   activeSessionId: string | null;
-  currentSession: { id: string; agent_id: string } | null;
+  currentSession: { id: string; agent_id: string; work_tree_scope?: string } | null;
 }): ProjectContextChange {
   if (input.activeSessionId) {
     if (!input.currentSession) return { kind: "awaitSession" };
-    if (input.targetProjectId === null) {
+    if (input.targetProjectId === null && !input.currentSession.work_tree_scope) {
       return { kind: "detachCurrent", sessionId: input.currentSession.id };
     }
     return {

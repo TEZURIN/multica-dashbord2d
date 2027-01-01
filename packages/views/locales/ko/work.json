@@ -111,6 +111,17 @@
     "full_screen": "전체 화면",
     "close": "채팅 닫기"
   },
+  "tree_chat": {
+    "label": "트리 채팅",
+    "about": "대상:",
+    "choose_scope": "채팅 대상",
+    "all_projects": "모든 프로젝트",
+    "loading": "채팅 불러오는 중",
+    "covers": "열린 태스크: {{count}}개. 하위 태스크와 검색이나 필터로 숨겨진 태스크도 포함됩니다.",
+    "empty_title": "트리 전체에 대한 일을 에이전트에게 맡기세요",
+    "empty_text": "에이전트가 태스크를 직접 읽으며, 내가 열 수 없는 태스크는 보지 못합니다. 메시지를 보내기 전에는 아무것도 시작되지 않습니다.",
+    "load_failed": "프로젝트를 불러오지 못했습니다"
+  },
   "merge": {
     "title": "#{{number}}을(를) {{base}}에 병합할까요?",
     "title_short": "#{{number}} 병합",

@@ -111,6 +111,17 @@
     "full_screen": "全螢幕",
     "close": "關閉聊天"
   },
+  "tree_chat": {
+    "label": "任務樹聊天",
+    "about": "範圍：",
+    "choose_scope": "聊天範圍",
+    "all_projects": "所有專案",
+    "loading": "正在載入聊天",
+    "covers": "未完成的任務：{{count}} 個。包括子任務，以及被搜尋或篩選隱藏的任務。",
+    "empty_title": "把整棵樹的工作交給 AI 代理",
+    "empty_text": "AI 代理會自行讀取任務，看不到你無法開啟的任務。傳送訊息之前不會啟動任何工作。",
+    "load_failed": "無法載入專案"
+  },
   "merge": {
     "title": "將 #{{number}} 合併到 {{base}}？",
     "title_short": "合併 #{{number}}",

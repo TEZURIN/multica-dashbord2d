@@ -111,6 +111,17 @@
     "full_screen": "Pantalla completa",
     "close": "Cerrar el chat"
   },
+  "tree_chat": {
+    "label": "Chat del árbol",
+    "about": "Sobre:",
+    "choose_scope": "De qué trata el chat",
+    "all_projects": "Todos los proyectos",
+    "loading": "Cargando los chats",
+    "covers": "Tareas abiertas: {{count}}. Incluye las subtareas y las que ocultan la búsqueda o el filtro.",
+    "empty_title": "Encarga a un agente algo sobre todo el árbol",
+    "empty_text": "Lee las tareas por su cuenta y no ve ninguna que tú no puedas abrir. Nada empieza hasta que envíes un mensaje.",
+    "load_failed": "No se pudieron cargar los proyectos"
+  },
   "merge": {
     "title": "¿Fusionar #{{number}} en {{base}}?",
     "title_short": "Fusionar #{{number}}",

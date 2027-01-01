@@ -5692,6 +5692,8 @@ export class ApiClient {
       agent_id: string;
       title?: string;
       project_id?: string | null;
+      /** A chat about the whole Work tree of the project, or of the workspace. */
+      work_tree?: boolean;
     },
     workspace?: WorkspaceScope,
   ): Promise<ChatSession> {

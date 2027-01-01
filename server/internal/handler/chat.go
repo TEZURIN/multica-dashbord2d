@@ -39,6 +39,9 @@ type CreateChatSessionRequest struct {
 	AgentID   string  `json:"agent_id"`
 	Title     string  `json:"title"`
 	ProjectID *string `json:"project_id"`
+	// WorkTree marks a chat opened beside the Work tree: every turn is about
+	// the whole tree of the project, or of the workspace without one.
+	WorkTree bool `json:"work_tree"`
 }
 
 func (h *Handler) CreateChatSession(w http.ResponseWriter, r *http.Request) {
@@ -136,13 +139,18 @@ func (h *Handler) CreateChatSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var treeScope pgtype.Text
+	if req.WorkTree {
+		treeScope = workTreeScopeFor(projectID)
+	}
 	session, err := qtx.CreateChatSession(r.Context(), db.CreateChatSessionParams{
-		ID:          dbid.NewV7(),
-		WorkspaceID: workspaceUUID,
-		AgentID:     agentID,
-		CreatorID:   parseUUID(userID),
-		Title:       req.Title,
-		ProjectID:   projectID,
+		ID:            dbid.NewV7(),
+		WorkspaceID:   workspaceUUID,
+		AgentID:       agentID,
+		CreatorID:     parseUUID(userID),
+		Title:         req.Title,
+		ProjectID:     projectID,
+		WorkTreeScope: treeScope,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create chat session")
@@ -230,19 +238,20 @@ func (h *Handler) ListChatSessions(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			resp = append(resp, ChatSessionResponse{
-				ID:          uuidToString(s.ID),
-				WorkspaceID: uuidToString(s.WorkspaceID),
-				AgentID:     uuidToString(s.AgentID),
-				CreatorID:   uuidToString(s.CreatorID),
-				ProjectID:   uuidToPtr(s.ProjectID),
-				Title:       s.Title,
-				Status:      s.Status,
-				HasUnread:   s.UnreadCount > 0,
-				UnreadCount: int(s.UnreadCount),
-				LastMessage: buildChatLastMessage(s.LastMessageAt, s.LastMessageContent, s.LastMessageRole, s.LastMessageFailureReason, s.LastMessageKind),
-				Pinned:      s.PinnedAt.Valid,
-				CreatedAt:   timestampToString(s.CreatedAt),
-				UpdatedAt:   timestampToString(s.UpdatedAt),
+				ID:            uuidToString(s.ID),
+				WorkspaceID:   uuidToString(s.WorkspaceID),
+				AgentID:       uuidToString(s.AgentID),
+				CreatorID:     uuidToString(s.CreatorID),
+				ProjectID:     uuidToPtr(s.ProjectID),
+				WorkTreeScope: s.WorkTreeScope.String,
+				Title:         s.Title,
+				Status:        s.Status,
+				HasUnread:     s.UnreadCount > 0,
+				UnreadCount:   int(s.UnreadCount),
+				LastMessage:   buildChatLastMessage(s.LastMessageAt, s.LastMessageContent, s.LastMessageRole, s.LastMessageFailureReason, s.LastMessageKind),
+				Pinned:        s.PinnedAt.Valid,
+				CreatedAt:     timestampToString(s.CreatedAt),
+				UpdatedAt:     timestampToString(s.UpdatedAt),
 			})
 		}
 	} else {
@@ -260,19 +269,20 @@ func (h *Handler) ListChatSessions(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			resp = append(resp, ChatSessionResponse{
-				ID:          uuidToString(s.ID),
-				WorkspaceID: uuidToString(s.WorkspaceID),
-				AgentID:     uuidToString(s.AgentID),
-				CreatorID:   uuidToString(s.CreatorID),
-				ProjectID:   uuidToPtr(s.ProjectID),
-				Title:       s.Title,
-				Status:      s.Status,
-				HasUnread:   s.UnreadCount > 0,
-				UnreadCount: int(s.UnreadCount),
-				LastMessage: buildChatLastMessage(s.LastMessageAt, s.LastMessageContent, s.LastMessageRole, s.LastMessageFailureReason, s.LastMessageKind),
-				Pinned:      s.PinnedAt.Valid,
-				CreatedAt:   timestampToString(s.CreatedAt),
-				UpdatedAt:   timestampToString(s.UpdatedAt),
+				ID:            uuidToString(s.ID),
+				WorkspaceID:   uuidToString(s.WorkspaceID),
+				AgentID:       uuidToString(s.AgentID),
+				CreatorID:     uuidToString(s.CreatorID),
+				ProjectID:     uuidToPtr(s.ProjectID),
+				WorkTreeScope: s.WorkTreeScope.String,
+				Title:         s.Title,
+				Status:        s.Status,
+				HasUnread:     s.UnreadCount > 0,
+				UnreadCount:   int(s.UnreadCount),
+				LastMessage:   buildChatLastMessage(s.LastMessageAt, s.LastMessageContent, s.LastMessageRole, s.LastMessageFailureReason, s.LastMessageKind),
+				Pinned:        s.PinnedAt.Valid,
+				CreatedAt:     timestampToString(s.CreatedAt),
+				UpdatedAt:     timestampToString(s.UpdatedAt),
 			})
 		}
 	}
@@ -528,6 +538,11 @@ func (h *Handler) UpdateChatSession(w http.ResponseWriter, r *http.Request) {
 		// pointing at it, and its access follows the project (MUL-12129).
 		if session.IsProjectMain {
 			writeError(w, http.StatusConflict, "a project chat cannot be moved to another project")
+			return
+		}
+		// What the agent already read belongs to the tree the chat was opened on.
+		if session.WorkTreeScope.Valid {
+			writeError(w, http.StatusConflict, "a chat about the task tree cannot be moved to another project")
 			return
 		}
 		projectID := pgtype.UUID{Valid: false}
@@ -2550,6 +2565,9 @@ type ChatSessionResponse struct {
 	// IsProjectMain marks the canonical 1:1 Lead Agent chat attached to a
 	// Project workbench (MUL-11612).
 	IsProjectMain bool `json:"is_project_main,omitempty"`
+	// WorkTreeScope is "project" or "workspace" for a chat opened beside the
+	// Work tree, and absent for every other chat.
+	WorkTreeScope string `json:"work_tree_scope,omitempty"`
 	// ChannelSource is present only for Chats created from an external channel.
 	// IsCurrentChannelRoute distinguishes the active route generation from an
 	// older Chat that remains readable and writable in Multica.
@@ -2720,6 +2738,7 @@ func chatSessionToResponse(s db.ChatSession) ChatSessionResponse {
 		Status:        s.Status,
 		Pinned:        s.PinnedAt.Valid,
 		IsProjectMain: s.IsProjectMain,
+		WorkTreeScope: s.WorkTreeScope.String,
 		CreatedAt:     timestampToString(s.CreatedAt),
 		UpdatedAt:     timestampToString(s.UpdatedAt),
 	}
