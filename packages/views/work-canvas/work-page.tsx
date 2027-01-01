@@ -36,7 +36,8 @@ import { AppLink, useNavigation } from "../navigation";
 import { ClashDialog } from "./clash";
 import { CommandBar, SubTaskForm } from "./create-work";
 import { MergeDialog, type MergeTarget } from "./merge-dialog";
-import { NextReleaseDialog, PastReleasesDialog, TakeOutDialog } from "./release-dialogs";
+import { PastTree, ReleaseSwitcher, type TreeLanding } from "./past-tree";
+import { NextReleaseDialog, NoReleasesDialog, TakeOutDialog } from "./release-dialogs";
 import { CombineDialog, SplitSharedDialog, TakePartDialog, canLeaveShared, useSharedProblem } from "./shared-dialogs";
 import { SplitWorkDialog, useDecideProposals } from "./split-work";
 import { TreeStage } from "./tree-stage";
@@ -56,13 +57,14 @@ type WorkDialog =
   | { kind: "split-work"; node: WorkNode }
   | { kind: "clash"; clash: CardClash }
   | { kind: "next" }
-  | { kind: "past" }
+  | { kind: "no-releases" }
   | { kind: "take-out"; item: WorkReleaseItem };
 
 /**
  * The Work page: every open task of the workspace as one tree, from the last
  * release down to the next. The task chat opens over it, named by the URL
  * (`?issue=MUL-1`, and `&view=full` over the whole page), so Back closes it.
+ * `?release=` shows the tree an earlier release grew from instead.
  */
 export function WorkPage() {
   // Nothing of one workspace's tree may show in another.
@@ -127,6 +129,26 @@ function WorkTreePage() {
     },
     [byId, open],
   );
+
+  // ---- A past release, from the URL too. One that is not known shows the current tree.
+  const [pastStage] = useState(() => new TreeStage());
+  const pastId = navigation.searchParams.get("release");
+  const past = pastId ? releases?.releases.find((release) => release.id === pastId) : undefined;
+  const landing = useRef<TreeLanding | null>(null);
+  const goTo = useCallback(
+    (id: string | null, land?: TreeLanding) => {
+      landing.current = land ?? null;
+      navigation.push(id ? p.workRelease(id) : tree);
+    },
+    [navigation, p, tree],
+  );
+  const pageRef = useRef<HTMLDivElement>(null);
+  const shownPast = past?.id ?? null;
+  useEffect(() => {
+    // Whoever went through a release stands on its other side.
+    if (landing.current) pageRef.current?.querySelector<HTMLElement>(`[data-work-release=${landing.current}]`)?.focus({ preventScroll: true });
+    landing.current = null;
+  }, [shownPast]);
 
   // ---- Moving to a card, into the one it is a part of.
   const [openFrame, setOpenFrame] = useState<string | null>(null);
@@ -406,7 +428,7 @@ function WorkTreePage() {
   const moved = useWorkTreeStore((s) => Object.keys(s.offsets).length > 0);
   const tidyUp = useWorkTreeStore((s) => s.tidyUp);
 
-  useEscape(dialog ? null : parent ? closeForm : ref ? close : openFrame ? () => setOpenFrame(null) : null);
+  useEscape(dialog || past ? null : parent ? closeForm : ref ? close : openFrame ? () => setOpenFrame(null) : null);
 
   let body: ReactNode;
   if (isError) {
@@ -457,7 +479,11 @@ function WorkTreePage() {
           onSplitShared={askSplit}
           onUpdateShared={bringIn}
           onNextRelease={() => setDialog({ kind: "next" })}
-          onPastReleases={() => setDialog({ kind: "past" })}
+          onPastReleases={() => {
+            const newest = releases?.releases[0];
+            if (newest) goTo(newest.id, "next");
+            else setDialog({ kind: "no-releases" });
+          }}
           onMerge={askMerge}
           onTakeOut={askTakeOut}
         >
@@ -486,50 +512,55 @@ function WorkTreePage() {
     );
   }
 
+  const shownStage = past ? pastStage : stage;
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    <div ref={pageRef} className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <div className="flex min-h-0 flex-1 flex-col" inert={!!ref && full && !!openIssue}>
         <PageHeader className="gap-1.5">
           <h1 className="shrink-0 pr-1 text-body font-medium">{t(($) => $.page.title)}</h1>
-          <Button size="sm" variant={waiting.length > 0 ? "brand" : "outline"} disabled={waitingElsewhere.length === 0} onClick={nextWaiting}>
-            {t(($) => $.toolbar.waiting, { count: waiting.length })}
-          </Button>
-          <Input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !isImeComposing(event)) findNext();
-            }}
-            placeholder={t(($) => $.toolbar.search)}
-            aria-label={t(($) => $.toolbar.search)}
-            className="h-7 w-24 min-w-0 flex-1 sm:max-w-60"
-          />
-          <Select items={agentItems} value={agentId} onValueChange={(value) => setAgentId(value ?? ANYONE)}>
-            <SelectTrigger size="sm" aria-label={t(($) => $.toolbar.filter_agent)} className="max-w-36 max-md:hidden">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              {agentItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {!past && (
+            <>
+              <Button size="sm" variant={waiting.length > 0 ? "brand" : "outline"} disabled={waitingElsewhere.length === 0} onClick={nextWaiting}>
+                {t(($) => $.toolbar.waiting, { count: waiting.length })}
+              </Button>
+              <Input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !isImeComposing(event)) findNext();
+                }}
+                placeholder={t(($) => $.toolbar.search)}
+                aria-label={t(($) => $.toolbar.search)}
+                className="h-7 w-24 min-w-0 flex-1 sm:max-w-60"
+              />
+              <Select items={agentItems} value={agentId} onValueChange={(value) => setAgentId(value ?? ANYONE)}>
+                <SelectTrigger size="sm" aria-label={t(($) => $.toolbar.filter_agent)} className="max-w-36 max-md:hidden">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  {agentItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </>
+          )}
           <div className="ml-auto flex shrink-0 items-center gap-1">
-            {moved && (
+            {moved && !past && (
               <Button size="sm" variant="ghost" onClick={tidyUp}>
                 {t(($) => $.toolbar.tidy_up)}
               </Button>
             )}
-            <IconButton size="icon-sm" variant="ghost" tooltipSide="bottom" label={t(($) => $.toolbar.zoom_out)} onClick={() => stage.zoom(1 / TREE_ZOOM_STEP)} className="max-sm:hidden">
+            <IconButton size="icon-sm" variant="ghost" tooltipSide="bottom" label={t(($) => $.toolbar.zoom_out)} onClick={() => shownStage.zoom(1 / TREE_ZOOM_STEP)} className="max-sm:hidden">
               <Minus />
             </IconButton>
-            <IconButton size="icon-sm" variant="ghost" tooltipSide="bottom" label={t(($) => $.toolbar.zoom_in)} onClick={() => stage.zoom(TREE_ZOOM_STEP)} className="max-sm:hidden">
+            <IconButton size="icon-sm" variant="ghost" tooltipSide="bottom" label={t(($) => $.toolbar.zoom_in)} onClick={() => shownStage.zoom(TREE_ZOOM_STEP)} className="max-sm:hidden">
               <Plus />
             </IconButton>
-            <IconButton size="icon-sm" variant="ghost" tooltipSide="bottom" label={t(($) => $.toolbar.fit)} onClick={() => stage.fit()}>
+            <IconButton size="icon-sm" variant="ghost" tooltipSide="bottom" label={t(($) => $.toolbar.fit)} onClick={() => shownStage.fit()}>
               <Scan />
             </IconButton>
             <InboxLink href={p.inbox()} />
@@ -537,28 +568,45 @@ function WorkTreePage() {
             <ToolbarLink icon={ListTodo} label={t(($) => $.toolbar.all_issues)} href={p.issues()} className="max-md:hidden" />
           </div>
         </PageHeader>
-        <div className="flex min-h-0 flex-1">
-          <div className="relative min-w-0 flex-1 overflow-hidden">
-            {body}
-            {!isLoading && !isError && !ref && (
-              <div className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
-                <WorkReplay nodes={nodes} releases={releases} stage={stage} />
-              </div>
+        {releases && releases.releases.length > 0 && <ReleaseSwitcher releases={releases.releases} current={shownPast} onGo={goTo} />}
+        {past && releases ? (
+          <PastTree
+            key={past.id}
+            release={past}
+            releases={releases.releases}
+            stage={pastStage}
+            still={still}
+            compact={compact}
+            onGo={goTo}
+            onCreated={(issues) => {
+              goTo(null);
+              onCreated(issues);
+            }}
+          />
+        ) : (
+          <div className="flex min-h-0 flex-1">
+            <div className="relative min-w-0 flex-1 overflow-hidden">
+              {body}
+              {!isLoading && !isError && !ref && (
+                <div className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
+                  <WorkReplay nodes={nodes} releases={releases} stage={stage} />
+                </div>
+              )}
+            </div>
+            {openIssue && !full && (
+              <WorkChat
+                issue={openIssue}
+                full={false}
+                narrow={false}
+                waiting={waitingElsewhere.length}
+                onNext={nextWaiting}
+                onFull={() => open(openIssue, true)}
+                onTree={() => open(openIssue, false)}
+                onClose={close}
+              />
             )}
           </div>
-          {openIssue && !full && (
-            <WorkChat
-              issue={openIssue}
-              full={false}
-              narrow={false}
-              waiting={waitingElsewhere.length}
-              onNext={nextWaiting}
-              onFull={() => open(openIssue, true)}
-              onTree={() => open(openIssue, false)}
-              onClose={close}
-            />
-          )}
-        </div>
+        )}
       </div>
       {openIssue && full && (
         <WorkChat
@@ -583,9 +631,7 @@ function WorkTreePage() {
       {dialog?.kind === "next" && releases && (
         <NextReleaseDialog releases={releases} onTakeOut={takeOut} onClose={closeDialog} />
       )}
-      {dialog?.kind === "past" && releases && (
-        <PastReleasesDialog releases={releases} onTakeOut={takeOut} onClose={closeDialog} />
-      )}
+      {dialog?.kind === "no-releases" && <NoReleasesDialog onClose={closeDialog} />}
       {dialog?.kind === "take-out" && (
         <TakeOutDialog key={dialog.item.pull_request_id} item={dialog.item} onCreated={onCreated} onClose={closeDialog} />
       )}

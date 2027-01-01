@@ -123,24 +123,44 @@ export function picturedPullRequests(runs: readonly Run[] | undefined): Readonly
   return new Set(runs?.flatMap((run) => (run.status === "running" && run.picture_at ? [run.pull_request_id] : [])));
 }
 
-/** The result of a card's branch: how it stands, its picture, and the window to open it. `children` share its line. */
-export function RunResult({
+/** What runs: the branch of a pull request, or a release. */
+export type RunTarget = { pull_request_id: string } | { release_id: string };
+
+const runOf = (runs: readonly Run[] | undefined, target: RunTarget) =>
+  runs?.find((run) =>
+    "release_id" in target ? run.release_id === target.release_id : run.pull_request_id === target.pull_request_id,
+  );
+
+function useRunState(): (run: Run | undefined) => string {
+  const { t } = useT("work");
+  return (run) => {
+    const native = run?.plan?.source === "native";
+    if (!run) return t(($) => $.result.idle);
+    if (native && run.status === "installing") return t(($) => $.result.native.building);
+    if (native && run.status === "running") return t(($) => $.result.native.built);
+    return t(($) => $.result.states[run.status]);
+  };
+}
+
+/** The window of a result: where to run it, what would run, and how it stands. */
+export function RunDialog({
+  target,
+  title,
   parent,
-  prs,
-  far,
-  brief = false,
+  open,
+  onOpenChange,
   children,
 }: {
-  parent: Issue;
-  prs: IssuePullRequestSummary[];
-  far: boolean;
-  /** Only the button, where there is no room for the picture. */
-  brief?: boolean;
+  target: RunTarget;
+  title: string;
+  /** A click on the picture starts a sub-issue of it. */
+  parent?: Issue;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   children?: ReactNode;
 }) {
   const { t } = useT("work");
-  const [open, setOpen] = useState(false);
-  const [selected, select] = useState("");
+  const stateOf = useRunState();
   const query = useResults(open);
   const action = useMutation({
     mutationFn: (perform: () => Promise<void>) => perform(),
@@ -148,48 +168,21 @@ export function RunResult({
   });
   const { daemonId } = useLocalDaemonStatus();
   const computers = query.data?.computers.filter((c) => !daemonId || c.id === daemonId) ?? [];
-  const runs = query.data?.runs ?? [];
-  const pictured = picturedPullRequests(runs);
-  const pr = prs.find((p) => p.id === selected) ?? prs.find((p) => pictured.has(p.id)) ?? prs[0];
-  if (!pr) return null;
-  const run = runs.find((r) => r.pull_request_id === pr.id);
+  const run = runOf(query.data?.runs, target);
   const active = run && run.status !== "failed" && run.status !== "stopped";
   const plan = run?.plan;
   const native = plan?.source === "native";
-  const state = !run ? t(($) => $.result.idle)
-    : native && run.status === "installing" ? t(($) => $.result.native.building)
-      : native && run.status === "running" ? t(($) => $.result.native.built)
-        : t(($) => $.result.states[run.status]);
   const code = REASONS.find((reason) => reason === run?.reason);
-  const show = !brief && run && pictured.has(pr.id);
   const usable = computers.some((c) => c.state === "ready" || c.state === "update");
-  return <>
-    {show && <button
-      type="button"
-      data-work-control=""
-      aria-label={t(($) => $.result.open_for, { task: parent.title })}
-      onClick={() => setOpen(true)}
-      className="relative z-1 h-20 w-full shrink-0 overflow-hidden rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <Picture run={run} className="size-full object-cover object-top" />
-      <span aria-hidden className={cn("absolute right-1.5 bottom-1.5 rounded-sm bg-primary px-2 py-0.5 text-primary-foreground", far ? "text-title" : "text-label")}>
-        {t(($) => $.result.open)}
-      </span>
-    </button>}
-    {!far && <div className="flex min-w-0 shrink-0 items-center gap-1.5 text-label text-muted-foreground">
-      {!show && <Button data-work-control="" className="relative z-1" size="xs" variant="outline" onClick={() => setOpen(true)}>{t(($) => $.result.open)}</Button>}
-      {!brief && <span title={state} className="max-w-1/2 shrink-0 truncate">{state}</span>}
-      {children}
-    </div>}
-    <Dialog open={open} onOpenChange={setOpen}>
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-work-control="" className={cn("max-h-[85%] overflow-y-auto", run?.status === "running" && "sm:max-w-3xl")}>
-        <DialogHeader><DialogTitle>{pr.repo_owner}/{pr.repo_name} #{pr.number}</DialogTitle></DialogHeader>
-        {prs.length > 1 && <div className="flex flex-wrap gap-1">{prs.map((p) =>
-          <Button key={p.id} size="xs" variant={p.id === pr.id ? "default" : "outline"} onClick={() => select(p.id)}>#{p.number}</Button>)}</div>}
+        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+        {children}
         {query.isLoading && <p>{t(($) => $.page.loading)}</p>}
         {(query.isError || action.isError) && <p role="alert">{t(($) => $.result.error)}</p>}
         {run && <div className="flex items-start justify-between gap-3">
-          <p className="min-w-0 wrap-anywhere">{run.computer_name} · {run.branch} · {run.head_sha.slice(0, 8)} · {state}</p>
+          <p className="min-w-0 wrap-anywhere">{run.computer_name} · {run.branch} · {run.head_sha.slice(0, 8)} · {stateOf(run)}</p>
           {active && <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate(() => api.stopWorkRun(run.id))}>{t(($) => $.result.stop)}</Button>}
         </div>}
         {run?.outdated && <p>{t(($) => $.result.old)}</p>}
@@ -201,7 +194,7 @@ export function RunResult({
         {!active && query.data && <>
           {!usable && <p>{computers.some((c) => c.state === "blocked") ? t(($) => $.result.reasons.not_here) : t(($) => $.result.offline)}</p>}
           {computers.map((c) =>
-            <Button key={c.id} disabled={action.isPending || c.state !== "ready"} onClick={() => action.mutate(() => api.prepareWorkRun(pr.id, c.id))}>
+            <Button key={c.id} disabled={action.isPending || c.state !== "ready"} onClick={() => action.mutate(() => api.prepareWorkRun(target, c.id))}>
               {c.name} · {t(($) => $.result.computer[c.state])}
             </Button>)}
         </>}
@@ -238,5 +231,56 @@ export function RunResult({
         </>}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The result of a card's branch: how it stands, its picture, and the window to open it. `children` share its line. */
+export function RunResult({
+  parent,
+  prs,
+  far,
+  brief = false,
+  children,
+}: {
+  parent: Issue;
+  prs: IssuePullRequestSummary[];
+  far: boolean;
+  /** Only the button, where there is no room for the picture. */
+  brief?: boolean;
+  children?: ReactNode;
+}) {
+  const { t } = useT("work");
+  const stateOf = useRunState();
+  const [open, setOpen] = useState(false);
+  const [selected, select] = useState("");
+  const { data } = useResults(false);
+  const pictured = picturedPullRequests(data?.runs);
+  const pr = prs.find((p) => p.id === selected) ?? prs.find((p) => pictured.has(p.id)) ?? prs[0];
+  if (!pr) return null;
+  const run = runOf(data?.runs, { pull_request_id: pr.id });
+  const state = stateOf(run);
+  const show = !brief && run && pictured.has(pr.id);
+  return <>
+    {show && <button
+      type="button"
+      data-work-control=""
+      aria-label={t(($) => $.result.open_for, { task: parent.title })}
+      onClick={() => setOpen(true)}
+      className="relative z-1 h-20 w-full shrink-0 overflow-hidden rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Picture run={run} className="size-full object-cover object-top" />
+      <span aria-hidden className={cn("absolute right-1.5 bottom-1.5 rounded-sm bg-primary px-2 py-0.5 text-primary-foreground", far ? "text-title" : "text-label")}>
+        {t(($) => $.result.open)}
+      </span>
+    </button>}
+    {!far && <div className="flex min-w-0 shrink-0 items-center gap-1.5 text-label text-muted-foreground">
+      {!show && <Button data-work-control="" className="relative z-1" size="xs" variant="outline" onClick={() => setOpen(true)}>{t(($) => $.result.open)}</Button>}
+      {!brief && <span title={state} className="max-w-1/2 shrink-0 truncate">{state}</span>}
+      {children}
+    </div>}
+    <RunDialog target={{ pull_request_id: pr.id }} title={`${pr.repo_owner}/${pr.repo_name} #${pr.number}`} parent={parent} open={open} onOpenChange={setOpen}>
+      {prs.length > 1 && <div className="flex flex-wrap gap-1">{prs.map((p) =>
+          <Button key={p.id} size="xs" variant={p.id === pr.id ? "default" : "outline"} onClick={() => select(p.id)}>#{p.number}</Button>)}</div>}
+    </RunDialog>
   </>;
 }

@@ -29,6 +29,18 @@ describe("work releases", () => {
     ]);
   });
 
+  it("keeps a released issue whose place among others it cannot read", async () => {
+    const issues = [
+      { id: "i-1", identifier: "MUL-1", stage: 2, parent: { id: "i-9", identifier: "MUL-9" } },
+      { id: "i-2", identifier: "MUL-2", stage: "last", parent: "MUL-9" },
+    ];
+    answer({ releases: [{ name: "v1", items: [{ pull_request_id: "pr-1", number: 1, issues }] }], next: {} });
+    expect((await client().listWorkReleases()).releases[0]?.items[0]?.issues).toMatchObject([
+      { stage: 2, parent: { id: "i-9", title: "" } },
+      { id: "i-2", stage: null, parent: null },
+    ]);
+  });
+
   it("offers no release on an answer it cannot read", async () => {
     answer("<html>");
     expect(await client().listWorkReleases()).toMatchObject({ releases: [], can_release: false });

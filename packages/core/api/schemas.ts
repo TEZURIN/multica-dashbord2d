@@ -678,6 +678,11 @@ const WorkIssueRefSchema = z.object({
   project_id: z.string().nullable().optional().default(null),
 }).loose();
 
+const WorkReleasedIssueSchema = WorkIssueRefSchema.extend({
+  stage: z.number().nullish().catch(null),
+  parent: WorkIssueRefSchema.nullish().catch(null),
+});
+
 const WorkReleaseItemSchema = z.object({
   pull_request_id: z.string(),
   provider: z.string().optional().default("github"),
@@ -687,7 +692,7 @@ const WorkReleaseItemSchema = z.object({
   title: z.string().optional().default(""),
   html_url: z.string().optional().default(""),
   merged_at: z.string().nullable().optional().default(null),
-  issues: lenientArray(WorkIssueRefSchema),
+  issues: lenientArray(WorkReleasedIssueSchema),
 }).loose();
 
 const WorkReleaseSchema = z.object({
@@ -6754,6 +6759,8 @@ export const WorkRunsSchema = z.object({
   runs: lenientArray(z.object({
     id: z.string().min(1),
     pull_request_id: z.string(),
+    // Set instead of the pull request when a release runs.
+    release_id: z.string().catch(""),
     computer_id: z.string(),
     computer_name: z.string(),
     branch: z.string(),

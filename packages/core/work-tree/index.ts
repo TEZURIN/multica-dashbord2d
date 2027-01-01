@@ -4,6 +4,7 @@ export * from "./camera";
 export * from "./card-state";
 export * from "./phrase";
 export * from "./releases";
+export * from "./past";
 export * from "./shared";
 export * from "./clashes";
 export * from "./proposals";

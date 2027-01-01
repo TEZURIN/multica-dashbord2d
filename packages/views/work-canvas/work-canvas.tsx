@@ -45,6 +45,7 @@ export const DOUBLE_CLICK_MS = 230;
 export const CLOSE_UP_LIMIT = 30;
 const DRAG_THRESHOLD = 6;
 const NO_CARDS: readonly string[] = [];
+const NO_OFFSETS: Readonly<Record<string, TreeOffset>> = {};
 /** How often cards coming into view are looked up while the camera moves. */
 const LOOK_MS = 200;
 /** Finished cards without a pull request have no buttons to leave room for. */
@@ -66,6 +67,15 @@ export interface PullEnd {
   act?: () => void;
   /** It ends at the next release. */
   release?: boolean;
+}
+
+/** A release at one end of a past tree. */
+export interface TreeEnd {
+  title: string;
+  detail: string;
+  /** What a click does. Without one it leads nowhere. */
+  action: string | undefined;
+  onClick: () => void;
 }
 
 /**
@@ -132,6 +142,8 @@ export interface WorkCanvasProps {
   onPastReleases: () => void;
   onMerge: (id: string) => void;
   onTakeOut: (id: string) => void;
+  /** The tree between two releases that are out. It can be looked at, and nothing else. */
+  past?: { from: TreeEnd; to: TreeEnd };
   children?: ReactNode;
 }
 
@@ -168,6 +180,7 @@ export function WorkCanvas({
   onPastReleases,
   onMerge,
   onTakeOut,
+  past,
   children,
 }: WorkCanvasProps) {
   const { t } = useT("work");
@@ -180,9 +193,11 @@ export function WorkCanvas({
   const [panning, setPanning] = useState(false);
   const [far, setFar] = useState(false);
 
+  const viewOnly = past !== undefined;
   const offsets = useMemo(
-    () => (drag ? { ...savedOffsets, [drag.id]: drag.offset } : savedOffsets),
-    [savedOffsets, drag],
+    // Cards were moved on the current tree, where the same ones may stand.
+    () => (viewOnly ? NO_OFFSETS : drag ? { ...savedOffsets, [drag.id]: drag.offset } : savedOffsets),
+    [savedOffsets, drag, viewOnly],
   );
   const { data: results } = useResults(false);
   const pictured = useMemo(() => picturedPullRequests(results?.runs), [results]);
@@ -243,11 +258,12 @@ export function WorkCanvas({
         // The task itself has a say only while something happens on it.
         urgent: mostUrgent([...(node.waits || node.state.run ? [node] : []), ...inside]) ?? node,
         waits: node.waits || inside.some((part) => part.waits),
+        past: viewOnly,
         all: [node, ...inside],
       });
     }
     return { maps, tasks };
-  }, [nodes, shared, parts]);
+  }, [nodes, shared, parts, viewOnly]);
 
   const proposals = useMemo(() => {
     const counts = new Map<string, number>();
@@ -452,7 +468,7 @@ export function WorkCanvas({
       setDrag(null);
       return;
     }
-    const id = cardOf(event.target);
+    const id = viewOnly ? undefined : cardOf(event.target);
     const pulls = id && (event.target as Element).closest("[data-work-port]");
     // The parts of a frame keep their order, so they move with it.
     const moves = id && (layout.cards.get(id)?.frame ?? id);
@@ -761,13 +777,15 @@ export function WorkCanvas({
           far={far}
           title={last?.name ?? t(($) => $.release.last)}
           detail={last ? releaseLabel(last) : releases ? t(($) => $.release.none_yet) : t(($) => $.release.not_loaded)}
-          action={last ? t(($) => $.release.show) : undefined}
+          action={last ? t(($) => $.release.show) : releases ? t(($) => $.past.why_none) : undefined}
           onClick={onPastReleases}
+          {...past?.from}
         />
         <ReleaseNode
           ref={stage.ref("next")}
           far={far}
-          open
+          next
+          open={!viewOnly}
           title={t(($) => $.release.next)}
           detail={merged > 0 ? t(($) => $.release.merged, { count: merged }) : t(($) => $.release.nothing_merged)}
           action={
@@ -779,6 +797,7 @@ export function WorkCanvas({
           }
           onClick={onNextRelease}
           aimed={pullEnd?.release}
+          {...past?.to}
         />
         {[
           ...(layout.open === null
@@ -842,6 +861,7 @@ export function WorkCanvas({
 function ReleaseNode({
   ref,
   far,
+  next = false,
   open = false,
   title,
   detail,
@@ -852,7 +872,9 @@ function ReleaseNode({
 }: {
   ref?: (element: HTMLElement | null) => void;
   far: boolean;
-  /** The next release: still collecting work. */
+  /** The one at the bottom. */
+  next?: boolean;
+  /** Still collecting work. */
   open?: boolean;
   title: string;
   detail: string;
@@ -868,14 +890,15 @@ function ReleaseNode({
       ref={ref}
       type="button"
       data-work-control=""
-      data-work-release={open ? "next" : "last"}
+      data-work-release={next ? "next" : "last"}
       disabled={!action}
       onClick={onClick}
       className={cn(
         "enabled:cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring",
         aimed && "ring-4 ring-ring/40",
         "absolute top-0 flex min-h-14.5 w-60 flex-col items-center justify-center rounded-lg border px-3 py-1.5 text-center",
-        open ? "left-0 border-dashed border-muted-foreground bg-card text-card-foreground" : "bg-primary text-primary-foreground",
+        next && "left-0",
+        open ? "border-dashed border-muted-foreground bg-card text-card-foreground" : "bg-primary text-primary-foreground",
         className,
       )}
     >

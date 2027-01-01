@@ -8,7 +8,6 @@ import { Button } from "@multica/ui/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@multica/ui/components/ui/dialog";
 import { Input } from "@multica/ui/components/ui/input";
 import { Label } from "@multica/ui/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multica/ui/components/ui/select";
 import { useT } from "../i18n";
 import { AgentSelect } from "./create-work";
 import { duplicateOf, useWorkAgents } from "./use-create-work";
@@ -19,13 +18,10 @@ const MAX_NAME = 60;
 function ReleaseItems({
   items,
   hiddenCount,
-  otherNumbers = [],
   onTakeOut,
 }: {
   items: readonly WorkReleaseItem[];
   hiddenCount: number;
-  /** Pull requests no issue is linked to. */
-  otherNumbers?: readonly number[];
   onTakeOut: (item: WorkReleaseItem) => void;
 }) {
   const { t } = useT("work");
@@ -53,11 +49,6 @@ function ReleaseItems({
           </li>
         ))}
       </ul>
-      {otherNumbers.length > 0 && (
-        <p className="py-1.5 text-caption text-muted-foreground">
-          {t(($) => $.release.without_issue, { names: otherNumbers.map((number) => `#${number}`).join(", ") })}
-        </p>
-      )}
       {hiddenCount > 0 && (
         <p className="py-1.5 text-caption text-muted-foreground">{t(($) => $.release.hidden, { count: hiddenCount })}</p>
       )}
@@ -139,56 +130,16 @@ export function NextReleaseDialog({
   );
 }
 
-/** What the last releases held. */
-export function PastReleasesDialog({
-  releases: { releases },
-  onTakeOut,
-  onClose,
-}: {
-  releases: WorkReleases;
-  onTakeOut: (item: WorkReleaseItem) => void;
-  onClose: () => void;
-}) {
+/** Where releases come from, for whoever sees none. */
+export function NoReleasesDialog({ onClose }: { onClose: () => void }) {
   const { t } = useT("work");
-  const label = useReleaseLabel();
-  const [id, setId] = useState(releases[0]?.id);
-  const release = releases.find((one) => one.id === id) ?? releases[0];
-  if (!release) return null;
-  const repos = new Set(releases.map((one) => one.repo_name).filter(Boolean));
-  // Two repositories may well have a tag of the same name.
-  const items = releases.map((one) => ({
-    value: one.id,
-    label: repos.size > 1 && one.repo_name ? `${one.name} · ${one.repo_name}` : one.name,
-  }));
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t(($) => $.release.titled, { name: release.name })}</DialogTitle>
-          <DialogDescription>
-            {label(release)}
-            {release.released_by_name && ` · ${release.released_by_name}`}
-          </DialogDescription>
+          <DialogTitle>{t(($) => $.release.none_yet)}</DialogTitle>
+          <DialogDescription>{t(($) => $.past.needs)}</DialogDescription>
         </DialogHeader>
-        {releases.length > 1 && (
-          <Select items={items} value={release.id} onValueChange={(value) => value && setId(value)}>
-            <SelectTrigger size="sm" aria-label={t(($) => $.release.choose)} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              {items.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {release.contents_known ? (
-          <ReleaseItems items={release.items} hiddenCount={release.hidden_count} otherNumbers={release.other_numbers} onTakeOut={onTakeOut} />
-        ) : (
-          <p className="text-muted-foreground">{t(($) => $.release.contents_unknown)}</p>
-        )}
       </DialogContent>
     </Dialog>
   );

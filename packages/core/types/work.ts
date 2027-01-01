@@ -6,6 +6,10 @@ export interface WorkIssueRef {
   identifier: string;
   title: string;
   project_id: string | null;
+  /** In a release only: its stage among the parts of its parent. */
+  stage?: number | null;
+  /** In a release only: the issue it is a part of, when the viewer can see that one. */
+  parent?: WorkIssueRef | null;
 }
 
 /** One merged pull request of a release. */

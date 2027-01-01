@@ -5,28 +5,37 @@
 -- Without the picture itself, which has a route of its own.
 WITH RECURSIVE inside(root_id, pull_request_id) AS (
     SELECT wr.pull_request_id, wr.pull_request_id FROM work_run wr
-    WHERE wr.workspace_id = $1 AND wr.user_id = $2
+    WHERE wr.workspace_id = $1 AND wr.user_id = $2 AND wr.pull_request_id IS NOT NULL
     UNION
     SELECT inside.root_id, src.pull_request_id FROM inside
     JOIN shared_pull_request s ON s.workspace_id = $1 AND s.pull_request_id = inside.pull_request_id
     JOIN shared_pull_request_source src ON src.workspace_id = s.workspace_id AND src.shared_id = s.id
 )
-SELECT r.id, r.pull_request_id, r.runtime_id, r.daemon_id, r.repo_url, r.branch, r.head_sha,
+SELECT r.id, r.pull_request_id, r.repo_tag_id, r.runtime_id, r.daemon_id, r.repo_url, r.branch, r.head_sha,
        r.status, r.reason, r.detail, r.plan, r.url, r.picture_at, r.expires_at, r.created_at, r.updated_at,
        COALESCE(rt.status = 'online', false)::bool AS computer_online,
        COALESCE(NULLIF(rt.custom_name, ''), NULLIF(rt.device_info, ''), rt.name, '')::text AS computer_name,
-       COALESCE(pr.head_sha <> r.head_sha, false)::bool AS outdated
+       COALESCE(COALESCE(pr.head_sha, tag.commit_sha) <> r.head_sha, false)::bool AS outdated
 FROM work_run r
 LEFT JOIN github_pull_request pr ON pr.id = r.pull_request_id AND pr.workspace_id = r.workspace_id
+LEFT JOIN work_repo_tag tag ON tag.id = r.repo_tag_id AND tag.workspace_id = r.workspace_id
 LEFT JOIN agent_runtime rt ON rt.id = r.runtime_id AND rt.workspace_id = r.workspace_id
 WHERE r.workspace_id = $1 AND r.user_id = $2
-  AND pr.id IS NOT NULL AND EXISTS (
+  AND (pr.id IS NOT NULL AND EXISTS (
     SELECT 1 FROM inside
     JOIN issue_pull_request ipr ON ipr.pull_request_id = inside.pull_request_id
     JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = r.workspace_id
     WHERE inside.root_id = r.pull_request_id AND (i.project_id IS NULL OR sqlc.narg('hidden_project_ids')::uuid[] IS NULL
        OR NOT (i.project_id = ANY(sqlc.narg('hidden_project_ids')::uuid[])))
-  )
+  ) OR tag.id IS NOT NULL AND EXISTS (
+    -- Whoever can see one issue with work in the repository may know its tags.
+    SELECT 1 FROM github_pull_request own
+    JOIN issue_pull_request ipr ON ipr.pull_request_id = own.id
+    JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = r.workspace_id
+    WHERE own.workspace_id = r.workspace_id AND own.repo_owner = tag.repo_owner AND own.repo_name = tag.repo_name
+      AND (i.project_id IS NULL OR sqlc.narg('hidden_project_ids')::uuid[] IS NULL
+       OR NOT (i.project_id = ANY(sqlc.narg('hidden_project_ids')::uuid[])))
+  ))
 ORDER BY r.created_at DESC
 LIMIT 100;
 
@@ -35,21 +44,21 @@ SELECT * FROM work_run
 WHERE workspace_id = $1 AND id = $2 AND user_id = $3;
 
 -- name: ListLiveWorkRunsOf :many
--- What this person has open for one pull request.
+-- What this person has open for one pull request or one release.
 SELECT id, runtime_id FROM work_run
-WHERE workspace_id = $1 AND user_id = $2 AND pull_request_id = $3
+WHERE workspace_id = $1 AND user_id = $2 AND COALESCE(pull_request_id, repo_tag_id) = sqlc.arg('target_id')::uuid
   AND status NOT IN ('stopped', 'failed');
 
 -- name: DeleteEndedWorkRunsOf :exec
--- Opening again replaces the last result of the same pull request.
+-- Opening again replaces the last result of the same pull request or release.
 DELETE FROM work_run
-WHERE workspace_id = $1 AND user_id = $2 AND pull_request_id = $3
+WHERE workspace_id = $1 AND user_id = $2 AND COALESCE(pull_request_id, repo_tag_id) = sqlc.arg('target_id')::uuid
   AND status IN ('stopped', 'failed');
 
 -- name: CreateWorkRun :one
 INSERT INTO work_run (
-    workspace_id, id, user_id, pull_request_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, reason
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'queued')
+    workspace_id, id, user_id, pull_request_id, repo_tag_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, reason
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'queued')
 RETURNING *;
 
 -- name: ReportWorkRun :one

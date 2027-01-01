@@ -114,9 +114,9 @@ func (q *Queries) CompleteWorkRunCommand(ctx context.Context, arg CompleteWorkRu
 
 const createWorkRun = `-- name: CreateWorkRun :one
 INSERT INTO work_run (
-    workspace_id, id, user_id, pull_request_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, reason
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'queued')
-RETURNING workspace_id, id, user_id, pull_request_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, status, reason, detail, plan, url, picture, picture_at, expires_at, created_at, updated_at
+    workspace_id, id, user_id, pull_request_id, repo_tag_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, reason
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'queued')
+RETURNING workspace_id, id, user_id, pull_request_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, status, reason, detail, plan, url, picture, picture_at, expires_at, created_at, updated_at, repo_tag_id
 `
 
 type CreateWorkRunParams struct {
@@ -124,6 +124,7 @@ type CreateWorkRunParams struct {
 	ID            pgtype.UUID `json:"id"`
 	UserID        pgtype.UUID `json:"user_id"`
 	PullRequestID pgtype.UUID `json:"pull_request_id"`
+	RepoTagID     pgtype.UUID `json:"repo_tag_id"`
 	RuntimeID     pgtype.UUID `json:"runtime_id"`
 	DaemonID      string      `json:"daemon_id"`
 	RepoUrl       string      `json:"repo_url"`
@@ -138,6 +139,7 @@ func (q *Queries) CreateWorkRun(ctx context.Context, arg CreateWorkRunParams) (W
 		arg.ID,
 		arg.UserID,
 		arg.PullRequestID,
+		arg.RepoTagID,
 		arg.RuntimeID,
 		arg.DaemonID,
 		arg.RepoUrl,
@@ -167,6 +169,7 @@ func (q *Queries) CreateWorkRun(ctx context.Context, arg CreateWorkRunParams) (W
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RepoTagID,
 	)
 	return i, err
 }
@@ -214,19 +217,19 @@ func (q *Queries) CreateWorkRunCommand(ctx context.Context, arg CreateWorkRunCom
 
 const deleteEndedWorkRunsOf = `-- name: DeleteEndedWorkRunsOf :exec
 DELETE FROM work_run
-WHERE workspace_id = $1 AND user_id = $2 AND pull_request_id = $3
+WHERE workspace_id = $1 AND user_id = $2 AND COALESCE(pull_request_id, repo_tag_id) = $3::uuid
   AND status IN ('stopped', 'failed')
 `
 
 type DeleteEndedWorkRunsOfParams struct {
-	WorkspaceID   pgtype.UUID `json:"workspace_id"`
-	UserID        pgtype.UUID `json:"user_id"`
-	PullRequestID pgtype.UUID `json:"pull_request_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	TargetID    pgtype.UUID `json:"target_id"`
 }
 
-// Opening again replaces the last result of the same pull request.
+// Opening again replaces the last result of the same pull request or release.
 func (q *Queries) DeleteEndedWorkRunsOf(ctx context.Context, arg DeleteEndedWorkRunsOfParams) error {
-	_, err := q.db.Exec(ctx, deleteEndedWorkRunsOf, arg.WorkspaceID, arg.UserID, arg.PullRequestID)
+	_, err := q.db.Exec(ctx, deleteEndedWorkRunsOf, arg.WorkspaceID, arg.UserID, arg.TargetID)
 	return err
 }
 
@@ -260,7 +263,7 @@ func (q *Queries) EndWorkRun(ctx context.Context, arg EndWorkRunParams) error {
 }
 
 const getWorkRun = `-- name: GetWorkRun :one
-SELECT workspace_id, id, user_id, pull_request_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, status, reason, detail, plan, url, picture, picture_at, expires_at, created_at, updated_at FROM work_run
+SELECT workspace_id, id, user_id, pull_request_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, status, reason, detail, plan, url, picture, picture_at, expires_at, created_at, updated_at, repo_tag_id FROM work_run
 WHERE workspace_id = $1 AND id = $2 AND user_id = $3
 `
 
@@ -294,6 +297,7 @@ func (q *Queries) GetWorkRun(ctx context.Context, arg GetWorkRunParams) (WorkRun
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RepoTagID,
 	)
 	return i, err
 }
@@ -363,14 +367,14 @@ func (q *Queries) GetWorkRunConsent(ctx context.Context, arg GetWorkRunConsentPa
 
 const listLiveWorkRunsOf = `-- name: ListLiveWorkRunsOf :many
 SELECT id, runtime_id FROM work_run
-WHERE workspace_id = $1 AND user_id = $2 AND pull_request_id = $3
+WHERE workspace_id = $1 AND user_id = $2 AND COALESCE(pull_request_id, repo_tag_id) = $3::uuid
   AND status NOT IN ('stopped', 'failed')
 `
 
 type ListLiveWorkRunsOfParams struct {
-	WorkspaceID   pgtype.UUID `json:"workspace_id"`
-	UserID        pgtype.UUID `json:"user_id"`
-	PullRequestID pgtype.UUID `json:"pull_request_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	TargetID    pgtype.UUID `json:"target_id"`
 }
 
 type ListLiveWorkRunsOfRow struct {
@@ -378,9 +382,9 @@ type ListLiveWorkRunsOfRow struct {
 	RuntimeID pgtype.UUID `json:"runtime_id"`
 }
 
-// What this person has open for one pull request.
+// What this person has open for one pull request or one release.
 func (q *Queries) ListLiveWorkRunsOf(ctx context.Context, arg ListLiveWorkRunsOfParams) ([]ListLiveWorkRunsOfRow, error) {
-	rows, err := q.db.Query(ctx, listLiveWorkRunsOf, arg.WorkspaceID, arg.UserID, arg.PullRequestID)
+	rows, err := q.db.Query(ctx, listLiveWorkRunsOf, arg.WorkspaceID, arg.UserID, arg.TargetID)
 	if err != nil {
 		return nil, err
 	}
@@ -458,28 +462,37 @@ const listWorkRuns = `-- name: ListWorkRuns :many
 
 WITH RECURSIVE inside(root_id, pull_request_id) AS (
     SELECT wr.pull_request_id, wr.pull_request_id FROM work_run wr
-    WHERE wr.workspace_id = $1 AND wr.user_id = $2
+    WHERE wr.workspace_id = $1 AND wr.user_id = $2 AND wr.pull_request_id IS NOT NULL
     UNION
     SELECT inside.root_id, src.pull_request_id FROM inside
     JOIN shared_pull_request s ON s.workspace_id = $1 AND s.pull_request_id = inside.pull_request_id
     JOIN shared_pull_request_source src ON src.workspace_id = s.workspace_id AND src.shared_id = s.id
 )
-SELECT r.id, r.pull_request_id, r.runtime_id, r.daemon_id, r.repo_url, r.branch, r.head_sha,
+SELECT r.id, r.pull_request_id, r.repo_tag_id, r.runtime_id, r.daemon_id, r.repo_url, r.branch, r.head_sha,
        r.status, r.reason, r.detail, r.plan, r.url, r.picture_at, r.expires_at, r.created_at, r.updated_at,
        COALESCE(rt.status = 'online', false)::bool AS computer_online,
        COALESCE(NULLIF(rt.custom_name, ''), NULLIF(rt.device_info, ''), rt.name, '')::text AS computer_name,
-       COALESCE(pr.head_sha <> r.head_sha, false)::bool AS outdated
+       COALESCE(COALESCE(pr.head_sha, tag.commit_sha) <> r.head_sha, false)::bool AS outdated
 FROM work_run r
 LEFT JOIN github_pull_request pr ON pr.id = r.pull_request_id AND pr.workspace_id = r.workspace_id
+LEFT JOIN work_repo_tag tag ON tag.id = r.repo_tag_id AND tag.workspace_id = r.workspace_id
 LEFT JOIN agent_runtime rt ON rt.id = r.runtime_id AND rt.workspace_id = r.workspace_id
 WHERE r.workspace_id = $1 AND r.user_id = $2
-  AND pr.id IS NOT NULL AND EXISTS (
+  AND (pr.id IS NOT NULL AND EXISTS (
     SELECT 1 FROM inside
     JOIN issue_pull_request ipr ON ipr.pull_request_id = inside.pull_request_id
     JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = r.workspace_id
     WHERE inside.root_id = r.pull_request_id AND (i.project_id IS NULL OR $3::uuid[] IS NULL
        OR NOT (i.project_id = ANY($3::uuid[])))
-  )
+  ) OR tag.id IS NOT NULL AND EXISTS (
+    -- Whoever can see one issue with work in the repository may know its tags.
+    SELECT 1 FROM github_pull_request own
+    JOIN issue_pull_request ipr ON ipr.pull_request_id = own.id
+    JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = r.workspace_id
+    WHERE own.workspace_id = r.workspace_id AND own.repo_owner = tag.repo_owner AND own.repo_name = tag.repo_name
+      AND (i.project_id IS NULL OR $3::uuid[] IS NULL
+       OR NOT (i.project_id = ANY($3::uuid[])))
+  ))
 ORDER BY r.created_at DESC
 LIMIT 100
 `
@@ -493,6 +506,7 @@ type ListWorkRunsParams struct {
 type ListWorkRunsRow struct {
 	ID             pgtype.UUID        `json:"id"`
 	PullRequestID  pgtype.UUID        `json:"pull_request_id"`
+	RepoTagID      pgtype.UUID        `json:"repo_tag_id"`
 	RuntimeID      pgtype.UUID        `json:"runtime_id"`
 	DaemonID       string             `json:"daemon_id"`
 	RepoUrl        string             `json:"repo_url"`
@@ -527,6 +541,7 @@ func (q *Queries) ListWorkRuns(ctx context.Context, arg ListWorkRunsParams) ([]L
 		if err := rows.Scan(
 			&i.ID,
 			&i.PullRequestID,
+			&i.RepoTagID,
 			&i.RuntimeID,
 			&i.DaemonID,
 			&i.RepoUrl,
@@ -558,7 +573,7 @@ func (q *Queries) ListWorkRuns(ctx context.Context, arg ListWorkRunsParams) ([]L
 const queueWorkRunStart = `-- name: QueueWorkRunStart :one
 UPDATE work_run SET status = 'starting', reason = 'queued', updated_at = now()
 WHERE workspace_id = $1 AND id = $2 AND status = 'ready'
-RETURNING workspace_id, id, user_id, pull_request_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, status, reason, detail, plan, url, picture, picture_at, expires_at, created_at, updated_at
+RETURNING workspace_id, id, user_id, pull_request_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, status, reason, detail, plan, url, picture, picture_at, expires_at, created_at, updated_at, repo_tag_id
 `
 
 type QueueWorkRunStartParams struct {
@@ -592,6 +607,7 @@ func (q *Queries) QueueWorkRunStart(ctx context.Context, arg QueueWorkRunStartPa
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RepoTagID,
 	)
 	return i, err
 }
@@ -609,7 +625,7 @@ UPDATE work_run SET
     updated_at = now()
 WHERE workspace_id = $8 AND id = $9 AND runtime_id = $10
   AND status NOT IN ('stopped', 'failed')
-RETURNING workspace_id, id, user_id, pull_request_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, status, reason, detail, plan, url, picture, picture_at, expires_at, created_at, updated_at
+RETURNING workspace_id, id, user_id, pull_request_id, runtime_id, daemon_id, repo_url, branch, head_sha, app_origin, status, reason, detail, plan, url, picture, picture_at, expires_at, created_at, updated_at, repo_tag_id
 `
 
 type ReportWorkRunParams struct {
@@ -663,6 +679,7 @@ func (q *Queries) ReportWorkRun(ctx context.Context, arg ReportWorkRunParams) (W
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RepoTagID,
 	)
 	return i, err
 }
