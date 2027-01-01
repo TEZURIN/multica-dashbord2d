@@ -1788,7 +1788,7 @@ func (c *Client) ListDaemonGitHubTags(ctx context.Context, workspaceID string) (
 // the ones that are new or changed in full.
 func (c *Client) SyncDaemonGitHubTags(ctx context.Context, workspaceID, owner, repo string, names []string, changed []GitHubTag) error {
 	return c.postJSON(ctx, fmt.Sprintf("/api/daemon/workspaces/%s/github/sync-tags", workspaceID), map[string]any{
-		"repo_owner": owner, "repo_name": repo, "names": names, "tags": changed,
+		"repo_owner": owner, "repo_name": repo, "names": names, "tags": changed, "contents_version": ghTagContentsVersion,
 	}, nil)
 }
 

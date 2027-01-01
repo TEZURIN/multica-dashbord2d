@@ -25,6 +25,11 @@ const (
 	maxDaemonTags       = 20
 	maxDaemonTagNumbers = 1000
 	maxDaemonTagName    = 100
+
+	// workTagContentsVersion is how a daemon has to read the contents of tags to
+	// be believed. Version 1, which does not say so, missed the pull requests
+	// that came in through a release branch.
+	workTagContentsVersion = 2
 )
 
 var commitSHARe = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
@@ -49,6 +54,8 @@ type daemonSyncGitHubTagsRequest struct {
 	RepoName  string            `json:"repo_name"`
 	Names     []string          `json:"names"`
 	Tags      []daemonGitHubTag `json:"tags"`
+
+	ContentsVersion int `json:"contents_version"`
 }
 
 // daemonTagScope answers the checks both tag routes share, which are those of
@@ -198,13 +205,14 @@ func workRepoTagParams(wsID pgtype.UUID, req daemonSyncGitHubTagsRequest) ([]db.
 			return nil, "invalid tag"
 		}
 		numbers := []int32{}
-		if tag.ContentsKnown {
+		known := tag.ContentsKnown && req.ContentsVersion >= workTagContentsVersion
+		if known {
 			numbers = append(numbers, tag.PullRequestNumbers...)
 		}
 		out = append(out, db.UpsertWorkRepoTagParams{
 			WorkspaceID: wsID, RepoOwner: req.RepoOwner, RepoName: req.RepoName, Name: tag.Name,
 			CommitSha: tag.CommitSHA, TaggedAt: pgtype.Timestamptz{Time: at, Valid: true}, Previous: tag.Previous,
-			ContentsKnown: tag.ContentsKnown, PullRequestNumbers: numbers,
+			ContentsKnown: known, PullRequestNumbers: numbers,
 		})
 	}
 	slices.SortFunc(out, func(a, b db.UpsertWorkRepoTagParams) int { return cmp.Compare(a.Name, b.Name) })

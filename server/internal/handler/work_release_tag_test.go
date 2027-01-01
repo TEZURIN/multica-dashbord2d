@@ -47,7 +47,7 @@ func workTag(name, previous string, at time.Time, known bool, numbers ...int) ma
 }
 
 func appTags(names []string, tags ...map[string]any) map[string]any {
-	return map[string]any{"repo_owner": "acme", "repo_name": "app", "names": names, "tags": tags}
+	return map[string]any{"repo_owner": "acme", "repo_name": "app", "names": names, "tags": tags, "contents_version": workTagContentsVersion}
 }
 
 func TestWorkTagsAreReleases(t *testing.T) {
@@ -94,6 +94,22 @@ func TestWorkTagsAreReleases(t *testing.T) {
 	f.syncTags(f.owner, appTags([]string{"v1.1"})).Want(http.StatusOK)
 	if left := f.releases(f.owner).Releases; len(left) != 1 || left[0].Name != "v1.1" {
 		t.Fatalf("after a deletion = %+v", left)
+	}
+}
+
+// A computer that was not updated yet misses what came in through a release
+// branch. What it says is unknown until an updated one has read it.
+func TestWorkTagContentsFromAnOlderDaemonAreUnknown(t *testing.T) {
+	f := newWorkFixture(t)
+	f.localPullRequest(f.owner, 1, time.Now().Add(-3*time.Hour))
+	report := appTags([]string{"v1.0"}, workTag("v1.0", "v0.9", time.Now().Add(-time.Hour), true, 1))
+	delete(report, "contents_version")
+	f.syncTags(f.owner, report).Want(http.StatusOK)
+	if got := f.releases(f.owner).Releases; len(got) != 1 || got[0].ContentsKnown || len(got[0].Items) != 0 {
+		t.Fatalf("releases = %+v", got)
+	}
+	if tags := f.daemonTags(f.owner)[0].Tags; len(tags) != 1 || tags[0].ContentsKnown {
+		t.Fatalf("an updated daemon would not read it again: %+v", tags)
 	}
 }
 
