@@ -40,8 +40,16 @@ export function MiniMap({ branch: { rows, links } }: { branch: Pick<CardBranch, 
   const at = new Map(
     rows.flatMap((row, y) => row.map(({ id }, x) => [id, { x: 8 + (x + (wide - row.length) / 2) * 20, y: 8 + y * 17 }] as const)),
   );
+  const [width, height] = [wide * 20 - 4, rows.length * 17 - 1];
   return (
-    <svg aria-hidden data-work-map="" className="h-12 max-w-20 shrink-0" viewBox={`0 0 ${wide * 20 - 4} ${rows.length * 17 - 1}`}>
+    <svg
+      aria-hidden
+      data-work-map=""
+      className="max-h-12 max-w-20 shrink-0"
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+    >
       {links.map(({ from, to }) => {
         const [a, b] = [at.get(from), at.get(to)];
         return a && b && <path key={`${from}:${to}`} d={`M${a.x} ${a.y}L${b.x} ${b.y}`} className="stroke-muted-foreground/50" strokeWidth={1.5} />;
