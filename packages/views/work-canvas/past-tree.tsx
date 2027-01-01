@@ -334,7 +334,7 @@ function FixDialog({ release, onCreated, onClose }: { release: WorkRelease; onCr
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t(($) => $.past.fix_title, { name: release.name })}</DialogTitle>
-          <DialogDescription>{t(($) => $.past.fix_about)}</DialogDescription>
+          <DialogDescription>{t(($) => $.past.fix_about, { name: release.name })}</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3"

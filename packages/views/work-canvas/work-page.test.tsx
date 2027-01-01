@@ -979,6 +979,7 @@ describe("a past release", () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Fix from here" }));
     const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("v1.2 itself stays as it is.");
     expect(dialog).toHaveTextContent("The agent starts right away.");
     expect(within(dialog).getByRole("button", { name: "Create and start" })).toBeDisabled();
     fireEvent.change(within(dialog).getByRole("textbox", { name: "What should be fixed?" }), { target: { value: "The title is cut off\nOn a phone" } });
