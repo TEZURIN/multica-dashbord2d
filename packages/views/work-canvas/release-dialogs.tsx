@@ -19,10 +19,13 @@ const MAX_NAME = 60;
 function ReleaseItems({
   items,
   hiddenCount,
+  otherNumbers = [],
   onTakeOut,
 }: {
   items: readonly WorkReleaseItem[];
   hiddenCount: number;
+  /** Pull requests no issue is linked to. */
+  otherNumbers?: readonly number[];
   onTakeOut: (item: WorkReleaseItem) => void;
 }) {
   const { t } = useT("work");
@@ -50,6 +53,11 @@ function ReleaseItems({
           </li>
         ))}
       </ul>
+      {otherNumbers.length > 0 && (
+        <p className="py-1.5 text-caption text-muted-foreground">
+          {t(($) => $.release.without_issue, { names: otherNumbers.map((number) => `#${number}`).join(", ") })}
+        </p>
+      )}
       {hiddenCount > 0 && (
         <p className="py-1.5 text-caption text-muted-foreground">{t(($) => $.release.hidden, { count: hiddenCount })}</p>
       )}
@@ -143,10 +151,15 @@ export function PastReleasesDialog({
 }) {
   const { t } = useT("work");
   const label = useReleaseLabel();
-  const [name, setName] = useState(releases[0]?.name);
-  const release = releases.find((one) => one.name === name) ?? releases[0];
+  const [id, setId] = useState(releases[0]?.id);
+  const release = releases.find((one) => one.id === id) ?? releases[0];
   if (!release) return null;
-  const items = releases.map((one) => ({ value: one.name, label: one.name }));
+  const repos = new Set(releases.map((one) => one.repo_name).filter(Boolean));
+  // Two repositories may well have a tag of the same name.
+  const items = releases.map((one) => ({
+    value: one.id,
+    label: repos.size > 1 && one.repo_name ? `${one.name} · ${one.repo_name}` : one.name,
+  }));
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg">
@@ -158,7 +171,7 @@ export function PastReleasesDialog({
           </DialogDescription>
         </DialogHeader>
         {releases.length > 1 && (
-          <Select items={items} value={release.name} onValueChange={(value) => value && setName(value)}>
+          <Select items={items} value={release.id} onValueChange={(value) => value && setId(value)}>
             <SelectTrigger size="sm" aria-label={t(($) => $.release.choose)} className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -171,7 +184,11 @@ export function PastReleasesDialog({
             </SelectContent>
           </Select>
         )}
-        <ReleaseItems items={release.items} hiddenCount={release.hidden_count} onTakeOut={onTakeOut} />
+        {release.contents_known ? (
+          <ReleaseItems items={release.items} hiddenCount={release.hidden_count} otherNumbers={release.other_numbers} onTakeOut={onTakeOut} />
+        ) : (
+          <p className="text-muted-foreground">{t(($) => $.release.contents_unknown)}</p>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -183,7 +200,9 @@ export function useReleaseLabel(): (release: WorkReleases["releases"][number]) =
   const locale = i18n.resolvedLanguage ?? i18n.language;
   return (release) => {
     const at = new Date(release.released_at);
-    const count = t(($) => $.release.count, { count: release.items.length + release.hidden_count });
+    const count = release.contents_known
+      ? t(($) => $.release.count, { count: release.items.length + release.hidden_count + release.other_numbers.length })
+      : t(($) => $.release.unknown);
     return Number.isNaN(at.getTime())
       ? count
       : `${at.toLocaleDateString(locale, { month: "short", day: "numeric" })} · ${count}`;

@@ -691,13 +691,21 @@ const WorkReleaseItemSchema = z.object({
 }).loose();
 
 const WorkReleaseSchema = z.object({
+  // A server before version tags sends none of these: all its releases are recorded ones.
+  id: z.string().optional().default(""),
+  source: z.enum(["recorded", "tag"]).catch("recorded"),
   name: z.string(),
+  commit_sha: z.string().optional().default(""),
+  repo_owner: z.string().optional().default(""),
+  repo_name: z.string().optional().default(""),
+  contents_known: z.boolean().optional().default(true),
+  other_numbers: lenientArray(z.number()),
   released_at: z.string().optional().default(""),
   released_by_id: z.string().optional().default(""),
   released_by_name: z.string().optional().default(""),
   items: lenientArray(WorkReleaseItemSchema),
   hidden_count: z.number().optional().default(0),
-}).loose();
+}).loose().transform((release) => ({ ...release, id: release.id || release.name }));
 
 export const WorkReleasesSchema = z.object({
   releases: lenientArray(WorkReleaseSchema),

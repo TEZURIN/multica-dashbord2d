@@ -106,6 +106,78 @@ FROM (
            unnest(sqlc.arg('providers')::text[]) AS provider
 ) AS items;
 
+-- name: ListWorkRepoTags :many
+-- Newest first.
+SELECT * FROM work_repo_tag
+WHERE workspace_id = $1
+ORDER BY tagged_at DESC, repo_owner, repo_name, name DESC;
+
+-- name: ListTaggedWork :many
+-- What Multica knows of the pull requests in the version tags, one row per tag,
+-- pull request and linked issue. One without an issue keeps its row.
+SELECT t.id AS tag_id, pr.id, pr.repo_owner, pr.repo_name,
+       pr.pr_number, pr.title, pr.html_url, pr.merged_at,
+       i.id AS issue_id, i.number AS issue_number, i.title AS issue_title,
+       i.project_id AS issue_project_id
+FROM work_repo_tag t
+JOIN github_pull_request pr ON pr.workspace_id = t.workspace_id
+    AND pr.repo_owner = t.repo_owner
+    AND pr.repo_name = t.repo_name
+    AND pr.pr_number = ANY(t.pull_request_numbers)
+LEFT JOIN issue_pull_request ipr ON ipr.pull_request_id = pr.id
+LEFT JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = t.workspace_id
+WHERE t.workspace_id = $1
+ORDER BY pr.merged_at DESC, pr.id, i.number;
+
+-- name: ListWorkRepoProjects :many
+-- The projects whose issues have pull requests in each repository with tags:
+-- whoever can see one of them may know the repository.
+SELECT DISTINCT pr.repo_owner, pr.repo_name, i.project_id
+FROM github_pull_request pr
+JOIN issue_pull_request ipr ON ipr.pull_request_id = pr.id
+JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = pr.workspace_id
+WHERE pr.workspace_id = $1
+  AND EXISTS (
+      SELECT 1 FROM work_repo_tag t
+      WHERE t.workspace_id = pr.workspace_id
+        AND t.repo_owner = pr.repo_owner
+        AND t.repo_name = pr.repo_name
+  );
+
+-- name: ListLocalGitHubReposForOwner :many
+-- The repositories without a GitHub App in which this member linked a pull
+-- request to an issue. Only their own computer reads the tags of those.
+SELECT DISTINCT pr.repo_owner, pr.repo_name
+FROM github_pull_request pr
+JOIN issue_pull_request ipr ON ipr.pull_request_id = pr.id
+WHERE pr.workspace_id = sqlc.arg('workspace_id')
+  AND pr.installation_id = 0
+  AND ipr.linked_by_id = sqlc.arg('owner_id')::uuid
+ORDER BY pr.repo_owner, pr.repo_name
+LIMIT sqlc.arg('max_rows');
+
+-- name: UpsertWorkRepoTag :execrows
+-- Takes the workspace write fence (see LockWorkspaceForDelete). Zero rows
+-- means the workspace is gone.
+INSERT INTO work_repo_tag (workspace_id, repo_owner, repo_name, name, commit_sha, tagged_at, previous, contents_known, pull_request_numbers)
+SELECT sqlc.arg('workspace_id')::uuid, sqlc.arg('repo_owner')::text, sqlc.arg('repo_name')::text, sqlc.arg('name')::text,
+       sqlc.arg('commit_sha')::text, sqlc.arg('tagged_at')::timestamptz, sqlc.arg('previous')::text,
+       sqlc.arg('contents_known')::boolean, sqlc.arg('pull_request_numbers')::integer[]
+WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = sqlc.arg('workspace_id')::uuid FOR KEY SHARE)
+ON CONFLICT (workspace_id, repo_owner, repo_name, name) DO UPDATE SET
+    commit_sha = EXCLUDED.commit_sha,
+    tagged_at = EXCLUDED.tagged_at,
+    previous = EXCLUDED.previous,
+    contents_known = EXCLUDED.contents_known,
+    pull_request_numbers = EXCLUDED.pull_request_numbers;
+
+-- name: DeleteWorkRepoTagsExcept :exec
+DELETE FROM work_repo_tag
+WHERE workspace_id = sqlc.arg('workspace_id')
+  AND repo_owner = sqlc.arg('repo_owner')
+  AND repo_name = sqlc.arg('repo_name')
+  AND NOT name = ANY(sqlc.arg('names')::text[]);
+
 -- =====================
 -- Work page: shared pull requests
 -- =====================

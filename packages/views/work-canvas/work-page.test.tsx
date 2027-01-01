@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@multica/core/api";
-import type { Agent, AgentTask, Issue, WorkMergePreview, WorkShared, WorkReleaseItem, WorkReleases } from "@multica/core/types";
+import type { Agent, AgentTask, Issue, WorkMergePreview, WorkShared, WorkRelease, WorkReleaseItem, WorkReleases } from "@multica/core/types";
 import { agentTaskSnapshotKeys } from "@multica/core/agents";
 import { useWorkTreeStore } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
@@ -681,6 +681,11 @@ describe("releases", () => {
     html_url: "https://github.com/acme/app/pull/7", merged_at: "2026-12-20T10:00:00Z",
     issues: [{ id: "i1", identifier: "MUL-1", title: "Task 1", project_id: "p-1" }],
   };
+  const release = (patch: Partial<WorkRelease> = {}): WorkRelease => ({
+    id: "1.0", source: "recorded", name: "1.0", commit_sha: "", repo_owner: "", repo_name: "", contents_known: true, other_numbers: [],
+    released_at: "2026-12-20T10:00:00Z", released_by_id: "me", released_by_name: "Ada Moss", items: [], hidden_count: 0,
+    ...patch,
+  });
   const releases = (patch: Partial<WorkReleases> = {}): WorkReleases => ({
     releases: [],
     next: { items: [item], hidden_count: 0, suggested_name: "1.0" },
@@ -729,7 +734,7 @@ describe("releases", () => {
 
   it("asks an agent to undo one change of a past release, in the project it came from", async () => {
     h.tree.releases = releases({
-      releases: [{ name: "1.0", released_at: "2026-12-20T10:00:00Z", released_by_id: "me", released_by_name: "Ada Moss", items: [item], hidden_count: 2 }],
+      releases: [release({ items: [item], hidden_count: 2 })],
       next: { items: [], hidden_count: 0, suggested_name: "1.1" },
     });
     await renderPage();
@@ -745,6 +750,26 @@ describe("releases", () => {
       project_id: "p-1",
       description: expect.stringContaining("Do not merge it"),
     });
+  });
+
+  it("shows version tags as releases, and an unknown one as unknown", async () => {
+    const tag = { source: "tag", released_by_id: "", released_by_name: "", repo_owner: "acme", repo_name: "app" } as const;
+    h.tree.releases = releases({
+      releases: [
+        release({ ...tag, id: "t-2", name: "v1.2", contents_known: false }),
+        release({ ...tag, id: "t-1", name: "v1.1", items: [item], other_numbers: [5, 6] }),
+      ],
+    });
+    await renderPage();
+    expect(last()).toHaveTextContent("v1.2");
+    expect(last()).toHaveTextContent("Contents unknown");
+    fireEvent.click(last());
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("What is in this release is not known");
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Choose a release" }));
+    await userEvent.click(await screen.findByRole("option", { name: "v1.1" }));
+    expect(dialog).toHaveTextContent("Pull requests: 3");
+    expect(dialog).toHaveTextContent("No issue in Multica: #5, #6");
   });
 
   it("takes a merged card back out before it is released", async () => {

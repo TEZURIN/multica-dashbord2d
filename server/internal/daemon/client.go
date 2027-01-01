@@ -1751,6 +1751,47 @@ func (c *Client) SyncDaemonGitHubPRs(ctx context.Context, workspaceID string, it
 	return nil
 }
 
+// GitHubTagRepo is a repository whose version tags this daemon keeps current,
+// with the tags the server already has.
+type GitHubTagRepo struct {
+	RepoOwner string      `json:"repo_owner"`
+	RepoName  string      `json:"repo_name"`
+	Tags      []GitHubTag `json:"tags"`
+}
+
+// GitHubTag is one version tag. PullRequestNumbers are the merged pull requests
+// since Previous, and mean nothing while ContentsKnown is false.
+type GitHubTag struct {
+	Name               string  `json:"name"`
+	CommitSHA          string  `json:"commit_sha"`
+	TaggedAt           string  `json:"tagged_at,omitempty"`
+	Previous           string  `json:"previous"`
+	ContentsKnown      bool    `json:"contents_known"`
+	PullRequestNumbers []int32 `json:"pull_request_numbers,omitempty"`
+}
+
+// ListDaemonGitHubTags returns the repositories to read tags of: none on a
+// server that does not keep them.
+func (c *Client) ListDaemonGitHubTags(ctx context.Context, workspaceID string) ([]GitHubTagRepo, error) {
+	var resp struct {
+		Repositories []GitHubTagRepo `json:"repositories"`
+	}
+	err := c.getJSON(ctx, fmt.Sprintf("/api/daemon/workspaces/%s/github/local-tags", workspaceID), &resp)
+	var reqErr *requestError
+	if errors.As(err, &reqErr) && (reqErr.StatusCode == http.StatusNotFound || reqErr.StatusCode == http.StatusMethodNotAllowed) {
+		return nil, nil
+	}
+	return resp.Repositories, err
+}
+
+// SyncDaemonGitHubTags reports all the tags a repository has now by name, and
+// the ones that are new or changed in full.
+func (c *Client) SyncDaemonGitHubTags(ctx context.Context, workspaceID, owner, repo string, names []string, changed []GitHubTag) error {
+	return c.postJSON(ctx, fmt.Sprintf("/api/daemon/workspaces/%s/github/sync-tags", workspaceID), map[string]any{
+		"repo_owner": owner, "repo_name": repo, "names": names, "tags": changed,
+	}, nil)
+}
+
 // RuntimeProfile mirrors the server's workspace custom runtime profile
 // (MUL-3284). runtime_type selects the compatibility target, while
 // protocol_family identifies its execution backend. command_name is the executable

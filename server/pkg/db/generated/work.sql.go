@@ -132,6 +132,31 @@ func (q *Queries) DeleteSharedPullRequest(ctx context.Context, arg DeleteSharedP
 	return err
 }
 
+const deleteWorkRepoTagsExcept = `-- name: DeleteWorkRepoTagsExcept :exec
+DELETE FROM work_repo_tag
+WHERE workspace_id = $1
+  AND repo_owner = $2
+  AND repo_name = $3
+  AND NOT name = ANY($4::text[])
+`
+
+type DeleteWorkRepoTagsExceptParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	RepoOwner   string      `json:"repo_owner"`
+	RepoName    string      `json:"repo_name"`
+	Names       []string    `json:"names"`
+}
+
+func (q *Queries) DeleteWorkRepoTagsExcept(ctx context.Context, arg DeleteWorkRepoTagsExceptParams) error {
+	_, err := q.db.Exec(ctx, deleteWorkRepoTagsExcept,
+		arg.WorkspaceID,
+		arg.RepoOwner,
+		arg.RepoName,
+		arg.Names,
+	)
+	return err
+}
+
 const getOpenSharedPullRequestOf = `-- name: GetOpenSharedPullRequestOf :one
 SELECT pr.pr_number
 FROM shared_pull_request_source src
@@ -190,6 +215,50 @@ func (q *Queries) GetWorkReleaseStart(ctx context.Context, workspaceID pgtype.UU
 	var collects_since pgtype.Timestamptz
 	err := row.Scan(&collects_since)
 	return collects_since, err
+}
+
+const listLocalGitHubReposForOwner = `-- name: ListLocalGitHubReposForOwner :many
+SELECT DISTINCT pr.repo_owner, pr.repo_name
+FROM github_pull_request pr
+JOIN issue_pull_request ipr ON ipr.pull_request_id = pr.id
+WHERE pr.workspace_id = $1
+  AND pr.installation_id = 0
+  AND ipr.linked_by_id = $2::uuid
+ORDER BY pr.repo_owner, pr.repo_name
+LIMIT $3
+`
+
+type ListLocalGitHubReposForOwnerParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	OwnerID     pgtype.UUID `json:"owner_id"`
+	MaxRows     int32       `json:"max_rows"`
+}
+
+type ListLocalGitHubReposForOwnerRow struct {
+	RepoOwner string `json:"repo_owner"`
+	RepoName  string `json:"repo_name"`
+}
+
+// The repositories without a GitHub App in which this member linked a pull
+// request to an issue. Only their own computer reads the tags of those.
+func (q *Queries) ListLocalGitHubReposForOwner(ctx context.Context, arg ListLocalGitHubReposForOwnerParams) ([]ListLocalGitHubReposForOwnerRow, error) {
+	rows, err := q.db.Query(ctx, listLocalGitHubReposForOwner, arg.WorkspaceID, arg.OwnerID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLocalGitHubReposForOwnerRow{}
+	for rows.Next() {
+		var i ListLocalGitHubReposForOwnerRow
+		if err := rows.Scan(&i.RepoOwner, &i.RepoName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listReleasedWork = `-- name: ListReleasedWork :many
@@ -379,6 +448,72 @@ func (q *Queries) ListSharedPullRequests(ctx context.Context, arg ListSharedPull
 			&i.PullRequestID,
 			&i.CreatedAt,
 			&i.BaseRef,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTaggedWork = `-- name: ListTaggedWork :many
+SELECT t.id AS tag_id, pr.id, pr.repo_owner, pr.repo_name,
+       pr.pr_number, pr.title, pr.html_url, pr.merged_at,
+       i.id AS issue_id, i.number AS issue_number, i.title AS issue_title,
+       i.project_id AS issue_project_id
+FROM work_repo_tag t
+JOIN github_pull_request pr ON pr.workspace_id = t.workspace_id
+    AND pr.repo_owner = t.repo_owner
+    AND pr.repo_name = t.repo_name
+    AND pr.pr_number = ANY(t.pull_request_numbers)
+LEFT JOIN issue_pull_request ipr ON ipr.pull_request_id = pr.id
+LEFT JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = t.workspace_id
+WHERE t.workspace_id = $1
+ORDER BY pr.merged_at DESC, pr.id, i.number
+`
+
+type ListTaggedWorkRow struct {
+	TagID          pgtype.UUID        `json:"tag_id"`
+	ID             pgtype.UUID        `json:"id"`
+	RepoOwner      string             `json:"repo_owner"`
+	RepoName       string             `json:"repo_name"`
+	PrNumber       int32              `json:"pr_number"`
+	Title          string             `json:"title"`
+	HtmlUrl        string             `json:"html_url"`
+	MergedAt       pgtype.Timestamptz `json:"merged_at"`
+	IssueID        pgtype.UUID        `json:"issue_id"`
+	IssueNumber    pgtype.Int4        `json:"issue_number"`
+	IssueTitle     pgtype.Text        `json:"issue_title"`
+	IssueProjectID pgtype.UUID        `json:"issue_project_id"`
+}
+
+// What Multica knows of the pull requests in the version tags, one row per tag,
+// pull request and linked issue. One without an issue keeps its row.
+func (q *Queries) ListTaggedWork(ctx context.Context, workspaceID pgtype.UUID) ([]ListTaggedWorkRow, error) {
+	rows, err := q.db.Query(ctx, listTaggedWork, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTaggedWorkRow{}
+	for rows.Next() {
+		var i ListTaggedWorkRow
+		if err := rows.Scan(
+			&i.TagID,
+			&i.ID,
+			&i.RepoOwner,
+			&i.RepoName,
+			&i.PrNumber,
+			&i.Title,
+			&i.HtmlUrl,
+			&i.MergedAt,
+			&i.IssueID,
+			&i.IssueNumber,
+			&i.IssueTitle,
+			&i.IssueProjectID,
 		); err != nil {
 			return nil, err
 		}
@@ -657,6 +792,86 @@ func (q *Queries) ListWorkReleases(ctx context.Context, arg ListWorkReleasesPara
 	return items, nil
 }
 
+const listWorkRepoProjects = `-- name: ListWorkRepoProjects :many
+SELECT DISTINCT pr.repo_owner, pr.repo_name, i.project_id
+FROM github_pull_request pr
+JOIN issue_pull_request ipr ON ipr.pull_request_id = pr.id
+JOIN issue i ON i.id = ipr.issue_id AND i.workspace_id = pr.workspace_id
+WHERE pr.workspace_id = $1
+  AND EXISTS (
+      SELECT 1 FROM work_repo_tag t
+      WHERE t.workspace_id = pr.workspace_id
+        AND t.repo_owner = pr.repo_owner
+        AND t.repo_name = pr.repo_name
+  )
+`
+
+type ListWorkRepoProjectsRow struct {
+	RepoOwner string      `json:"repo_owner"`
+	RepoName  string      `json:"repo_name"`
+	ProjectID pgtype.UUID `json:"project_id"`
+}
+
+// The projects whose issues have pull requests in each repository with tags:
+// whoever can see one of them may know the repository.
+func (q *Queries) ListWorkRepoProjects(ctx context.Context, workspaceID pgtype.UUID) ([]ListWorkRepoProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkRepoProjects, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkRepoProjectsRow{}
+	for rows.Next() {
+		var i ListWorkRepoProjectsRow
+		if err := rows.Scan(&i.RepoOwner, &i.RepoName, &i.ProjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkRepoTags = `-- name: ListWorkRepoTags :many
+SELECT workspace_id, repo_owner, repo_name, name, id, commit_sha, tagged_at, previous, contents_known, pull_request_numbers FROM work_repo_tag
+WHERE workspace_id = $1
+ORDER BY tagged_at DESC, repo_owner, repo_name, name DESC
+`
+
+// Newest first.
+func (q *Queries) ListWorkRepoTags(ctx context.Context, workspaceID pgtype.UUID) ([]WorkRepoTag, error) {
+	rows, err := q.db.Query(ctx, listWorkRepoTags, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkRepoTag{}
+	for rows.Next() {
+		var i WorkRepoTag
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.RepoOwner,
+			&i.RepoName,
+			&i.Name,
+			&i.ID,
+			&i.CommitSha,
+			&i.TaggedAt,
+			&i.Previous,
+			&i.ContentsKnown,
+			&i.PullRequestNumbers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseSharedPullRequestSources = `-- name: ReleaseSharedPullRequestSources :exec
 DELETE FROM shared_pull_request_source src
 USING shared_pull_request s
@@ -716,4 +931,50 @@ func (q *Queries) SetSharedPullRequestSourceHead(ctx context.Context, arg SetSha
 		arg.HeadSha,
 	)
 	return err
+}
+
+const upsertWorkRepoTag = `-- name: UpsertWorkRepoTag :execrows
+INSERT INTO work_repo_tag (workspace_id, repo_owner, repo_name, name, commit_sha, tagged_at, previous, contents_known, pull_request_numbers)
+SELECT $1::uuid, $2::text, $3::text, $4::text,
+       $5::text, $6::timestamptz, $7::text,
+       $8::boolean, $9::integer[]
+WHERE EXISTS (SELECT 1 FROM workspace WHERE workspace.id = $1::uuid FOR KEY SHARE)
+ON CONFLICT (workspace_id, repo_owner, repo_name, name) DO UPDATE SET
+    commit_sha = EXCLUDED.commit_sha,
+    tagged_at = EXCLUDED.tagged_at,
+    previous = EXCLUDED.previous,
+    contents_known = EXCLUDED.contents_known,
+    pull_request_numbers = EXCLUDED.pull_request_numbers
+`
+
+type UpsertWorkRepoTagParams struct {
+	WorkspaceID        pgtype.UUID        `json:"workspace_id"`
+	RepoOwner          string             `json:"repo_owner"`
+	RepoName           string             `json:"repo_name"`
+	Name               string             `json:"name"`
+	CommitSha          string             `json:"commit_sha"`
+	TaggedAt           pgtype.Timestamptz `json:"tagged_at"`
+	Previous           string             `json:"previous"`
+	ContentsKnown      bool               `json:"contents_known"`
+	PullRequestNumbers []int32            `json:"pull_request_numbers"`
+}
+
+// Takes the workspace write fence (see LockWorkspaceForDelete). Zero rows
+// means the workspace is gone.
+func (q *Queries) UpsertWorkRepoTag(ctx context.Context, arg UpsertWorkRepoTagParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upsertWorkRepoTag,
+		arg.WorkspaceID,
+		arg.RepoOwner,
+		arg.RepoName,
+		arg.Name,
+		arg.CommitSha,
+		arg.TaggedAt,
+		arg.Previous,
+		arg.ContentsKnown,
+		arg.PullRequestNumbers,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

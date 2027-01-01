@@ -157,6 +157,7 @@ func newWorkFixture(t *testing.T) *workFixture {
 			`DELETE FROM shared_pull_request WHERE workspace_id = $1`,
 			`DELETE FROM work_release_item WHERE workspace_id = $1`,
 			`DELETE FROM work_release WHERE workspace_id = $1`,
+			`DELETE FROM work_repo_tag WHERE workspace_id = $1`,
 			`DELETE FROM issue_pull_request WHERE pull_request_id IN (SELECT id FROM github_pull_request WHERE workspace_id = $1)`,
 			`DELETE FROM github_pull_request WHERE workspace_id = $1`,
 			`DELETE FROM github_installation WHERE workspace_id = $1`,

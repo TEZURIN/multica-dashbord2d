@@ -44,7 +44,10 @@
     "unclear": "Não está claro se o lançamento foi concluído. Veja a última versão antes de tentar de novo.",
     "done": "{{name}} foi lançada",
     "submit": "Lançar: {{count}}",
-    "close": "Fechar"
+    "close": "Fechar",
+    "unknown": "Conteúdo desconhecido",
+    "contents_unknown": "Não se sabe o que há nesta versão: não há uma tag de versão anterior na mesma linha ou há commits demais entre elas.",
+    "without_issue": "Sem tarefa no Multica: {{names}}"
   },
   "state": {
     "question": "Esperando resposta",
