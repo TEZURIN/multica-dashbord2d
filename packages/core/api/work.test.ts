@@ -22,7 +22,7 @@ describe("work releases", () => {
   });
 
   it("reads a version tag whose contents are unknown", async () => {
-    answer({ releases: [{ id: "t-1", source: "tag", name: "v1.1", commit_sha: "abc", contents_known: false, other_numbers: null }, { name: "v1.0", source: "branch" }] });
+    answer({ releases: [{ id: "t-1", source: "tag", name: "v1.1", commit_sha: "abc", contents_known: false, other_numbers: null }, { name: "v1.0", source: "branch" }], next: {} });
     expect((await client().listWorkReleases()).releases).toMatchObject([
       { id: "t-1", source: "tag", commit_sha: "abc", contents_known: false, other_numbers: [] },
       { source: "recorded" },
