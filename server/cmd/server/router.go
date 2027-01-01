@@ -1947,6 +1947,8 @@ func NewRouterWithOptions(pool *pgxpool.Pool, hub *realtime.Hub, bus *events.Bus
 		r.Post("/workspaces/{workspaceId}/github/repo-token", h.IssueDaemonGitHubRepoToken)
 		r.Post("/workspaces/{workspaceId}/github/sync-prs", h.SyncDaemonGitHubPRs)
 		r.Get("/workspaces/{workspaceId}/github/local-prs", h.ListDaemonLocalGitHubPRs)
+		r.Get("/workspaces/{workspaceId}/github/local-tags", h.ListDaemonGitHubTags)
+		r.Post("/workspaces/{workspaceId}/github/sync-tags", h.SyncDaemonGitHubTags)
 		r.Get("/issues/{issueId}/gc-check", h.GetIssueGCCheck)
 		r.Get("/chat-sessions/{sessionId}/gc-check", h.GetChatSessionGCCheck)
 		r.Get("/autopilot-runs/{runId}/gc-check", h.GetAutopilotRunGCCheck)

@@ -44,7 +44,10 @@
     "unclear": "Impossible de savoir si la publication a abouti. Consultez la dernière version avant de réessayer.",
     "done": "{{name}} est publiée",
     "submit": "Publier : {{count}}",
-    "close": "Fermer"
+    "close": "Fermer",
+    "unknown": "Contenu inconnu",
+    "contents_unknown": "Le contenu de cette version est inconnu : il n'y a pas d'étiquette de version antérieure sur la même ligne, ou trop de commits les séparent.",
+    "without_issue": "Sans tâche dans Multica : {{names}}"
   },
   "state": {
     "question": "Attend une réponse",

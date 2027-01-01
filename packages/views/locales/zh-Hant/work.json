@@ -44,7 +44,10 @@
     "unclear": "無法確認發布是否完成。請先查看上次發布，再決定是否重試。",
     "done": "{{name}} 已發布",
     "submit": "發布：{{count}} 個",
-    "close": "關閉"
+    "close": "關閉",
+    "unknown": "內容未知",
+    "contents_unknown": "不知道此發布包含什麼：同一條線上沒有更早的版本標籤，或者兩者之間的提交太多。",
+    "without_issue": "在 Multica 中沒有任務：{{names}}"
   },
   "state": {
     "question": "等待回答",

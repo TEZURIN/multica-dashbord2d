@@ -22,7 +22,18 @@ export interface WorkReleaseItem {
 }
 
 export interface WorkRelease {
+  id: string;
+  /** Recorded in Multica by a person, or a version tag of a repository. */
+  source: "recorded" | "tag";
   name: string;
+  /** Empty when Multica knows no commit for it. */
+  commit_sha: string;
+  repo_owner: string;
+  repo_name: string;
+  /** False when nobody could read what is in it: unknown, not empty. */
+  contents_known: boolean;
+  /** Its pull requests Multica knows only by number. */
+  other_numbers: number[];
   released_at: string;
   released_by_id: string;
   /** Empty once that person left the workspace. */

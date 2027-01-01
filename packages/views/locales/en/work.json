@@ -44,7 +44,10 @@
     "unclear": "It is not clear whether the release went through. Look at the last release before you try again.",
     "done": "{{name}} is released",
     "submit": "Release: {{count}}",
-    "close": "Close"
+    "close": "Close",
+    "unknown": "Contents unknown",
+    "contents_unknown": "What is in this release is not known: there is no earlier version tag in line with it, or too many commits lie between them.",
+    "without_issue": "No issue in Multica: {{names}}"
   },
   "state": {
     "question": "Waiting for an answer",

@@ -44,7 +44,10 @@
     "unclear": "No está claro si la publicación se completó. Mira la última versión antes de volver a intentarlo.",
     "done": "{{name}} está publicada",
     "submit": "Publicar: {{count}}",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "unknown": "Contenido desconocido",
+    "contents_unknown": "No se sabe qué contiene esta versión: no hay una etiqueta de versión anterior en la misma línea o hay demasiados commits entre ambas.",
+    "without_issue": "Sin tarea en Multica: {{names}}"
   },
   "state": {
     "question": "Espera una respuesta",

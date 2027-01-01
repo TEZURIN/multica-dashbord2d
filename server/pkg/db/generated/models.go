@@ -2892,6 +2892,19 @@ type WorkReleaseItem struct {
 	ReleaseName   string      `json:"release_name"`
 }
 
+type WorkRepoTag struct {
+	WorkspaceID        pgtype.UUID        `json:"workspace_id"`
+	RepoOwner          string             `json:"repo_owner"`
+	RepoName           string             `json:"repo_name"`
+	Name               string             `json:"name"`
+	ID                 pgtype.UUID        `json:"id"`
+	CommitSha          string             `json:"commit_sha"`
+	TaggedAt           pgtype.Timestamptz `json:"tagged_at"`
+	Previous           string             `json:"previous"`
+	ContentsKnown      bool               `json:"contents_known"`
+	PullRequestNumbers []int32            `json:"pull_request_numbers"`
+}
+
 type WorkRun struct {
 	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
 	ID            pgtype.UUID        `json:"id"`

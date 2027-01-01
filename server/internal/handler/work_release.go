@@ -57,12 +57,24 @@ type workReleaseContents struct {
 	HiddenCount int               `json:"hidden_count"`
 }
 
+// WorkReleaseResponse is a release a person recorded in Multica, or a version
+// tag of a repository. CommitSHA is empty when Multica does not know the commit
+// it stands for. OtherNumbers are its pull requests that no issue is linked to
+// and Multica knows nothing else about; while ContentsKnown is false, nothing
+// is known about what is in it at all.
 type WorkReleaseResponse struct {
 	workReleaseContents
-	Name           string `json:"name"`
-	ReleasedAt     string `json:"released_at"`
-	ReleasedByID   string `json:"released_by_id"`
-	ReleasedByName string `json:"released_by_name"`
+	ID             string  `json:"id"`
+	Source         string  `json:"source"` // recorded | tag
+	Name           string  `json:"name"`
+	ReleasedAt     string  `json:"released_at"`
+	ReleasedByID   string  `json:"released_by_id"`
+	ReleasedByName string  `json:"released_by_name"`
+	RepoOwner      string  `json:"repo_owner"`
+	RepoName       string  `json:"repo_name"`
+	CommitSHA      string  `json:"commit_sha"`
+	ContentsKnown  bool    `json:"contents_known"`
+	OtherNumbers   []int32 `json:"other_numbers"`
 }
 
 type WorkNextReleaseResponse struct {
@@ -158,8 +170,14 @@ func workReleaseStart(ctx context.Context, q *db.Queries, workspaceID pgtype.UUI
 	return since, err
 }
 
+// listUnreleasedWork is what the next release holds: merged, in no recorded
+// release, and not out with a version tag.
 func listUnreleasedWork(ctx context.Context, q *db.Queries, workspaceID pgtype.UUID, since pgtype.Timestamptz) ([]workReleaseRow, error) {
 	rows, err := q.ListUnreleasedWork(ctx, db.ListUnreleasedWorkParams{WorkspaceID: workspaceID, Since: since})
+	if err != nil {
+		return nil, err
+	}
+	tags, err := q.ListWorkRepoTags(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +192,7 @@ func listUnreleasedWork(ctx context.Context, q *db.Queries, workspaceID pgtype.U
 			IssueProjectID: r.IssueProjectID,
 		})
 	}
-	return out, nil
+	return withoutTagged(out, tags), nil
 }
 
 var lastNumberRe = regexp.MustCompile(`(\d+)(\D*)$`)
@@ -265,11 +283,27 @@ func (h *Handler) workReleases(ctx context.Context, member db.Member, hidden pro
 	for _, release := range releases {
 		resp.Releases = append(resp.Releases, WorkReleaseResponse{
 			workReleaseContents: workReleaseContentsFor(byRelease[release.Name], hidden, prefix),
+			ID:                  release.Name,
+			Source:              "recorded",
 			Name:                release.Name,
 			ReleasedAt:          timestampToString(release.ReleasedAt),
 			ReleasedByID:        uuidToString(release.ReleasedBy),
 			ReleasedByName:      release.ReleasedByName,
+			ContentsKnown:       true,
+			OtherNumbers:        []int32{},
 		})
+	}
+	tags, err := h.Queries.ListWorkRepoTags(ctx, wsID)
+	if err != nil {
+		return resp, err
+	}
+	tagged, err := h.workTagReleases(ctx, wsID, tags, hidden, prefix)
+	if err != nil {
+		return resp, err
+	}
+	resp.Releases = mergeWorkReleases(resp.Releases, tagged)
+	if len(resp.Releases) > workReleasesListed {
+		resp.Releases = resp.Releases[:workReleasesListed]
 	}
 
 	since, err := workReleaseStart(ctx, h.Queries, wsID)
@@ -285,8 +319,8 @@ func (h *Handler) workReleases(ctx context.Context, member db.Member, hidden pro
 		SuggestedName:       firstWorkRelease,
 		Since:               timestampToString(since),
 	}
-	if len(releases) > 0 {
-		resp.Next.SuggestedName = nextWorkReleaseName(releases[0].Name)
+	if len(resp.Releases) > 0 {
+		resp.Next.SuggestedName = nextWorkReleaseName(resp.Releases[0].Name)
 	}
 	return resp, nil
 }

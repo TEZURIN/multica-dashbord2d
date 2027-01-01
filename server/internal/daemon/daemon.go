@@ -2515,6 +2515,7 @@ func (d *Daemon) run(ctx context.Context, healthLn net.Listener) error {
 		d.branchRuns.close()
 	}()
 	go d.runLocalGHPRSyncLoop(ctx)
+	go d.runGitHubTagSyncLoop(ctx)
 
 	// Preflight succeeded and the background loops are up: the daemon has
 	// registered its runtimes and can now claim and run tasks. Flip /health

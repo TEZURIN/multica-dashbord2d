@@ -44,7 +44,10 @@
     "unclear": "无法确认发布是否完成。请先查看上次发布，再决定是否重试。",
     "done": "{{name}} 已发布",
     "submit": "发布：{{count}} 个",
-    "close": "关闭"
+    "close": "关闭",
+    "unknown": "内容未知",
+    "contents_unknown": "不知道此发布包含什么：同一条线上没有更早的版本标签，或者两者之间的提交太多。",
+    "without_issue": "在 Multica 中没有任务：{{names}}"
   },
   "state": {
     "question": "等待回答",

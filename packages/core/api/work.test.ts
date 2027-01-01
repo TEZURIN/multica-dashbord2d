@@ -14,9 +14,19 @@ describe("work releases", () => {
   it("fills what an older server leaves out and skips rows it cannot read", async () => {
     answer({ releases: [{ name: "1.0" }, { nope: true }], next: { items: [{ pull_request_id: "pr-1", number: 1 }, 5] } });
     const { releases, next, can_release } = await client().listWorkReleases();
-    expect(releases).toMatchObject([{ name: "1.0", items: [], hidden_count: 0 }]);
+    expect(releases).toMatchObject([
+      { id: "1.0", source: "recorded", name: "1.0", commit_sha: "", contents_known: true, other_numbers: [], items: [], hidden_count: 0 },
+    ]);
     expect(next.items).toMatchObject([{ number: 1, issues: [] }]);
     expect(can_release).toBe(false);
+  });
+
+  it("reads a version tag whose contents are unknown", async () => {
+    answer({ releases: [{ id: "t-1", source: "tag", name: "v1.1", commit_sha: "abc", contents_known: false, other_numbers: null }, { name: "v1.0", source: "branch" }], next: {} });
+    expect((await client().listWorkReleases()).releases).toMatchObject([
+      { id: "t-1", source: "tag", commit_sha: "abc", contents_known: false, other_numbers: [] },
+      { source: "recorded" },
+    ]);
   });
 
   it("offers no release on an answer it cannot read", async () => {
