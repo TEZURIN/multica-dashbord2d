@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/multica-ai/multica/server/internal/projectaccess"
 	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 	"github.com/multica-ai/multica/server/pkg/dbid"
@@ -96,8 +97,10 @@ type WorkRunPlan struct {
 }
 
 type WorkRun struct {
-	ID             string       `json:"id"`
+	ID string `json:"id"`
+	// PullRequestID or ReleaseID says what runs; the other one is empty.
 	PullRequestID  string       `json:"pull_request_id"`
+	ReleaseID      string       `json:"release_id"`
 	ComputerID     string       `json:"computer_id"`
 	ComputerName   string       `json:"computer_name"`
 	ComputerOnline bool         `json:"computer_online"`
@@ -224,7 +227,7 @@ func (h *Handler) ListWorkRuns(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	for _, row := range rows {
 		run := WorkRun{
-			ID: uuidToString(row.ID), PullRequestID: uuidToString(row.PullRequestID),
+			ID: uuidToString(row.ID), PullRequestID: uuidToString(row.PullRequestID), ReleaseID: uuidToString(row.RepoTagID),
 			ComputerID: row.DaemonID, ComputerName: row.ComputerName, ComputerOnline: row.ComputerOnline,
 			Branch: row.Branch, HeadSHA: row.HeadSha, Outdated: row.Outdated,
 			Status: row.Status, Reason: row.Reason, Detail: row.Detail, Plan: parseWorkRunPlan(row.Plan), URL: row.Url,
@@ -244,11 +247,71 @@ func (h *Handler) ListWorkRuns(w http.ResponseWriter, r *http.Request) {
 
 type openWorkRunRequest struct {
 	PullRequestID string `json:"pull_request_id"`
-	ComputerID    string `json:"computer_id"`
+	// ReleaseID asks for a release instead of a pull request.
+	ReleaseID  string `json:"release_id"`
+	ComputerID string `json:"computer_id"`
+}
+
+// workRunTarget is what a result shows: the branch of a pull request, or a
+// release as its version tag has it.
+type workRunTarget struct {
+	pullRequestID, repoTagID     pgtype.UUID
+	owner, repo, branch, headSHA string
+}
+
+func (t workRunTarget) id() pgtype.UUID {
+	if t.repoTagID.Valid {
+		return t.repoTagID
+	}
+	return t.pullRequestID
+}
+
+// workRunTarget finds what the caller asked to run. ok=false means the
+// response is written.
+func (h *Handler) workRunTarget(w http.ResponseWriter, r *http.Request, member db.Member, req openWorkRunRequest, hidden projectaccess.Hidden) (target workRunTarget, ok bool) {
+	ctx := r.Context()
+	if req.ReleaseID != "" {
+		id, ok := parseUUIDOrBadRequest(w, req.ReleaseID, "release_id")
+		if !ok {
+			return target, false
+		}
+		tag, found, err := h.visibleWorkRepoTag(ctx, member.WorkspaceID, id, hidden)
+		if err != nil {
+			h.workRunFailure(w, r, "load release", err)
+			return target, false
+		}
+		if !found {
+			writeErrorCode(w, http.StatusNotFound, "not_found", "release not found")
+			return target, false
+		}
+		return workRunTarget{repoTagID: tag.ID, owner: tag.RepoOwner, repo: tag.RepoName, branch: tag.Name, headSHA: tag.CommitSha}, true
+	}
+	id, ok := parseUUIDOrBadRequest(w, req.PullRequestID, "pull_request_id")
+	if !ok {
+		return target, false
+	}
+	pr, code, err := h.visibleWorkPullRequest(ctx, member.WorkspaceID, id, hidden)
+	if err != nil {
+		h.workRunFailure(w, r, "load pull request", err)
+		return target, false
+	}
+	if code != "" {
+		status := http.StatusConflict
+		if code == "not_found" {
+			status = http.StatusNotFound
+		}
+		writeErrorCode(w, status, code, "this pull request cannot be opened here")
+		return target, false
+	}
+	if pr.HeadSha == "" || pr.Branch.String == "" {
+		writeErrorCode(w, http.StatusConflict, "no_branch", "Multica does not know the branch of this pull request yet")
+		return target, false
+	}
+	return workRunTarget{pullRequestID: id, owner: pr.RepoOwner, repo: pr.RepoName, branch: pr.Branch.String, headSHA: pr.HeadSha}, true
 }
 
 // OpenWorkRun (POST /api/work/runs) asks one of the caller's computers to
-// prepare the branch of a pull request. It runs nothing unless the caller
+// prepare the branch of a pull request, or a release. It runs nothing unless the caller
 // agreed to the same commands on that computer before.
 func (h *Handler) OpenWorkRun(w http.ResponseWriter, r *http.Request) {
 	member, ok := h.workMember(w, r)
@@ -260,32 +323,15 @@ func (h *Handler) OpenWorkRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	prID, ok := parseUUIDOrBadRequest(w, req.PullRequestID, "pull_request_id")
-	if !ok {
-		return
-	}
 	hidden, ok := h.requestHiddenProjects(w, r, uuidToString(member.WorkspaceID))
 	if !ok {
 		return
 	}
+	target, ok := h.workRunTarget(w, r, member, req, hidden)
+	if !ok {
+		return
+	}
 	ctx := r.Context()
-	pr, code, err := h.visibleWorkPullRequest(ctx, member.WorkspaceID, prID, hidden)
-	if err != nil {
-		h.workRunFailure(w, r, "load pull request", err)
-		return
-	}
-	if code != "" {
-		status := http.StatusConflict
-		if code == "not_found" {
-			status = http.StatusNotFound
-		}
-		writeErrorCode(w, status, code, "this pull request cannot be opened here")
-		return
-	}
-	if pr.HeadSha == "" || pr.Branch.String == "" {
-		writeErrorCode(w, http.StatusConflict, "no_branch", "Multica does not know the branch of this pull request yet")
-		return
-	}
 	computers, err := h.workComputers(ctx, member)
 	if err != nil {
 		h.workRunFailure(w, r, "list computers", err)
@@ -313,7 +359,7 @@ func (h *Handler) OpenWorkRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	live, err := h.Queries.ListLiveWorkRunsOf(ctx, db.ListLiveWorkRunsOfParams{WorkspaceID: member.WorkspaceID, UserID: member.UserID, PullRequestID: prID})
+	live, err := h.Queries.ListLiveWorkRunsOf(ctx, db.ListLiveWorkRunsOfParams{WorkspaceID: member.WorkspaceID, UserID: member.UserID, TargetID: target.id()})
 	if err != nil {
 		h.workRunFailure(w, r, "list live runs", err)
 		return
@@ -324,15 +370,15 @@ func (h *Handler) OpenWorkRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := h.Queries.DeleteEndedWorkRunsOf(ctx, db.DeleteEndedWorkRunsOfParams{WorkspaceID: member.WorkspaceID, UserID: member.UserID, PullRequestID: prID}); err != nil {
+	if err := h.Queries.DeleteEndedWorkRunsOf(ctx, db.DeleteEndedWorkRunsOfParams{WorkspaceID: member.WorkspaceID, UserID: member.UserID, TargetID: target.id()}); err != nil {
 		h.workRunFailure(w, r, "clear ended runs", err)
 		return
 	}
 	run, err := h.Queries.CreateWorkRun(ctx, db.CreateWorkRunParams{
-		WorkspaceID: member.WorkspaceID, ID: dbid.NewV7(), UserID: member.UserID, PullRequestID: prID,
+		WorkspaceID: member.WorkspaceID, ID: dbid.NewV7(), UserID: member.UserID, PullRequestID: target.pullRequestID, RepoTagID: target.repoTagID,
 		RuntimeID: computer.runtime.ID, DaemonID: computer.ID,
-		RepoUrl: "https://github.com/" + url.PathEscape(pr.RepoOwner) + "/" + url.PathEscape(pr.RepoName),
-		Branch:  pr.Branch.String, HeadSha: pr.HeadSha, AppOrigin: workRunAppOrigin(r.Header.Get("Origin")),
+		RepoUrl: "https://github.com/" + url.PathEscape(target.owner) + "/" + url.PathEscape(target.repo),
+		Branch:  target.branch, HeadSha: target.headSHA, AppOrigin: workRunAppOrigin(r.Header.Get("Origin")),
 	})
 	if err == nil {
 		_, err = h.queueWorkRunCommand(ctx, run.WorkspaceID, run.ID, run.RuntimeID, "prepare", workRunPayload{
@@ -408,12 +454,19 @@ func (h *Handler) loadWorkRun(w http.ResponseWriter, r *http.Request) (db.WorkRu
 	if !ok {
 		return db.WorkRun{}, false
 	}
-	_, code, err := h.visibleWorkPullRequest(r.Context(), member.WorkspaceID, run.PullRequestID, hidden)
+	visible := false
+	if run.RepoTagID.Valid {
+		_, visible, err = h.visibleWorkRepoTag(r.Context(), member.WorkspaceID, run.RepoTagID, hidden)
+	} else {
+		var code string
+		_, code, err = h.visibleWorkPullRequest(r.Context(), member.WorkspaceID, run.PullRequestID, hidden)
+		visible = code == ""
+	}
 	if err != nil {
 		h.workRunFailure(w, r, "check project access", err)
 		return db.WorkRun{}, false
 	}
-	if code != "" {
+	if !visible {
 		writeError(w, http.StatusNotFound, "result not found")
 		return db.WorkRun{}, false
 	}

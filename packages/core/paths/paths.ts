@@ -108,6 +108,8 @@ function workspaceScoped(slug: string) {
     // The tree with one issue's conversation open, beside it or full screen.
     workIssue: (ref: IssueRouteRef, full = false) =>
       `${ws}/work?issue=${encode(ref)}${full ? "&view=full" : ""}`,
+    // The tree as it was when a release went out.
+    workRelease: (id: string) => `${ws}/work?release=${encode(id)}`,
     runtimes: () => `${ws}/runtimes`,
     runtimeDetail: (id: string) => `${ws}/runtimes/${encode(id)}`,
     runtimeSettings: (machineId: string, runtimeId: string) =>

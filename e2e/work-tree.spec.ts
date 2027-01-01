@@ -153,7 +153,16 @@ test("says why a pull request cannot be merged, and releases what is merged", as
   const last = page.locator("[data-work-release=last]");
   await expect(last).toContainText(name);
   await last.click();
-  await expect(dialog.getByRole("link", { name: new RegExp(`#${shipped.number}`) })).toBeVisible();
+  await expect(page).toHaveURL(/release=/);
+  await expect(page.getByRole("region", { name: `The past: how ${name} was made` })).toBeVisible();
+  const old = page.locator(`[data-work-card="${merged.id}"]`);
+  await expect(old).toBeVisible();
+  await expect(page.locator(`[data-work-card="${open.id}"]`)).toHaveCount(0);
+  await settled(old);
+  await old.getByRole("button", { name: merged.title, exact: true }).click();
+  await expect(page.getByRole("link", { name: new RegExp(`#${shipped.number}`) })).toBeVisible();
+  await page.getByRole("button", { name: "Back to now" }).click();
+  await expect(page.locator(`[data-work-card="${open.id}"]`)).toBeVisible();
 });
 
 test("combines by pulling a line, and shows a shared pull request", async ({ page }) => {

@@ -23,6 +23,15 @@ export interface CardBranch {
   urgent: WorkNode;
   /** Somewhere inside something waits for the viewer. */
   waits: boolean;
+  /** Only what went into one release, which may not be all of the task. */
+  past: boolean;
+}
+
+/** "Done 2 of 5", or for a release how many parts are in it. */
+function usePartsText(): (branch: Pick<CardBranch, "done" | "total" | "past">) => string[] {
+  const { t } = useT("work");
+  return ({ done, total, past }) =>
+    total === 0 ? [] : [past ? t(($) => $.past.parts, { count: total }) : t(($) => $.parts.done, { done, total })];
 }
 
 /** The parts of a card as dots, in the order they can be done. */
@@ -95,7 +104,8 @@ export const BigCard = memo(function BigCard({
 }) {
   const { t } = useT("work");
   const { issue } = node;
-  const { done, total, proposed, urgent, waits } = branch;
+  const partsText = usePartsText();
+  const { done, total, proposed, urgent, waits, past } = branch;
   return (
     <div
       ref={stage.ref("card", issue.id)}
@@ -125,11 +135,11 @@ export const BigCard = memo(function BigCard({
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <p className={cn("truncate", far ? "text-title" : "text-label text-muted-foreground")}>
               {[
-                ...(total > 0 ? [t(($) => $.parts.done, { done, total })] : []),
+                ...partsText(branch),
                 ...(proposed > 0 ? [t(($) => $.parts.proposed, { count: proposed })] : []),
               ].join(" · ")}
             </p>
-            {total > 0 && !far && (
+            {total > 0 && !far && !past && (
               <span aria-hidden className="h-1.25 overflow-hidden rounded-full bg-border">
                 <span className="block h-full bg-success" style={{ width: `${(100 * done) / total}%` }} />
               </span>
@@ -207,7 +217,7 @@ export function TaskFrame({
   far,
   closeUp,
   selected,
-  branch: { done, total },
+  branch,
   onClose,
   ...actions
 }: CardActionsProps & {
@@ -219,6 +229,7 @@ export function TaskFrame({
   onClose: () => void;
 }) {
   const { t } = useT("work");
+  const partsText = usePartsText();
   const { node, handlers } = actions;
   const { issue, state } = node;
   const pullRequests = openPullRequests(node);
@@ -236,7 +247,7 @@ export function TaskFrame({
     >
       <div className={cn("flex h-6 shrink-0 items-center gap-1 pr-28 text-caption text-muted-foreground", far && "text-label")}>
         <span className="truncate tabular-nums">
-          {[issue.identifier, ...(total > 0 ? [t(($) => $.parts.done, { done, total })] : [])].join(" · ")}
+          {[issue.identifier, ...partsText(branch)].join(" · ")}
         </span>
         <CardActors node={node} />
       </div>

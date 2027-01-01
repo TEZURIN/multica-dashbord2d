@@ -250,13 +250,9 @@ func withoutTagged(rows []workReleaseRow, tags []db.WorkRepoTag) []workReleaseRo
 	})
 }
 
-// workTagReleases turns the version tags into releases as one viewer sees
-// them, newest first. A tag of a repository none of whose issues they can see
-// is left out.
-func (h *Handler) workTagReleases(ctx context.Context, wsID pgtype.UUID, tags []db.WorkRepoTag, hidden projectaccess.Hidden, prefix string) ([]WorkReleaseResponse, error) {
-	if len(tags) == 0 {
-		return nil, nil
-	}
+// visibleWorkRepos are the repositories with tags that the viewer may know:
+// they can see an issue with work in them.
+func (h *Handler) visibleWorkRepos(ctx context.Context, wsID pgtype.UUID, hidden projectaccess.Hidden) (map[workRepoKey]bool, error) {
 	projects, err := h.Queries.ListWorkRepoProjects(ctx, wsID)
 	if err != nil {
 		return nil, err
@@ -266,6 +262,35 @@ func (h *Handler) workTagReleases(ctx context.Context, wsID pgtype.UUID, tags []
 		if hidden.CanSeeProject(row.ProjectID) {
 			visible[workRepoKey{row.RepoOwner, row.RepoName}] = true
 		}
+	}
+	return visible, nil
+}
+
+// visibleWorkRepoTag finds a version tag by its id, which is also the id of its
+// release. A tag the viewer may not know is not found.
+func (h *Handler) visibleWorkRepoTag(ctx context.Context, wsID, id pgtype.UUID, hidden projectaccess.Hidden) (tag db.WorkRepoTag, found bool, err error) {
+	tags, err := h.Queries.ListWorkRepoTags(ctx, wsID)
+	if err != nil {
+		return tag, false, err
+	}
+	at := slices.IndexFunc(tags, func(tag db.WorkRepoTag) bool { return tag.ID == id })
+	if at < 0 {
+		return tag, false, nil
+	}
+	visible, err := h.visibleWorkRepos(ctx, wsID, hidden)
+	return tags[at], visible[workRepoKey{tags[at].RepoOwner, tags[at].RepoName}], err
+}
+
+// workTagReleases turns the version tags into releases as one viewer sees
+// them, newest first. A tag of a repository none of whose issues they can see
+// is left out.
+func (h *Handler) workTagReleases(ctx context.Context, wsID pgtype.UUID, tags []db.WorkRepoTag, hidden projectaccess.Hidden, prefix string) ([]WorkReleaseResponse, error) {
+	if len(tags) == 0 {
+		return nil, nil
+	}
+	visible, err := h.visibleWorkRepos(ctx, wsID, hidden)
+	if err != nil {
+		return nil, err
 	}
 	work, err := h.Queries.ListTaggedWork(ctx, wsID)
 	if err != nil {

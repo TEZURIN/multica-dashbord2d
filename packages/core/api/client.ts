@@ -7420,10 +7420,10 @@ export class ApiClient {
     return parseWithFallback<WorkRuns>(raw, WorkRunsSchema, { runs: [], computers: [] }, { endpoint: "GET /api/work/runs" });
   }
 
-  async prepareWorkRun(pullRequestId: string, computerId: string) {
+  async prepareWorkRun(target: { pull_request_id: string } | { release_id: string }, computerId: string) {
     await this.fetch<unknown>("/api/work/runs", {
       method: "POST",
-      body: JSON.stringify({ pull_request_id: pullRequestId, computer_id: computerId }),
+      body: JSON.stringify({ ...target, computer_id: computerId }),
     });
   }
 

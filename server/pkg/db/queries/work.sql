@@ -144,6 +144,14 @@ WHERE pr.workspace_id = $1
         AND t.repo_name = pr.repo_name
   );
 
+-- name: ListWorkIssuePlaces :many
+-- Where issues stand among others: their stage, and the issue they are a part of.
+SELECT i.id, i.stage, p.id AS parent_id, p.number AS parent_number, p.title AS parent_title,
+       p.project_id AS parent_project_id
+FROM issue i
+LEFT JOIN issue p ON p.id = i.parent_issue_id AND p.workspace_id = i.workspace_id
+WHERE i.workspace_id = sqlc.arg('workspace_id') AND i.id = ANY(sqlc.arg('ids')::uuid[]);
+
 -- name: ListLocalGitHubReposForOwner :many
 -- The repositories without a GitHub App in which this member linked a pull
 -- request to an issue. Only their own computer reads the tags of those.

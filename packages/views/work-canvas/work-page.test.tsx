@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
   return {
     nav,
     tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0 },
-    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn() },
+    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -808,11 +808,6 @@ describe("releases", () => {
     html_url: "https://github.com/acme/app/pull/7", merged_at: "2026-12-20T10:00:00Z",
     issues: [{ id: "i1", identifier: "MUL-1", title: "Task 1", project_id: "p-1" }],
   };
-  const release = (patch: Partial<WorkRelease> = {}): WorkRelease => ({
-    id: "1.0", source: "recorded", name: "1.0", commit_sha: "", repo_owner: "", repo_name: "", contents_known: true, other_numbers: [],
-    released_at: "2026-12-20T10:00:00Z", released_by_id: "me", released_by_name: "Ada Moss", items: [], hidden_count: 0,
-    ...patch,
-  });
   const releases = (patch: Partial<WorkReleases> = {}): WorkReleases => ({
     releases: [],
     next: { items: [item], hidden_count: 0, suggested_name: "1.0" },
@@ -827,7 +822,10 @@ describe("releases", () => {
     h.api.createWorkRelease.mockResolvedValue(undefined);
     await renderPage();
     expect(last()).toHaveTextContent("Nothing released yet");
-    expect(last()).toBeDisabled();
+    fireEvent.click(last());
+    expect(await screen.findByRole("dialog")).toHaveTextContent("a computer where gh is signed in");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(next()).toHaveTextContent("Merged: 1");
 
     fireEvent.click(next());
@@ -859,15 +857,10 @@ describe("releases", () => {
     expect(within(dialog).getByRole("link", { name: "#7 Change 7" })).toBeVisible();
   });
 
-  it("asks an agent to undo one change of a past release, in the project it came from", async () => {
-    h.tree.releases = releases({
-      releases: [release({ items: [item], hidden_count: 2 })],
-      next: { items: [], hidden_count: 0, suggested_name: "1.1" },
-    });
+  it("asks an agent to undo one change, in the project it came from", async () => {
+    h.tree.releases = releases();
     await renderPage();
-    expect(last()).toHaveTextContent("Pull requests: 3");
-    expect(next()).toBeDisabled();
-    fireEvent.click(last());
+    fireEvent.click(next());
     fireEvent.click(await screen.findByRole("button", { name: "Take out #7" }));
     fireEvent.click(await screen.findByRole("button", { name: "Prepare the undo" }));
     await waitFor(() => expect(h.create).toHaveBeenCalled());
@@ -879,26 +872,6 @@ describe("releases", () => {
     });
   });
 
-  it("shows version tags as releases, and an unknown one as unknown", async () => {
-    const tag = { source: "tag", released_by_id: "", released_by_name: "", repo_owner: "acme", repo_name: "app" } as const;
-    h.tree.releases = releases({
-      releases: [
-        release({ ...tag, id: "t-2", name: "v1.2", contents_known: false }),
-        release({ ...tag, id: "t-1", name: "v1.1", items: [item], other_numbers: [5, 6] }),
-      ],
-    });
-    await renderPage();
-    expect(last()).toHaveTextContent("v1.2");
-    expect(last()).toHaveTextContent("Contents unknown");
-    fireEvent.click(last());
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("What is in this release is not known");
-    await userEvent.click(within(dialog).getByRole("combobox", { name: "Choose a release" }));
-    await userEvent.click(await screen.findByRole("option", { name: "v1.1" }));
-    expect(dialog).toHaveTextContent("Pull requests: 3");
-    expect(dialog).toHaveTextContent("No issue in Multica: #5, #6");
-  });
-
   it("takes a merged card back out before it is released", async () => {
     h.tree.nodes = [node(1, { state: { kind: "merged", tone: "ok" }, inNext: [item], pullRequests: [summary(7, 1, "merged")] })];
     h.tree.releases = releases();
@@ -906,6 +879,127 @@ describe("releases", () => {
     fireEvent.click(within(card(1)).getByRole("button", { name: "Take out" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Take #7 back out?");
     expect(h.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("a past release", () => {
+  const part = (number: number): WorkReleaseItem => ({
+    pull_request_id: `pr-${number}`, provider: "github", repo_owner: "acme", repo_name: "app", number, title: `Change ${number}`,
+    html_url: `https://github.com/acme/app/pull/${number}`, merged_at: "2026-12-20T10:00:00Z",
+    issues: [{
+      id: `old-${number}`, identifier: `MUL-${number}`, title: `Old part ${number}`, project_id: "p-1", stage: number - 30,
+      parent: { id: "old-30", identifier: "MUL-30", title: "Old big task", project_id: "p-1" },
+    }],
+  });
+  const tag = (name: string, patch: Partial<WorkRelease> = {}): WorkRelease => ({
+    id: `t-${name}`, source: "tag", name, commit_sha: "c".repeat(40), repo_owner: "acme", repo_name: "app", contents_known: true, other_numbers: [],
+    released_at: "2026-12-20T10:00:00Z", released_by_id: "", released_by_name: "", items: [], hidden_count: 0, ...patch,
+  });
+  const end = (which: "last" | "next") => document.querySelector<HTMLButtonElement>(`[data-work-release=${which}]`)!;
+  const strip = () => screen.queryByRole("region", { name: /^The past/ });
+  beforeEach(() => {
+    const releases: WorkReleases = {
+      releases: [tag("v1.2", { items: [part(31), part(32)], other_numbers: [5, 6] }), tag("v1.1", { contents_known: false })],
+      next: { items: [], hidden_count: 0, suggested_name: "v1.3" },
+      can_release: true,
+    };
+    h.tree.releases = releases;
+  });
+
+  it("leads back through the releases and forward again, and the keyboard goes along", async () => {
+    await renderPage();
+    expect(end("last")).toHaveTextContent("v1.2");
+    fireEvent.click(end("last"));
+    expect(h.nav.path).toBe("/acme/work?release=t-v1.2");
+    expect(strip()).toHaveTextContent("View only. Current work does not change.");
+    expect(end("next")).toHaveTextContent("Release v1.2");
+    await waitFor(() => expect(end("next")).toHaveFocus());
+
+    fireEvent.click(end("last"));
+    expect(h.nav.path).toBe("/acme/work?release=t-v1.1");
+    expect(screen.getByText(/What is in this release is not known/)).toBeInTheDocument();
+    expect(end("last")).toBeDisabled();
+    fireEvent.click(end("next"));
+    expect(h.nav.path).toBe("/acme/work?release=t-v1.2");
+    await waitFor(() => expect(end("last")).toHaveFocus());
+    fireEvent.click(end("next"));
+    expect(h.nav.path).toBe("/acme/work");
+    expect(strip()).toBeNull();
+    expect(title(1)).toBeInTheDocument();
+  });
+
+  it("switches releases above the tree", async () => {
+    await renderPage();
+    const switcher = screen.getByRole("group", { name: "Tree up to release:" });
+    expect(within(switcher).getAllByRole("button").map((button) => button.textContent)).toEqual(["v1.1", "v1.2", "Now"]);
+    fireEvent.click(within(switcher).getByRole("button", { name: "v1.2" }));
+    expect(within(switcher).getByRole("button", { name: "v1.2" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Back to now" }));
+    expect(h.nav.path).toBe("/acme/work");
+  });
+
+  it("shows what went in, in place, and offers nothing that changes it", async () => {
+    h.nav.path = "/acme/work?release=t-v1.2";
+    useWorkTreeStore.setState({ offsets: { "old-30": { x: 500, y: 0 } } });
+    await renderPage();
+    expect(screen.getByText("No issue in Multica: #5, #6")).toBeInTheDocument();
+    const big = document.querySelector<HTMLElement>('[data-work-card="old-30"]')!;
+    expect(big).toHaveTextContent("Parts in this release: 2");
+    fireEvent.pointerDown(big, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(big, { pointerId: 1, clientX: 180, clientY: 130 });
+    fireEvent.pointerUp(big, { pointerId: 1, clientX: 180, clientY: 130 });
+    expect(useWorkTreeStore.getState().offsets).toEqual({ "old-30": { x: 500, y: 0 } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Old big task" }), { detail: 0 });
+    fireEvent.click(await screen.findByRole("button", { name: "Old part 31" }), { detail: 0 });
+    const panel = await screen.findByRole("region", { name: "Old part 31" });
+    expect(within(panel).getByRole("link", { name: "#31 Change 31" })).toBeVisible();
+    expect(within(panel).getByRole("link", { name: "Open the chat" })).toHaveAttribute("href", "/acme/work?issue=MUL-31");
+    expect(document.querySelector("[data-work-port]")).toBeNull();
+    for (const name of ["Merge", "Take out", "Split", "Stop"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(detail()).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Old part 31" })).toBeNull();
+  });
+
+  it("runs the release itself on the viewer's computer, through the same window", async () => {
+    h.nav.path = "/acme/work?release=t-v1.2";
+    h.api.listWorkRuns.mockResolvedValue({ computers: [{ id: "c-1", name: "Studio", state: "ready" }], runs: [] });
+    h.api.prepareWorkRun.mockResolvedValue(undefined);
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Open this version" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Release v1.2");
+    fireEvent.click(await within(dialog).findByRole("button", { name: /Studio/ }));
+    await waitFor(() => expect(h.api.prepareWorkRun).toHaveBeenCalledExactlyOnceWith({ release_id: "t-v1.2" }, "c-1"));
+  });
+
+  it("starts a fix from the release only after a confirmed description", async () => {
+    h.nav.path = "/acme/work?release=t-v1.2";
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Fix from here" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("v1.2 itself stays as it is.");
+    expect(dialog).toHaveTextContent("The agent starts right away.");
+    expect(within(dialog).getByRole("button", { name: "Create and start" })).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "What should be fixed?" }), { target: { value: "The title is cut off\nOn a phone" } });
+    expect(h.create).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create and start" }));
+    await waitFor(() => expect(h.create).toHaveBeenCalledOnce());
+    expect(h.create.mock.calls[0]![0]).toMatchObject({
+      title: "The title is cut off", status: "todo", assignee_id: "agent-1", project_id: "p-1",
+      description: expect.stringContaining(`release v1.2 of acme/app, commit ${"c".repeat(40)}`),
+    });
+    await waitFor(() => expect(h.nav.path).toBe("/acme/work"));
+  });
+
+  it("neither runs nor starts from a release whose commit is not known", async () => {
+    (h.tree.releases as WorkReleases).releases[0]!.commit_sha = "";
+    h.nav.path = "/acme/work?release=t-v1.2";
+    await renderPage();
+    expect(strip()).toHaveTextContent("No version tag is known");
+    expect(screen.getByRole("button", { name: "Open this version" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Fix from here" })).toBeDisabled();
   });
 });
 

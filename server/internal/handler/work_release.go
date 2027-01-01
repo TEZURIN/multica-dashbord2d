@@ -34,6 +34,10 @@ type WorkIssueRef struct {
 	Identifier string  `json:"identifier"`
 	Title      string  `json:"title"`
 	ProjectID  *string `json:"project_id"`
+	// Only in a release: its stage, and the issue it is a part of when the
+	// viewer can see that one.
+	Stage  *int32        `json:"stage,omitempty"`
+	Parent *WorkIssueRef `json:"parent,omitempty"`
 }
 
 // WorkReleaseItem is one merged pull request in a release.
@@ -305,6 +309,9 @@ func (h *Handler) workReleases(ctx context.Context, member db.Member, hidden pro
 	if len(resp.Releases) > workReleasesListed {
 		resp.Releases = resp.Releases[:workReleasesListed]
 	}
+	if err := h.placeReleasedIssues(ctx, wsID, resp.Releases, hidden, prefix); err != nil {
+		return resp, err
+	}
 
 	since, err := workReleaseStart(ctx, h.Queries, wsID)
 	if err != nil {
@@ -323,6 +330,47 @@ func (h *Handler) workReleases(ctx context.Context, member db.Member, hidden pro
 		resp.Next.SuggestedName = nextWorkReleaseName(resp.Releases[0].Name)
 	}
 	return resp, nil
+}
+
+// placeReleasedIssues adds the stage and the parent of every issue in the
+// releases, so that a past tree can show big tasks as one card.
+func (h *Handler) placeReleasedIssues(ctx context.Context, wsID pgtype.UUID, releases []WorkReleaseResponse, hidden projectaccess.Hidden, prefix string) error {
+	issues := map[string][]*WorkIssueRef{}
+	ids := []pgtype.UUID{}
+	for _, release := range releases {
+		for i := range release.Items {
+			for j := range release.Items[i].Issues {
+				issue := &release.Items[i].Issues[j]
+				if issues[issue.ID] == nil {
+					ids = append(ids, parseUUID(issue.ID))
+				}
+				issues[issue.ID] = append(issues[issue.ID], issue)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	places, err := h.Queries.ListWorkIssuePlaces(ctx, db.ListWorkIssuePlacesParams{WorkspaceID: wsID, Ids: ids})
+	if err != nil {
+		return err
+	}
+	for _, place := range places {
+		for _, issue := range issues[uuidToString(place.ID)] {
+			if place.Stage.Valid {
+				issue.Stage = &place.Stage.Int32
+			}
+			if place.ParentID.Valid && hidden.CanSeeProject(place.ParentProjectID) {
+				issue.Parent = &WorkIssueRef{
+					ID:         uuidToString(place.ParentID),
+					Identifier: prefix + "-" + strconv.Itoa(int(place.ParentNumber.Int32)),
+					Title:      place.ParentTitle.String,
+					ProjectID:  uuidToPtr(place.ParentProjectID),
+				}
+			}
+		}
+	}
+	return nil
 }
 
 type createWorkReleaseRequest struct {

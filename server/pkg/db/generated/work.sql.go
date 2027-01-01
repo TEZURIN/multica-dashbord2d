@@ -695,6 +695,56 @@ func (q *Queries) ListWorkClashCandidates(ctx context.Context, workspaceID pgtyp
 	return items, nil
 }
 
+const listWorkIssuePlaces = `-- name: ListWorkIssuePlaces :many
+SELECT i.id, i.stage, p.id AS parent_id, p.number AS parent_number, p.title AS parent_title,
+       p.project_id AS parent_project_id
+FROM issue i
+LEFT JOIN issue p ON p.id = i.parent_issue_id AND p.workspace_id = i.workspace_id
+WHERE i.workspace_id = $1 AND i.id = ANY($2::uuid[])
+`
+
+type ListWorkIssuePlacesParams struct {
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	Ids         []pgtype.UUID `json:"ids"`
+}
+
+type ListWorkIssuePlacesRow struct {
+	ID              pgtype.UUID `json:"id"`
+	Stage           pgtype.Int4 `json:"stage"`
+	ParentID        pgtype.UUID `json:"parent_id"`
+	ParentNumber    pgtype.Int4 `json:"parent_number"`
+	ParentTitle     pgtype.Text `json:"parent_title"`
+	ParentProjectID pgtype.UUID `json:"parent_project_id"`
+}
+
+// Where issues stand among others: their stage, and the issue they are a part of.
+func (q *Queries) ListWorkIssuePlaces(ctx context.Context, arg ListWorkIssuePlacesParams) ([]ListWorkIssuePlacesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkIssuePlaces, arg.WorkspaceID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkIssuePlacesRow{}
+	for rows.Next() {
+		var i ListWorkIssuePlacesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Stage,
+			&i.ParentID,
+			&i.ParentNumber,
+			&i.ParentTitle,
+			&i.ParentProjectID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkPullRequestIssueIDs = `-- name: ListWorkPullRequestIssueIDs :many
 WITH RECURSIVE inside(pull_request_id) AS (
     SELECT $1::uuid

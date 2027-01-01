@@ -19,6 +19,7 @@ describe("spaceForPath", () => {
     [ws.myIssues(), "work"],
     [ws.work(), "work"],
     [ws.workIssue("MUL-1" as IssueRouteRef, true), "work"],
+    [ws.workRelease("t-1"), "work"],
     [ws.issues(), "work"],
     [ws.issueDetail("MUL-1" as IssueRouteRef), "work"],
     [ws.projectDetail("p-1"), "work"],

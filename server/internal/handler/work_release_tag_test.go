@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/multica-ai/multica/server/internal/testutil"
+	"github.com/multica-ai/multica/server/pkg/protocol"
 )
 
 // localPullRequest is a pull request without a GitHub App, linked by userID.
@@ -106,6 +107,54 @@ func TestWorkTagAddsTheCommitToARecordedRelease(t *testing.T) {
 	if len(releases) != 1 || releases[0].Name != "1.0" || releases[0].Source != "recorded" || releases[0].CommitSHA == "" || releases[0].ReleasedByName != "Work Owner" {
 		t.Fatalf("releases = %+v", releases)
 	}
+}
+
+func TestReleasedIssuesSayWhatTheyArePartOf(t *testing.T) {
+	f := newWorkFixture(t)
+	_, partID := f.localPullRequest(f.owner, 1, time.Now().Add(-3*time.Hour))
+	parentID := dbfx.Issue(t, "Big task", testutil.Cols{"workspace_id": f.workspaceID, "creator_id": f.owner})
+	dbfx.Exec(t, `UPDATE issue SET parent_issue_id = $1, stage = 2 WHERE id = $2`, parentID, partID)
+	f.syncTags(f.owner, appTags([]string{"v1.0"}, workTag("v1.0", "v0.9", time.Now().Add(-time.Hour), true, 1))).Want(http.StatusOK)
+
+	issue := f.releases(f.owner).Releases[0].Items[0].Issues[0]
+	if issue.ID != partID || issue.Stage == nil || *issue.Stage != 2 || issue.Parent == nil || issue.Parent.ID != parentID || issue.Parent.Title != "Big task" {
+		t.Fatalf("issue = %+v", issue)
+	}
+}
+
+func TestOpenReleaseOnOwnComputer(t *testing.T) {
+	f := newWorkFixture(t)
+	f.localPullRequest(f.owner, 1, time.Now().Add(-3*time.Hour))
+	colleague := f.user("Colleague", "member")
+	runtimeID := f.computer(f.owner, "pc", "online", protocol.DaemonCapabilityBranchRunV1)
+	f.syncTags(f.owner, appTags([]string{"v1.0"}, workTag("v1.0", "", time.Now().Add(-time.Hour), false))).Want(http.StatusOK)
+	releaseID := f.releases(f.owner).Releases[0].ID
+	open := func(userID, id string) *testutil.Response {
+		return testutil.Call(t, testHandler.OpenWorkRun,
+			f.request(userID, "POST", "/api/work/runs", map[string]string{"release_id": id, "computer_id": "pc"}))
+	}
+
+	open(f.owner, runtimeID).Want(http.StatusNotFound)
+	open(colleague, releaseID).Want(http.StatusNotFound)
+	open(f.owner, releaseID).Want(http.StatusAccepted)
+	open(f.owner, releaseID).Want(http.StatusAccepted)
+	runs := f.runs(f.owner).Runs
+	if len(runs) != 1 {
+		t.Fatalf("opening twice left %+v", runs)
+	}
+	if run := runs[0]; run.ReleaseID != releaseID || run.PullRequestID != "" || run.Branch != "v1.0" || run.Outdated {
+		t.Fatalf("run = %+v", run)
+	}
+	if got := f.runs(colleague).Runs; len(got) != 0 {
+		t.Fatalf("a colleague sees %+v", got)
+	}
+	prepare := f.claim(f.owner, runtimeID)["prepare"]
+	if prepare.Commit != strings.Repeat("a", 39)+"0" || prepare.RepoURL != "https://github.com/acme/app" {
+		t.Fatalf("prepare = %+v", prepare)
+	}
+	// It is the owner's to stop like any other result.
+	req := withURLParam(f.request(f.owner, "POST", "/", nil), "workRunId", runs[0].ID)
+	testutil.Call(t, testHandler.StopWorkRun, req).Want(http.StatusOK)
 }
 
 func TestWorkTagsAreGuarded(t *testing.T) {

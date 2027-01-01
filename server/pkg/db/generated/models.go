@@ -2926,6 +2926,7 @@ type WorkRun struct {
 	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	RepoTagID     pgtype.UUID        `json:"repo_tag_id"`
 }
 
 type WorkRunCommand struct {
