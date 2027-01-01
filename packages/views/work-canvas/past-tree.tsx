@@ -87,7 +87,7 @@ export function ReleaseSwitcher({
     </Button>
   );
   return (
-    <div role="group" aria-label={t(($) => $.past.switcher)} className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
+    <div role="group" aria-label={t(($) => $.past.switcher)} className="flex min-w-0 items-center gap-2">
       <span aria-hidden className="shrink-0 text-label text-muted-foreground max-sm:hidden">
         {t(($) => $.past.switcher)}
       </span>

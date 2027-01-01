@@ -12,6 +12,7 @@ import { isImeComposing } from "@multica/core/utils";
 import {
   MAX_SHARED_SOURCES,
   TREE_ZOOM_STEP,
+  doneCards,
   mergeFirst,
   planCombine,
   resolveContainers,
@@ -28,7 +29,7 @@ import { Input } from "@multica/ui/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@multica/ui/components/ui/select";
 import { Spinner } from "@multica/ui/components/ui/spinner";
 import { useIsCompact } from "@multica/ui/hooks/use-mobile";
-import { FolderKanban, Inbox, ListTodo, Minus, Plus, Scan, type IconComponent } from "@multica/ui/icons";
+import { EyeOff, FolderKanban, Inbox, ListTodo, Minus, Plus, Scan, type IconComponent } from "@multica/ui/icons";
 import { useSuppressChatFab } from "../chat/floating-chat-visibility";
 import { useT } from "../i18n";
 import { PageHeader } from "../layout/page-header";
@@ -41,12 +42,13 @@ import { NextReleaseDialog, NoReleasesDialog, TakeOutDialog } from "./release-di
 import { CombineDialog, SplitSharedDialog, TakePartDialog, canLeaveShared, useSharedProblem } from "./shared-dialogs";
 import { SplitWorkDialog, useDecideProposals } from "./split-work";
 import { TreeStage } from "./tree-stage";
-import { openPullRequests, treeInputs, useWorkTree, type SharedNode, type WorkNode } from "./use-work-tree";
+import { isDone, openPullRequests, treeInputs, useWorkTree, type SharedNode, type WorkNode } from "./use-work-tree";
 import { CLOSE_UP_LIMIT, WorkCanvas, type PullEnd } from "./work-canvas";
 import { WorkReplay } from "./work-replay";
 import { WorkChat, useEscape } from "./work-chat";
 
 const ANYONE = "anyone";
+const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
 /** The one dialog over the tree. */
 type WorkDialog =
@@ -97,6 +99,19 @@ function WorkTreePage() {
   const { nodes, shared, clashes, unchecked, sharedOf, releases, total, hidden, isLoading, isError, retry } = useWorkTree(closeUp, seen);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.issue.id, node])), [nodes]);
   const sharedById = useMemo(() => new Map(shared.map((node) => [node.shared.id, node])), [shared]);
+
+  const hideDone = useWorkTreeStore((s) => s.hideDone);
+  const setHideDone = useWorkTreeStore((s) => s.setHideDone);
+  const hiddenIds = useMemo(
+    () =>
+      hideDone
+        ? doneCards(treeInputs(nodes, shared), (id) => {
+            const node = byId.get(id);
+            return node ? isDone(node) : sharedById.get(id)?.state.kind === "merged";
+          })
+        : NONE_HIDDEN,
+    [hideDone, nodes, shared, byId, sharedById],
+  );
 
   // ---- The open task, from the URL.
   const ref = navigation.searchParams.get("issue") ?? "";
@@ -168,10 +183,10 @@ function WorkTreePage() {
   const shownFor = useRef<string | null>(null);
   useEffect(() => {
     if (!openId) shownFor.current = null;
-    if (!openId || shownFor.current === openId || !byId.has(openId)) return;
+    if (!openId || shownFor.current === openId || !byId.has(openId) || hiddenIds.has(openId)) return;
     shownFor.current = openId;
     show(openId);
-  }, [openId, byId, show]);
+  }, [openId, byId, hiddenIds, show]);
 
   // New tasks are not on the tree until the server lists them.
   const [arriving, setArriving] = useState<string | null>(null);
@@ -213,7 +228,7 @@ function WorkTreePage() {
   }, [nodes, getActorName, t]);
   const lastFound = useRef<string | null>(null);
   const findNext = () => {
-    const found = nodes.filter(matches);
+    const found = nodes.filter((node) => !hiddenIds.has(node.issue.id) && matches(node));
     const at = found.findIndex((node) => node.issue.id === lastFound.current);
     const next = found[(at + 1) % found.length];
     if (!needle || !next) return;
@@ -452,6 +467,7 @@ function WorkTreePage() {
         <WorkCanvas
           nodes={nodes}
           shared={shared}
+          hiddenIds={hiddenIds}
           clashes={clashes}
           nameOf={nameOf}
           onClash={askClash}
@@ -503,7 +519,7 @@ function WorkTreePage() {
           )}
         </WorkCanvas>
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
-          {nodes.length === 0 && <Note>{t(($) => $.page.empty)}</Note>}
+          {nodes.every((node) => hiddenIds.has(node.issue.id)) && <Note>{t(($) => $.page.empty)}</Note>}
           {hidden > 0 && <Note>{t(($) => $.page.partial, { shown: total - hidden, total })}</Note>}
           {unchecked > 0 && <Note>{t(($) => $.clash.unchecked, { count: unchecked })}</Note>}
           <CommandBar onCreated={onCreated} />
@@ -513,6 +529,21 @@ function WorkTreePage() {
   }
 
   const shownStage = past ? pastStage : stage;
+  const switchesRelease = !!releases && releases.releases.length > 0;
+  const hideDoneSwitch = (
+    <Button
+      size="sm"
+      variant={hideDone ? "brandSubtle" : "ghost"}
+      aria-pressed={hideDone}
+      aria-label={t(($) => $.toolbar.hide_done)}
+      title={t(($) => $.toolbar.hide_done)}
+      onClick={() => setHideDone(!hideDone)}
+      className="shrink-0"
+    >
+      <EyeOff />
+      <span className={compact && !switchesRelease ? undefined : compact ? "max-sm:hidden" : "max-xl:hidden"}>{t(($) => $.toolbar.hide_done)}</span>
+    </Button>
+  );
   return (
     <div ref={pageRef} className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <div className="flex min-h-0 flex-1 flex-col" inert={!!ref && full && !!openIssue}>
@@ -546,6 +577,7 @@ function WorkTreePage() {
                   ))}
                 </SelectContent>
               </Select>
+              {!compact && hideDoneSwitch}
             </>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -568,7 +600,13 @@ function WorkTreePage() {
             <ToolbarLink icon={ListTodo} label={t(($) => $.toolbar.all_issues)} href={p.issues()} className="max-md:hidden" />
           </div>
         </PageHeader>
-        {releases && releases.releases.length > 0 && <ReleaseSwitcher releases={releases.releases} current={shownPast} onGo={goTo} />}
+        {/* The toolbar of a phone has no room for the switch. */}
+        {(switchesRelease || (compact && !past)) && (
+          <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5">
+            {switchesRelease && <ReleaseSwitcher releases={releases.releases} current={shownPast} onGo={goTo} />}
+            {compact && !past && <div className="ml-auto flex shrink-0">{hideDoneSwitch}</div>}
+          </div>
+        )}
         {past && releases ? (
           <PastTree
             key={past.id}

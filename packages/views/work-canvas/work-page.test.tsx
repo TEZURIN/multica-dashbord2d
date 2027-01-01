@@ -204,7 +204,7 @@ beforeEach(() => {
   h.comment.mockReset();
   h.update.mockReset();
   h.create.mockImplementation(async (data: { title: string }) => issue(90, { title: data.title }));
-  useWorkTreeStore.setState({ offsets: {}, agentId: null, seenByUser: {} });
+  useWorkTreeStore.setState({ offsets: {}, agentId: null, hideDone: false, seenByUser: {} });
   // A canvas large enough to show the small test tree at full size.
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1200);
   vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(1000);
@@ -321,6 +321,78 @@ describe("the tree", () => {
     expect(screen.getByText("Releases are not loaded")).toBeInTheDocument();
     expect(screen.getByText("Merged: 1")).toBeInTheDocument();
     expect(screen.getByText("Showing the newest 1 of 13 open issues")).toBeInTheDocument();
+  });
+});
+
+describe("hiding completed tasks", () => {
+  const done = { finished: true, state: { kind: "done", tone: "ok" } } as const;
+  const toggle = () => screen.getByRole("button", { name: "Hide completed" });
+
+  it("shows everything until it is switched on, and remembers the choice", async () => {
+    h.tree.nodes = [node(1), node(2, done), node(3, { state: { kind: "merged", tone: "ok" } })];
+    const { unmount } = await renderPage();
+    for (const number of [1, 2, 3]) expect(card(number)).toBeVisible();
+    expect(toggle()).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(card(1)).toBeVisible();
+    expect(card(2)).toBeNull();
+    expect(card(3)).toBeNull();
+    // It is still waiting to go out.
+    expect(screen.getByText("Merged: 1")).toBeInTheDocument();
+
+    unmount();
+    await renderPage();
+    expect(card(2)).toBeNull();
+    fireEvent.click(toggle());
+    expect(card(2)).toBeVisible();
+  });
+
+  it("hides completed parts on every level and keeps what unfinished ones are inside", async () => {
+    h.tree.nodes = [
+      node(1, done),
+      node(2, done, { parent_issue_id: "i1" }),
+      node(3, {}, { parent_issue_id: "i2" }),
+      node(4, done, { parent_issue_id: "i2" }),
+      node(5, done, { parent_issue_id: "i1" }),
+      node(6, done),
+      node(7, done, { parent_issue_id: "i6" }),
+    ];
+    useWorkTreeStore.setState({ hideDone: true });
+    await renderPage();
+    for (const number of [4, 5, 6, 7]) expect(card(number)).toBeNull();
+    expect(card(1)).toHaveTextContent("Done 2 of 2");
+    await openInPlace(title(1), 2);
+    expect(card(2)).toHaveTextContent("Done 1 of 2");
+    expect(card(3)).toHaveAttribute("inert");
+  });
+
+  it("still says how far a task is when all its parts are hidden", async () => {
+    h.tree.nodes = [node(1), node(2, done, { parent_issue_id: "i1" })];
+    useWorkTreeStore.setState({ hideDone: true });
+    await renderPage();
+    expect(card(2)).toBeNull();
+    expect(card(1)).toHaveTextContent("Done 1 of 1");
+    // Nothing is left to open in place, so a click leads to the task.
+    fireEvent.click(title(1), { detail: 0 });
+    expect(h.nav.path).toBe("/acme/work?issue=MUL-1");
+  });
+
+  it("opens a hidden task by its link without bringing its card back", async () => {
+    h.tree.nodes = [node(1), node(2, done)];
+    useWorkTreeStore.setState({ hideDone: true });
+    h.nav.path = "/acme/work?issue=MUL-2";
+    await renderPage();
+    expect(detail()).toHaveAttribute("data-issue", "i2");
+    expect(card(2)).toBeNull();
+  });
+
+  it("says that nothing is open when everything left is hidden", async () => {
+    h.tree.nodes = [node(2, done)];
+    useWorkTreeStore.setState({ hideDone: true });
+    await renderPage();
+    expect(screen.getByText("No open issues. Write below what needs doing.")).toBeInTheDocument();
   });
 });
 

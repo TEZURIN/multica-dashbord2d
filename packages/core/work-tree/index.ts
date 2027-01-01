@@ -11,5 +11,6 @@ export * from "./proposals";
 export * from "./review";
 export * from "./parts";
 export * from "./steps";
+export * from "./hide-done";
 export { useWorkTreeStore } from "./store";
 export * from "./replay";

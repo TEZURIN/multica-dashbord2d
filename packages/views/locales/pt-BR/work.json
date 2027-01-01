@@ -12,6 +12,7 @@
     "search": "Buscar uma tarefa",
     "filter_agent": "Filtrar por agente",
     "all_agents": "Todos os agentes",
+    "hide_done": "Ocultar concluídas",
     "zoom_in": "Aproximar",
     "zoom_out": "Afastar",
     "fit": "Árvore inteira",
