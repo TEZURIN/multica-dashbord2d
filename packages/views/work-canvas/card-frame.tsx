@@ -3,9 +3,10 @@ import type { WorkCardTone } from "@multica/core/work-tree";
 import { Button } from "@multica/ui/components/ui/button";
 import { cn } from "@multica/ui/lib/utils";
 import { useT } from "../i18n";
+import { AutoSign, isAutoGoing } from "./auto";
 import { ReviewLine, SharedReview, isBusy, isReviewed } from "./role-actions";
 import { RunResult } from "./run-result";
-import { SharedActions, useInsideText } from "./shared-card";
+import { SharedActions, useInsideText, useSharedStateLabel } from "./shared-card";
 import type { TreeStage } from "./tree-stage";
 import { openPullRequests, type SharedNode, type WorkNode } from "./use-work-tree";
 import { CardActions, CardActors, CardState, CardTitle, PullPort, TONE_COLOR, lineColor, type CardActionsProps } from "./work-card";
@@ -128,6 +129,7 @@ export const BigCard = memo(function BigCard({
         {!far && (
           <div className="flex h-6 shrink-0 items-center gap-1 text-caption text-muted-foreground">
             <span className="min-w-0 flex-1 truncate tabular-nums">{issue.identifier}</span>
+            <AutoSign node={node} />
             <CardActors node={node} />
           </div>
         )}
@@ -250,6 +252,7 @@ export function TaskFrame({
         <span className="truncate tabular-nums">
           {[issue.identifier, ...partsText(branch)].join(" · ")}
         </span>
+        <AutoSign node={node} />
         <CardActors node={node} />
       </div>
       <CardTitle id={issue.id} title={issue.title} far={far} lines={1} onFocus={handlers.onFocus} />
@@ -259,7 +262,7 @@ export function TaskFrame({
           {pullRequests.length > 0 && <RunResult parent={issue} prs={pullRequests} far={far} brief />}
           <CardActions {...actions} hasParts />
           {isReviewed(node) && (
-            <ReviewLine issue={issue} pullRequests={pullRequests} review={node.review} busy={isBusy(node)} className="shrink-0" />
+            <ReviewLine issue={issue} pullRequests={pullRequests} review={node.review} busy={isBusy(node) || isAutoGoing(node)} className="shrink-0" />
           )}
         </div>
       )}
@@ -290,6 +293,7 @@ export function SharedFrame({
   updating: boolean;
 }) {
   const { t } = useT("work");
+  const sharedLabel = useSharedStateLabel();
   const insideText = useInsideText();
   const { shared, state, inside } = node;
   const { number } = shared.pull_request;
@@ -315,7 +319,7 @@ export function SharedFrame({
       <CardTitle id={shared.id} title={title} far={far} lines={1} onFocus={onFocus} />
       <div className="flex min-w-0 items-center gap-1.5 text-label">
         <span aria-hidden className="size-2 shrink-0 rounded-full bg-(--work-tone)" />
-        <span className="truncate">{t(($) => $.shared.state[state.kind])}</span>
+        <span className="truncate">{sharedLabel(state.kind)}</span>
       </div>
       {!far && (
         <div className="flex w-fit max-w-full gap-1.5 overflow-x-auto">

@@ -15,7 +15,17 @@ import type {
   TimelineEntry,
 } from "../types";
 
+/** What keeps work from being ready although GitHub would merge it. */
+export type WorkReviewStateKind =
+  /** The review of the newest commits found something to fix. */
+  | "fix_first"
+  /** There are commits newer than the review. */
+  | "review_outdated"
+  /** Nobody and nothing ran the tests on these commits. */
+  | "tests_unchecked";
+
 export type WorkCardStateKind =
+  | WorkReviewStateKind
   /** An agent asked something nobody has answered. */
   | "question"
   /** The last run failed, and nothing is running since. */
@@ -43,7 +53,14 @@ export type WorkCardStateKind =
 
 export type WorkCardTone = "line" | "ask" | "bad" | "ok" | "muted";
 
+export const REVIEW_TONES: Record<WorkReviewStateKind, WorkCardTone> = {
+  fix_first: "bad",
+  review_outdated: "ask",
+  tests_unchecked: "ask",
+};
+
 const TONES: Record<WorkCardStateKind, WorkCardTone> = {
+  ...REVIEW_TONES,
   question: "ask",
   held: "ask",
   run_failed: "bad",
@@ -184,6 +201,9 @@ const NEEDS_A_PERSON: ReadonlySet<WorkCardStateKind> = new Set([
   "held",
   "run_failed",
   "checks_failed",
+  "fix_first",
+  "review_outdated",
+  "tests_unchecked",
   "ready_to_merge",
   "ready_for_review",
 ]);

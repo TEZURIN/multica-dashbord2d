@@ -119,7 +119,7 @@ On the agent's detail page you can keep adjusting:
 | Setting | What it does |
 |---|---|
 | **Concurrency limit** | How many runs the agent can run at the same time. The default is 6; runs beyond the cap keep queuing. |
-| **Role on the Work page** | None by default. A **Developer** is who **Start work** on a card of the Work page assigns the issue to; a **Reviewer** is who **Review** asks to review its pull requests. The reviewer only reports: it does not approve or merge. |
+| **Role on the Work page** | None by default. A **Developer** is who **Start work** on a card of the Work page assigns the issue to; a **Reviewer** is who **Review** asks to review its pull requests. The reviewer only reports: it does not approve or merge. **Without a person** on a card lets the two take turns until the pull request is ready for you to merge, with limits on fixes and runs. The same switch can cover a whole project: each of its issues then goes on once a person starts it. |
 | **Environment variables** | Inject variables when the AI coding tool starts. |
 | **Custom arguments** | Appended item by item to the AI coding tool's CLI arguments. |
 | **MCP** | Configure MCP servers for AI coding tools that support them: add one just for this agent, or pick from the workspace's shared MCP servers. |

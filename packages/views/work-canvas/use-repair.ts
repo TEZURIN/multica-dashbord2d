@@ -46,7 +46,7 @@ export interface Repair {
 }
 
 /** The way on from a broken line, or null when the line is whole. */
-export function useRepair({ issue, state, agentIds, failedChecks }: WorkNode): Repair | null {
+export function useRepair({ issue, state, agentIds, failedChecks, auto }: WorkNode): Repair | null {
   const { t } = useT("work");
   const { t: tIssues } = useT("issues");
   const retry = useRetryIssueRun(issue.id);
@@ -77,6 +77,15 @@ export function useRepair({ issue, state, agentIds, failedChecks }: WorkNode): R
           checks ? t(($) => $.card.repair_checks_named, { checks }) : t(($) => $.card.repair_checks_request),
         );
       },
+    };
+  }
+  // Without a person the findings go back by themselves.
+  if (state.kind === "fix_first" && agentId && (!auto || auto.step === "person")) {
+    return {
+      kind: "ask",
+      label: t(($) => $.card.repair_review),
+      isPending,
+      act: () => void ask(agentId, t(($) => $.card.repair_review_request)),
     };
   }
   return state.tone === "bad" ? { kind: "open", label: t(($) => $.card.repair_open), isPending: false } : null;

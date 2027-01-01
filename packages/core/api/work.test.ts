@@ -94,6 +94,22 @@ describe("clashes", () => {
   });
 });
 
+describe("without a person", () => {
+  it("does not take an answer it cannot read for nothing going on", async () => {
+    answer({ issues: [{ issue_id: "a", root_issue_id: "a", step: "new step" }, { step: "develop" }], run_limit: 6 });
+    expect(await client().listWorkAuto()).toMatchObject({
+      issues: [{ issue_id: "a", step: "new step", reason: "", fix_rounds: 0, runs: 0 }],
+      run_limit: 6,
+      tasks_at_once: 0,
+      projects: null,
+    });
+    answer({ issues: [], projects: [{ project_id: "p" }, { enabled_by: "me" }] });
+    expect(await client().listWorkAuto()).toMatchObject({ projects: [{ project_id: "p", out_issue_ids: [] }] });
+    answer("<html>");
+    expect(await client().listWorkAuto()).toBeNull();
+  });
+});
+
 describe("workUntouched", () => {
   it("is sure only when the server said so", () => {
     expect(workUntouched(new ApiError("x", 403, "Forbidden"))).toBe(true);

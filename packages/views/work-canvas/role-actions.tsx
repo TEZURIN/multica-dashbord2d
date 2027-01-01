@@ -23,7 +23,7 @@ import { ACTIVE_RUN, type SharedNode, type WorkNode } from "./use-work-tree";
 import { StopButton, useStateLabel } from "./work-card";
 
 /** The agents in a role the viewer may run, and whether to offer it at all. */
-function useRoleAgents(role: AgentWorkRole) {
+export function useRoleAgents(role: AgentWorkRole) {
   const { data = [] } = useQuery(agentListOptions(useWorkspaceId()));
   const { agents: usable } = useWorkAgents();
   const agents = usable.filter((agent) => hasWorkRole(agent, role));
@@ -37,12 +37,15 @@ function RoleButton({
   role,
   issue,
   label,
+  primary = false,
   preferred,
   act,
 }: {
   role: AgentWorkRole;
   issue: Issue;
   label: string;
+  /** It is what the card needs next. */
+  primary?: boolean;
   preferred?: string | null;
   act: (agentId: string) => Promise<unknown>;
 }) {
@@ -76,7 +79,7 @@ function RoleButton({
     <span data-work-control="" className="relative z-1 flex shrink-0">
       <Button
         size="xs"
-        variant={role === "developer" ? "default" : "outline"}
+        variant={primary ? "default" : "outline"}
         disabled={busy}
         aria-label={`${label}: ${issue.title}`}
         onClick={() => (clear ? void start(clear.id) : setAsking(true))}
@@ -165,6 +168,7 @@ export function StartWork({ node }: { node: WorkNode }) {
   return (
     <RoleButton
       role="developer"
+      primary
       issue={issue}
       label={t(($) => $.roles.start)}
       preferred={assignee}
@@ -227,6 +231,7 @@ export function ReviewLine({
       {open && !busy && offered && (
         <RoleButton
           role="reviewer"
+          primary={review?.kind !== "none"}
           issue={issue}
           label={t(($) => $.roles.review)}
           act={(agentId) => ask(agentId, t(($) => $.roles.request, { list }))}

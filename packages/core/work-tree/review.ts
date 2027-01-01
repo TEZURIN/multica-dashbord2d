@@ -1,4 +1,5 @@
 import type { AgentWorkRole, GitHubPullRequest, Issue } from "../types";
+import { REVIEW_TONES, type WorkCardTone, type WorkReviewStateKind } from "./card-state";
 
 /** Where a reviewer records what it found on a pull request: in the issue's metadata. */
 export const reviewKey = (pullRequestId: string) => `review.${pullRequestId}`;
@@ -46,4 +47,33 @@ export function workReview(
   if (findings > 0) return { kind: "fix", findings };
   if (current.length < pullRequestIds.length) return { kind: "outdated" };
   return { kind: current.every((found) => found.checked) ? "merge" : "unchecked" };
+}
+
+/**
+ * The state of a card that is ready as far as GitHub goes, corrected by its
+ * review: work with findings, with newer commits, or that nothing tested is not
+ * ready. Any other state says more than a review and stays.
+ */
+export function reviewedState<S extends { kind: string; tone: WorkCardTone }>(
+  state: S,
+  review: WorkReview | null,
+  details: readonly Pick<GitHubPullRequest, "state" | "checks_total" | "checks_rollup">[] | undefined,
+): S | { kind: WorkReviewStateKind; tone: WorkCardTone } {
+  if (state.kind !== "ready_to_merge" && state.kind !== "ready_for_review") return state;
+  const as = (kind: WorkReviewStateKind) => ({ kind, tone: REVIEW_TONES[kind] });
+  switch (review?.kind) {
+    case "fix":
+      return as("fix_first");
+    case "outdated":
+      return as("review_outdated");
+    case "unchecked":
+      return as("tests_unchecked");
+    case "none": {
+      // Without a single check, "ready to merge" would only mean "no conflicts".
+      const open = details?.filter((pr) => pr.state !== "merged" && pr.state !== "closed") ?? [];
+      const untested = open.some((pr) => !pr.checks_rollup && (pr.checks_total ?? 0) === 0);
+      return state.kind === "ready_to_merge" && untested ? as("tests_unchecked") : state;
+    }
+  }
+  return state;
 }

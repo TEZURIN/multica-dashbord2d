@@ -489,6 +489,12 @@ deleted_work_run_commands AS (
 deleted_work_run_consents AS (
     DELETE FROM work_run_consent WHERE workspace_id = $1
 ),
+deleted_work_auto AS (
+    DELETE FROM work_auto WHERE workspace_id = $1
+),
+deleted_work_auto_projects AS (
+    DELETE FROM work_auto_project WHERE workspace_id = $1
+),
 deleted_agent_invocation_targets AS (
     DELETE FROM agent_invocation_target
     WHERE agent_id IN (SELECT id FROM ws_agents)

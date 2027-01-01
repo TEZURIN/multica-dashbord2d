@@ -270,6 +270,7 @@ import type {
   WorkMergePreview,
   WorkReleases,
   WorkClashes,
+  WorkAuto,
   WorkShared,
   ListGitHubInstallationsResponse,
   ListGitHubRepositoriesResponse,
@@ -698,6 +699,7 @@ import {
   WorkReleasesSchema,
   WorkSharedCreatedSchema,
   WorkClashesSchema,
+  WorkAutoSchema,
   WorkRunsSchema,
   WorkRunCommandSchema,
   type WorkRuns,
@@ -7453,6 +7455,33 @@ export class ApiClient {
   async listWorkClashes(): Promise<WorkClashes> {
     const raw = await this.fetch<unknown>("/api/work/clashes");
     return parseWithFallback(raw, WorkClashesSchema, EMPTY_WORK_CLASHES, { endpoint: "GET /api/work/clashes" });
+  }
+
+  /** What goes on without a person. Null when the answer cannot be read, which is not the same as nothing. */
+  async listWorkAuto(): Promise<WorkAuto | null> {
+    const raw = await this.fetch<unknown>("/api/work/auto");
+    return parseWithFallback<WorkAuto | null>(raw, WorkAutoSchema.nullable(), null, { endpoint: "GET /api/work/auto" });
+  }
+
+  /** Lets agents take an issue and its parts up to the merge, or hands it back to people. */
+  async setWorkAuto(issueId: string, on: { developer_id: string; reviewer_id: string } | null): Promise<void> {
+    await this.fetch<unknown>(`/api/work/auto/${encodeURIComponent(issueId)}`, {
+      method: "PUT",
+      body: JSON.stringify({ enabled: on !== null, ...on }),
+    });
+  }
+
+  /** The same for every issue of a project that a person starts from now on. */
+  async setWorkAutoProject(projectId: string, on: { developer_id: string; reviewer_id: string } | null): Promise<void> {
+    await this.fetch<unknown>(`/api/work/auto/projects/${encodeURIComponent(projectId)}`, {
+      method: "PUT",
+      body: JSON.stringify({ enabled: on !== null, ...on }),
+    });
+  }
+
+  /** Ends the runs on everything that goes on without a person, and switches it off. */
+  async stopWorkAuto(): Promise<void> {
+    await this.fetch<unknown>("/api/work/auto/stop", { method: "POST" });
   }
 
   /** Combines open pull requests into a new one. Null when it was made but the answer cannot be read. */

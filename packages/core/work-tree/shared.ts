@@ -2,7 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { api } from "../api";
 import { githubKeys } from "../github/queries";
 import type { WorkShared } from "../types";
-import type { WorkCardTone } from "./card-state";
+import { REVIEW_TONES, type WorkCardTone, type WorkReviewStateKind } from "./card-state";
 import { workKeys } from "./releases";
 
 /** The server refuses more. */
@@ -34,6 +34,7 @@ export const useChangeWorkShared = (wsId: string) =>
   useSharedMutation(wsId, ({ id, action }: { id: string; action: "update" | "split" }) => api.changeWorkShared(id, action));
 
 export type WorkSharedStateKind =
+  | WorkReviewStateKind
   | "merged"
   | "checks_failed"
   | "conflict"
@@ -45,6 +46,7 @@ export type WorkSharedStateKind =
   | "ready_for_review";
 
 const TONES: Record<WorkSharedStateKind, WorkCardTone> = {
+  ...REVIEW_TONES,
   merged: "ok",
   checks_failed: "bad",
   conflict: "bad",

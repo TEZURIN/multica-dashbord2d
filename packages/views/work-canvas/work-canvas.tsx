@@ -58,6 +58,8 @@ const PICTURED_HEIGHT = 238;
 const SHARED_MERGED_HEIGHT = 118;
 /** The line about the review of open pull requests. */
 const REVIEW_HEIGHT = 28;
+/** The line about what happens next without a person. */
+const AUTO_HEIGHT = 28;
 
 type Gesture =
   | { kind: "pan"; x: number; y: number }
@@ -216,7 +218,7 @@ export function WorkCanvas({
       if (node.finished && node.inNext.length === 0) heights.set(id, FINISHED_HEIGHT);
       else {
         const height = openPullRequests(node).some((pr) => pictured.has(pr.id)) ? PICTURED_HEIGHT : WORK_TREE_METRICS.cardHeight;
-        heights.set(id, height + (isReviewed(node) ? REVIEW_HEIGHT : 0));
+        heights.set(id, height + (isReviewed(node) ? REVIEW_HEIGHT : 0) + (node.auto ? AUTO_HEIGHT : 0));
       }
     }
     for (const node of shared) {
