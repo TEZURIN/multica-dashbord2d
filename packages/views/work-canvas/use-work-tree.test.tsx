@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
     listWorkReleases: vi.fn(),
     listWorkShared: vi.fn(),
     listWorkClashes: vi.fn(),
+    listWorkAuto: vi.fn(),
     getChildIssueProgress: vi.fn(),
     listChildrenByParents: vi.fn(),
   },
@@ -153,6 +154,22 @@ describe("useWorkTree", () => {
         state: { kind: "run_failed", run: { id: "t1" } },
       }),
     );
+  });
+
+  it("waits for the viewer on work without a person only when a step is theirs", async () => {
+    const auto = (issue_id: string, step: string) => ({ issue_id, root_issue_id: issue_id, enabled_by: "me", step, reason: "", fix_rounds: 0, runs: 1 });
+    h.api.listIssueTableRows.mockImplementation(async ({ query }: IssueTableRowsRequest) => {
+      const issues = query.filters.statuses?.includes("done") ? [] : [issue(5, "in_review"), issue(6, "in_review"), issue(7, "in_progress")];
+      return { rows: issues.map((row) => ({ issue: row })), total: issues.length, next_cursor: null };
+    });
+    h.api.listWorkAuto.mockResolvedValue({ issues: [auto("i5", "review"), auto("i7", "person")], tasks_at_once: 2, run_limit: 6, fix_limit: 2 });
+    const result = render();
+    await waitFor(() => expect(result.current.auto?.issues).toHaveLength(2));
+    await waitFor(() => expect(result.current.nodes.map((node) => [node.issue.id, node.waits, node.auto?.step])).toEqual([
+      ["i5", false, "review"],
+      ["i6", true, undefined],
+      ["i7", true, "person"],
+    ]));
   });
 
   it("drops finished work once it is released, and marks what the next release holds", async () => {

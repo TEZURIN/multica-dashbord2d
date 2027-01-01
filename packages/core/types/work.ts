@@ -133,6 +133,30 @@ export interface WorkShared {
   hidden_count: number;
 }
 
+/** An issue that goes on without a person. */
+export interface WorkAutoIssue {
+  issue_id: string;
+  /** The issue a person switched: this one, or one above it. */
+  root_issue_id: string;
+  enabled_by: string;
+  developer_id: string;
+  reviewer_id: string;
+  /** What happens next. Newer servers may send steps this version does not know. */
+  step: string;
+  /** Why it waits for a person, or what to know before merging. */
+  reason: string;
+  fix_rounds: number;
+  runs: number;
+}
+
+export interface WorkAuto {
+  issues: WorkAutoIssue[];
+  /** How many issues agents work on at the same time. */
+  tasks_at_once: number;
+  run_limit: number;
+  fix_limit: number;
+}
+
 /** Whether two pull requests are known to change the same lines, or only the same file. */
 export type WorkClashKind = "lines" | "file";
 

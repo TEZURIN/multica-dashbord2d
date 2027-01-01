@@ -33,6 +33,7 @@ import { useSuppressChatFab } from "../chat/floating-chat-visibility";
 import { useT } from "../i18n";
 import { PageHeader } from "../layout/page-header";
 import { AppLink, useNavigation } from "../navigation";
+import { AutoBar } from "./auto";
 import { ClashDialog } from "./clash";
 import { CommandBar, SubTaskForm } from "./create-work";
 import { MergeDialog, type MergeTarget } from "./merge-dialog";
@@ -94,7 +95,7 @@ function WorkTreePage() {
       return added.length > 0 ? [...current, ...added] : current;
     });
   }, []);
-  const { nodes, shared, clashes, unchecked, sharedOf, releases, total, hidden, isLoading, isError, retry } = useWorkTree(closeUp, seen);
+  const { nodes, shared, clashes, unchecked, sharedOf, auto, releases, total, hidden, isLoading, isError, retry } = useWorkTree(closeUp, seen);
   const byId = useMemo(() => new Map(nodes.map((node) => [node.issue.id, node])), [nodes]);
   const sharedById = useMemo(() => new Map(shared.map((node) => [node.shared.id, node])), [shared]);
 
@@ -506,6 +507,7 @@ function WorkTreePage() {
           {nodes.length === 0 && <Note>{t(($) => $.page.empty)}</Note>}
           {hidden > 0 && <Note>{t(($) => $.page.partial, { shown: total - hidden, total })}</Note>}
           {unchecked > 0 && <Note>{t(($) => $.clash.unchecked, { count: unchecked })}</Note>}
+          {auto && <AutoBar auto={auto} />}
           <CommandBar onCreated={onCreated} />
         </div>
       </>

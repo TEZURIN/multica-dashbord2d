@@ -675,6 +675,9 @@ cleared_vcs_pr_links AS (
 cleared_pr_automation AS (
     DELETE FROM issue_pr_automation WHERE issue_id IN (SELECT target.id FROM target)
 ),
+cleared_work_auto AS (
+    DELETE FROM work_auto WHERE workspace_id = $2 AND issue_id IN (SELECT target.id FROM target)
+),
 cleared_pr_exclusions AS (
     DELETE FROM issue_pull_request_exclusion WHERE issue_id IN (SELECT target.id FROM target)
 ),

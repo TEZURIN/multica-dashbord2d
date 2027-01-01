@@ -23,6 +23,7 @@ import type {
   IssueStatusCategory,
   IssueTableQuerySpec,
   TimelineEntry,
+  WorkAutoIssue,
   WorkReleaseItem,
   WorkShared,
 } from "@multica/core/types";
@@ -30,11 +31,14 @@ import {
   addedLines,
   changedLines,
   clashesOfCards,
+  isAutoWithPerson,
   isProposal,
   lastMessage,
   openSharedOf,
   partOrder,
+  reviewedState,
   waitsForViewer,
+  workAutoOptions,
   workCardState,
   workClashesOptions,
   workReview,
@@ -45,6 +49,8 @@ import {
   type TreeCardInput,
   type WorkReview,
   type WorkCardState,
+  type WorkCardTone,
+  type WorkSharedStateKind,
 } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
 
@@ -80,6 +86,8 @@ export interface WorkNode {
   proposed: boolean;
   /** What a review says about its open pull requests; null while that is not known. */
   review: WorkReview | null;
+  /** It goes on without a person. */
+  auto: WorkAutoIssue | null;
   /** Its merged work that the next release will hold. */
   inNext: readonly WorkReleaseItem[];
   /** The last comment; undefined until the card has been looked at up close. */
@@ -91,7 +99,7 @@ export interface WorkNode {
 /** A shared pull request on the tree. */
 export interface SharedNode {
   shared: WorkShared;
-  state: ReturnType<typeof workSharedState>;
+  state: { kind: WorkSharedStateKind; tone: WorkCardTone };
   /** The cards it was made from. */
   cardIds: readonly string[];
   /** What is directly in it: issues, else pull requests by number. */
@@ -195,6 +203,9 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
   const { data: sharedList } = useQuery({ ...workSharedOptions(wsId), enabled: role !== "guest" });
   const sharedOf = useMemo(() => openSharedOf(sharedList ?? EMPTY), [sharedList]);
   const { data: compared } = useQuery({ ...workClashesOptions(wsId), enabled: role !== "guest" });
+  // A server without it answers 404: then nothing goes on without a person.
+  const { data: auto } = useQuery({ ...workAutoOptions(wsId), enabled: role !== "guest" });
+  const autoOf = useMemo(() => new Map((auto?.issues ?? EMPTY).map((one) => [one.issue_id, one])), [auto]);
 
   /** Pull requests that are out; an issue whose merged ones all are has left the tree. */
   const released = useMemo(
@@ -287,7 +298,8 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
       const summary = summaries?.[issue.id] ?? (EMPTY as IssuePullRequestSummary[]);
       const openSummary = openPullRequests({ pullRequests: summary });
       const shared = openSummary.length > 0 && openSummary.every((pr) => sharedOf.has(pr.id));
-      const state = workCardState(issue, {
+      const review = workReview(issue.metadata, openSummary.map((pr) => pr.id), details);
+      const ownState = workCardState(issue, {
         activeRuns,
         runs: at === undefined ? undefined : runs[at],
         lastOutcome: own
@@ -299,6 +311,13 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
         pullRequests: summaries && summary,
         pullRequestDetails: details,
       });
+      const state: WorkCardState = shared ? ownState : reviewedState(ownState, review, details);
+      const going = autoOf.get(issue.id) ?? null;
+      const needsViewer = waitsForViewer(issue, state, {
+        userId: userId ?? undefined,
+        ownAgentIds,
+        notified: issueInbox.some((item) => item.type === "agent_question" || item.type === "task_failed"),
+      });
       const category = issueStatusCategory(issue);
       const agentIds = new Set(activeRuns.map((task) => task.agent_id));
       if (issue.assignee_type === "agent" && issue.assignee_id) agentIds.add(issue.assignee_id);
@@ -306,11 +325,10 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
         issue,
         state,
         // Merging is up to the shared card then.
-        waits: !(shared && (state.kind === "ready_to_merge" || state.kind === "ready_for_review")) && waitsForViewer(issue, state, {
-          userId: userId ?? undefined,
-          ownAgentIds,
-          notified: issueInbox.some((item) => item.type === "agent_question" || item.type === "task_failed"),
-        }),
+        waits: going
+          ? // Agents take the next step, unless it is a person's.
+            isAutoWithPerson(going) ? needsViewer || going.enabled_by === userId : state.kind === "question" && needsViewer
+          : !(shared && (state.kind === "ready_to_merge" || state.kind === "ready_for_review")) && needsViewer,
         finished: category === "done" || category === "closed",
         agentIds: [...agentIds],
         changed: changedLines(details),
@@ -320,13 +338,14 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
         pullRequests: summary,
         shared,
         proposed: isProposal(issue),
-        review: workReview(issue.metadata, openSummary.map((pr) => pr.id), details),
+        review,
+        auto: going,
         inNext: inNext.get(issue.id) ?? EMPTY,
         last: lastMessage(timeline),
         read: timeline !== undefined,
       };
     });
-  }, [issues, snapshot, inbox, unread, agents, summaries, releases, sharedOf, withOpenPullRequest, pullRequests, seen, timelines, runs, userId]);
+  }, [issues, snapshot, inbox, unread, agents, summaries, releases, sharedOf, autoOf, withOpenPullRequest, pullRequests, seen, timelines, runs, userId]);
 
   const shared = useMemo(() => {
     const list = sharedList ?? EMPTY;
@@ -343,9 +362,10 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
     const found = list.map((one): SharedNode => {
       const issueIds = new Set(issuesIn(one));
       const holder = nodes.find((node) => issueIds.has(node.issue.id)) ?? null;
+      const review = workReview(holder?.issue.metadata, [one.pull_request.id], [one.pull_request]);
       return {
         shared: one,
-        state: workSharedState(one),
+        state: reviewedState(workSharedState(one), review, [one.pull_request]),
         cardIds: [],
         names: one.sources.map((source) => {
           const own = source.issue_ids.flatMap((id) => byIssue.get(id)?.issue.title ?? []);
@@ -354,7 +374,7 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
         issueIds,
         inside: sharedOf.has(one.pull_request.id),
         holder,
-        review: workReview(holder?.issue.metadata, [one.pull_request.id], [one.pull_request]),
+        review,
       };
     });
     // A merged one goes when what is in it is released.
@@ -400,6 +420,8 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
     unchecked: compared?.unchecked ?? 0,
     /** The outermost open shared pull request of a pull request; undefined where nothing can be combined. */
     sharedOf: sharedList && sharedOf,
+    /** What goes on without a person, with its limits; undefined where that is not possible. */
+    auto: auto ?? undefined,
     /** Undefined until read, and on a server that keeps no releases. */
     releases,
     /** Every open task, and how many of them the tree leaves out. */

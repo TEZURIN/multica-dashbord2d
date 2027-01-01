@@ -11,6 +11,7 @@ export const workKeys = {
   releases: (wsId: string) => [...workKeys.tree(wsId), "releases"] as const,
   shared: (wsId: string) => [...workKeys.tree(wsId), "shared"] as const,
   clashes: (wsId: string) => [...workKeys.tree(wsId), "clashes"] as const,
+  auto: (wsId: string) => [...workKeys.tree(wsId), "auto"] as const,
   merge: (wsId: string, pullRequestId: string) => [...workKeys.all(wsId), "merge", pullRequestId] as const,
 };
 

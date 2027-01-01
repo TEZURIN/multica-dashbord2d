@@ -4143,6 +4143,16 @@ func (h *Handler) buildClaimedTaskResponse(r *http.Request, task *db.AgentTaskQu
 			}
 		}
 
+		if resp.Agent != nil {
+			auto, err := h.Queries.IsWorkAutoOn(r.Context(), db.IsWorkAutoOnParams{WorkspaceID: issue.WorkspaceID, IssueID: issue.ID})
+			if err != nil {
+				return resp, deliveredCommentIDs, issueSnapshot, agentSkillCount, builtinSkillCount, h.rejectClaimSourceLoad(r.Context(), task, err, "work auto", uuidToString(issue.ID))
+			}
+			if auto {
+				resp.Agent.Instructions = strings.TrimSpace(resp.Agent.Instructions + "\n\n" + service.WorkAutoRules)
+			}
+		}
+
 		projectCtx, projectErr := h.resolveClaimProjectContext(r.Context(), issue.ProjectID, issue.WorkspaceID)
 		if projectErr != nil {
 			slog.Error("issue claim: load project context failed; preserving task for redelivery",
