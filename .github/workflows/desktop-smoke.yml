@@ -2,12 +2,23 @@ name: Desktop Smoke Build
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Which installers to build
+        type: choice
+        options: [all, linux-and-windows, mac]
+        default: all
+      ref:
+        description: Tag, branch or commit to build (default - the ref this run started from)
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
   desktop:
+    if: inputs.platform != 'mac'
     strategy:
       fail-fast: false
       matrix:
@@ -21,6 +32,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4.4.0
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -61,3 +73,123 @@ jobs:
           name: desktop-${{ matrix.target }}
           path: apps/desktop/dist
           if-no-files-found: error
+
+  # Installers for testing without an Apple Developer certificate. The release
+  # build stays signed and notarized: the ad-hoc identity is passed only here,
+  # on the command line, and electron-builder.yml does not change.
+  desktop-mac:
+    if: inputs.platform == 'all' || inputs.platform == 'mac'
+    runs-on: macos-15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4.4.0
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@v5.6.0
+        with:
+          go-version: "~1.27.4"
+          check-latest: true
+          cache-dependency-path: server/go.sum
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4.3.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Package Desktop installers (mac)
+        working-directory: apps/desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        # Without an explicit "-" identity electron-builder signs only the
+        # arm64 app ad hoc and leaves the x64 bundle with a broken signature.
+        run: node scripts/package.mjs --mac --x64 --arm64 --publish never -c.mac.identity=-
+
+      - name: Record the packaged version
+        id: version
+        run: |
+          git rev-parse HEAD
+          node --input-type=module -e '
+            import { deriveVersion } from "./apps/desktop/scripts/package.mjs";
+            console.log(`version=${deriveVersion()}`);
+          ' | tee -a "$GITHUB_OUTPUT"
+
+      - name: Upload Desktop artifacts (mac)
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: desktop-mac
+          # Only the installers: the unpacked .app is full of symlinks that
+          # the artifact upload would replace with copies.
+          path: |
+            apps/desktop/dist/*/*.dmg
+            apps/desktop/dist/*/*.zip
+          if-no-files-found: error
+
+  desktop-mac-verify:
+    needs: desktop-mac
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Download Desktop artifacts (mac)
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: desktop-mac
+          path: installers
+
+      - name: Check signature, versions and launch (${{ matrix.arch }})
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.desktop-mac.outputs.version }}
+        run: |
+          set -euo pipefail
+          zip="$(find installers -name "multica-desktop-$VERSION-mac-$ARCH.zip")"
+          mkdir app && ditto -x -k "$zip" app
+          app="$PWD/app/Multica.app"
+          exe="$app/Contents/MacOS/Multica"
+          unpacked="$app/Contents/Resources/app.asar.unpacked/resources"
+
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --display --verbose=2 "$app" 2>&1 | grep -x 'Signature=adhoc'
+          for file in "$exe" "$unpacked/bin/multica" "$unpacked/voice-engine/"*.node "$unpacked/voice-engine/"*.dylib; do
+            codesign --verify --strict "$file"
+            lipo -archs "$file" | grep -qx "${ARCH/x64/x86_64}"
+          done
+
+          test "$(defaults read "$app/Contents/Info" CFBundleShortVersionString)" = "$VERSION"
+          "$unpacked/bin/multica" version
+          test "$("$unpacked/bin/multica" version --output json | jq -r .version)" = "$VERSION"
+
+          # The hardened runtime decides here whether the engine may load.
+          ELECTRON_RUN_AS_NODE=1 "$exe" -e 'require(process.argv[1]); console.log("voice engine loads")' \
+            "$unpacked/voice-engine/sherpa-onnx.node"
+
+          open "$app"
+          for _ in $(seq 30); do
+            pgrep -f "^$exe" > /dev/null && break
+            sleep 1
+          done
+          pid="$(pgrep -f "^$exe" | head -n 1)"
+          sleep 30
+          kill -0 "$pid"
+          # The window's own process, so a main process without a UI fails.
+          pgrep -fl "$app/Contents/Frameworks/.*--type=renderer" | cut -c 1-200
+          test -z "$(find ~/Library/Logs/DiagnosticReports -name 'Multica*' 2> /dev/null)"
