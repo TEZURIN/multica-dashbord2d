@@ -14,24 +14,30 @@ import {
 import { toast } from "sonner";
 import type { WorkReleases } from "@multica/core/types";
 import {
-  WORK_TREE_METRICS,
   isFarZoom,
   layoutWorkTree,
   lineWidth,
+  mostUrgent,
+  partRows,
+  resolveContainers,
   useWorkTreeStore,
   type CardClash,
+  type TreeCardInput,
   type TreeOffset,
+  type WorkCardTone,
 } from "@multica/core/work-tree";
 import { buttonVariants } from "@multica/ui/components/ui/button";
 import { cn } from "@multica/ui/lib/utils";
 import { useT } from "../i18n";
 import { useReleaseLabel } from "./release-dialogs";
 import { ClashLabel } from "./clash";
-import { AlertBadge, WorkCard, lineColor } from "./work-card";
-import type { StageCard, TreeStage } from "./tree-stage";
+import { BigCard, SharedFrame, TaskFrame, type CardBranch } from "./card-frame";
+import { AlertBadge, WorkCard, lineColor, type CardHandlers } from "./work-card";
+import { linkId, type StageCard, type TreeStage } from "./tree-stage";
 import { SharedCard } from "./shared-card";
+import { canLeaveShared } from "./shared-dialogs";
 import { picturedPullRequests, useResults } from "./run-result";
-import { openPullRequests, type SharedNode, type WorkNode } from "./use-work-tree";
+import { openPullRequests, treeInputs, type SharedNode, type WorkNode } from "./use-work-tree";
 
 /** Waits this long for a second click before one click opens the chat beside the tree. */
 export const DOUBLE_CLICK_MS = 230;
@@ -62,6 +68,26 @@ export interface PullEnd {
   release?: boolean;
 }
 
+/**
+ * What is directly inside each card that has something inside. A shared pull
+ * request counts a task with parts of its own too, which keeps its own place.
+ */
+function partsByCard(inputs: readonly TreeCardInput[]) {
+  const containers = resolveContainers(inputs);
+  const byId = new Map(inputs.map((input) => [input.id, input]));
+  const parts = new Map<string, Set<TreeCardInput>>();
+  const put = (into: string, part: TreeCardInput) => parts.set(into, (parts.get(into) ?? new Set()).add(part));
+  for (const input of inputs) {
+    const container = containers.get(input.id);
+    if (container) put(container, input);
+    for (const source of input.sourceIds ?? []) {
+      const part = byId.get(source);
+      if (part && source !== input.id) put(input.id, part);
+    }
+  }
+  return { containers, parts };
+}
+
 export interface WorkCanvasProps {
   nodes: readonly WorkNode[];
   shared: readonly SharedNode[];
@@ -75,6 +101,11 @@ export interface WorkCanvasProps {
   stage: TreeStage;
   still: boolean;
   selectedId: string | null;
+  /** The card that is open in place. */
+  openFrame: string | null;
+  onFrame: (id: string | null) => void;
+  /** Parts side by side in it, at most. */
+  columns: number;
   /** Matches the search and the filter. */
   matches: (node: WorkNode) => boolean;
   closeUp: ReadonlySet<string>;
@@ -115,6 +146,9 @@ export function WorkCanvas({
   stage,
   still,
   selectedId,
+  openFrame,
+  onFrame,
+  columns,
   matches,
   closeUp,
   onLook,
@@ -138,9 +172,7 @@ export function WorkCanvas({
 }: WorkCanvasProps) {
   const { t } = useT("work");
   const svgId = useId();
-  const foldedIds = useWorkTreeStore((s) => s.folded);
   const savedOffsets = useWorkTreeStore((s) => s.offsets);
-  const setFolded = useWorkTreeStore((s) => s.setFolded);
   const setOffset = useWorkTreeStore((s) => s.setOffset);
   const [drag, setDrag] = useState<{ id: string; offset: TreeOffset } | null>(null);
   const [pullEnd, setPullEnd] = useState<PullEnd | null>(null);
@@ -148,33 +180,75 @@ export function WorkCanvas({
   const [panning, setPanning] = useState(false);
   const [far, setFar] = useState(false);
 
-  const folded = useMemo(() => new Set(foldedIds), [foldedIds]);
   const offsets = useMemo(
     () => (drag ? { ...savedOffsets, [drag.id]: drag.offset } : savedOffsets),
     [savedOffsets, drag],
   );
   const { data: results } = useResults(false);
   const pictured = useMemo(() => picturedPullRequests(results?.runs), [results]);
-  const cards = useMemo(
-    () => [
-      ...nodes.map((node) => ({
-        id: node.issue.id,
-        parentId: node.issue.parent_issue_id,
-        ...(node.finished && node.inNext.length === 0 ? { height: FINISHED_HEIGHT }
-          : openPullRequests(node).some((pr) => pictured.has(pr.id)) ? { height: PICTURED_HEIGHT } : {}),
-      })),
-      ...shared.map(({ shared: { id }, state, cardIds }) => ({
-        id,
-        parentId: null,
-        sourceIds: cardIds,
-        ...(state.kind === "merged" ? { height: SHARED_MERGED_HEIGHT } : {}),
-      })),
-    ],
-    [nodes, shared, pictured],
+  const { cards, containers, parts } = useMemo(() => {
+    const inputs = treeInputs(nodes, shared);
+    const { containers, parts } = partsByCard(inputs);
+    const heights = new Map<string, number>();
+    for (const node of nodes) {
+      const { id } = node.issue;
+      // A card that opens in place looks the same whatever its own state is.
+      if (containers.get(id) === null && parts.has(id)) continue;
+      if (node.finished && node.inNext.length === 0) heights.set(id, FINISHED_HEIGHT);
+      else if (openPullRequests(node).some((pr) => pictured.has(pr.id))) heights.set(id, PICTURED_HEIGHT);
+    }
+    for (const { shared: { id }, state } of shared) if (state.kind === "merged") heights.set(id, SHARED_MERGED_HEIGHT);
+    return { cards: inputs.map((input) => ({ ...input, height: heights.get(input.id) })), containers, parts };
+  }, [nodes, shared, pictured]);
+  const layout = useMemo(
+    () => layoutWorkTree({ cards, open: openFrame, columns, offsets }),
+    [cards, openFrame, columns, offsets],
   );
-  const layout = useMemo(() => layoutWorkTree({ cards, folded, offsets }), [cards, folded, offsets]);
 
-  const waiting = useMemo(() => new Set(nodes.filter((node) => node.waits).map((node) => node.issue.id)), [nodes]);
+  /** What each card says about the cards inside it. */
+  const branches = useMemo(() => {
+    const byId = new Map(nodes.map((node) => [node.issue.id, node]));
+    const looks = new Map<string, { number: number; tone: WorkCardTone }>([
+      ...nodes.map(({ issue, state }) => [issue.id, { number: issue.number, tone: state.tone }] as const),
+      ...shared.map(({ shared: one, state }) => [one.id, { number: one.pull_request.number, tone: state.tone }] as const),
+    ]);
+    const within = (id: string, found = new Set<string>()): Set<string> => {
+      for (const part of parts.get(id) ?? []) {
+        if (found.has(part.id) || part.id === id) continue;
+        found.add(part.id);
+        within(part.id, found);
+      }
+      return found;
+    };
+    const maps = new Map<string, Pick<CardBranch, "rows" | "links"> & { inside: ReadonlySet<string> }>();
+    const tasks = new Map<string, CardBranch & { all: readonly WorkNode[] }>();
+    for (const [id, own] of parts) {
+      const list = [...own];
+      const ids = new Set(list.map((part) => part.id));
+      const map = {
+        rows: partRows(list).map((row) => row.map((part) => ({ id: part, ...looks.get(part)! }))),
+        links: list.flatMap((part) => (part.after ?? []).filter((from) => ids.has(from)).map((from) => ({ from, to: part.id }))),
+        inside: within(id),
+      };
+      maps.set(id, map);
+      const node = byId.get(id);
+      if (!node) continue;
+      const direct = list.flatMap((part) => byId.get(part.id) ?? []).filter((part) => !part.proposed);
+      const inside = [...map.inside].flatMap((part) => byId.get(part) ?? []).filter((part) => !part.proposed);
+      tasks.set(id, {
+        ...map,
+        done: direct.filter((part) => part.finished || part.state.kind === "merged").length,
+        total: direct.length,
+        proposed: list.filter((part) => byId.get(part.id)?.proposed).length,
+        // The task itself has a say only while something happens on it.
+        urgent: mostUrgent([...(node.waits || node.state.run ? [node] : []), ...inside]) ?? node,
+        waits: node.waits || inside.some((part) => part.waits),
+        all: [node, ...inside],
+      });
+    }
+    return { maps, tasks };
+  }, [nodes, shared, parts]);
+
   const proposals = useMemo(() => {
     const counts = new Map<string, number>();
     for (const { issue, proposed } of nodes) {
@@ -189,28 +263,32 @@ export function WorkCanvas({
   );
   const sharedCards = useMemo(() => new Set(shared.map((node) => node.shared.id)), [shared]);
   const matching = useMemo(() => new Set(nodes.filter(matches).map((node) => node.issue.id)), [nodes, matches]);
-  const stageCards = useMemo(
-    () => [
+  const stageCards = useMemo(() => {
+    const isPart = (id: string) => layout.cards.get(id)!.frame !== null;
+    const isMatch = (id: string) =>
+      matching.has(id) || [...(branches.maps.get(id)?.inside ?? [])].some((part) => matching.has(part));
+    return [
       ...nodes.map((node): StageCard => {
-        const { issue, state } = node;
-        const place = layout.cards.get(issue.id)!;
-        const isFolded = folded.has(issue.id);
-        const shownBelow = !isFolded && place.descendants.length > 0;
+        const { id } = node.issue;
+        const branch = containers.get(id) === null ? branches.tasks.get(id) : undefined;
+        const { state } = branch?.urgent ?? node;
+        const all = branch?.all ?? [node];
+        const changed = all.flatMap((one) => one.changed ?? []);
+        const merged = branch && branch.total > 0
+          ? branch.done === branch.total && all.some((one) => one.state.kind === "merged")
+          : node.state.kind === "merged";
         return {
-          id: issue.id,
-          parentId: place.ancestors[0] ?? null,
-          lineWidth: lineWidth(node.changed),
+          id,
+          lineWidth: lineWidth(changed.length > 0 ? changed.reduce((sum, one) => sum + one, 0) : null),
           broken: state.tone === "bad",
           faint: state.kind === "stopped" || state.kind === "not_started" || state.kind === "in_progress" || state.kind === "no_agent",
-          dimmed: !matching.has(issue.id) && !(isFolded && place.descendants.some((id) => matching.has(id))),
-          joins: place.joinedBy
-            ? "solid"
-            : state.kind !== "merged"
-              ? shownBelow
-                ? null
-                : "loose"
+          dimmed: !isMatch(id),
+          joins: isPart(id)
+            ? null
+            : !merged
+              ? "loose"
               : // Without a release record, merged is all there is to go by.
-                !releases || node.inNext.length > 0
+                !releases || all.some((one) => one.inNext.length > 0)
                 ? "solid"
                 : null,
         };
@@ -219,18 +297,15 @@ export function WorkCanvas({
         const { additions = 0, deletions = 0 } = node.shared.pull_request;
         return {
           id: node.shared.id,
-          // It has no line from above; this is where it grows out of.
-          parentId: node.cardIds[0] ?? null,
           lineWidth: lineWidth(additions + deletions || null),
           broken: false,
           faint: false,
           dimmed: node.issueIds.size > 0 && ![...node.issueIds].some((id) => matching.has(id)),
-          joins: layout.cards.get(node.shared.id)!.joinedBy || node.state.kind === "merged" ? "solid" : "loose",
+          joins: isPart(node.shared.id) ? null : node.state.kind === "merged" ? "solid" : "loose",
         };
       }),
-    ],
-    [nodes, shared, layout, folded, matching, releases],
-  );
+    ];
+  }, [nodes, shared, layout, containers, branches, matching, releases]);
 
   // Which cards are on screen, and whether they can be read there. Asked a few
   // times a second while the camera moves, and once more when it has stopped.
@@ -238,11 +313,20 @@ export function WorkCanvas({
   useLayoutEffect(() => {
     sharedIds.current = sharedCards;
   }, [sharedCards]);
+  const insideRef = useRef(branches.maps);
+  useLayoutEffect(() => {
+    insideRef.current = branches.maps;
+  }, [branches]);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const farRef = useRef(false);
   const lookTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const look = useCallback(() => {
     lookTimer.current = null;
-    const inView = stage.inView().filter((id) => !sharedIds.current.has(id));
+    // A closed card speaks for its parts, so those are read after the ones that show.
+    const shown = stage.inView();
+    const inView = [...new Set([...shown, ...shown.flatMap((id) => [...(insideRef.current.get(id)?.inside ?? [])])])].filter(
+      (id) => !sharedIds.current.has(id),
+    );
     // From afar only a small tree is read: its states are worth it, its text is not shown.
     onLook(farRef.current && inView.length > CLOSE_UP_LIMIT ? NO_CARDS : inView);
   }, [onLook, stage]);
@@ -277,7 +361,21 @@ export function WorkCanvas({
   }, [stage, layout, stageCards, stageClashes]);
   useEffect(lookSoon, [layout, lookSoon]);
 
-  const viewportRef = useRef<HTMLDivElement | null>(null);
+  // The camera and the keyboard follow a card that opens or closes.
+  const framed = useRef<string | null>(null);
+  useEffect(() => {
+    const before = framed.current;
+    framed.current = layout.open;
+    const moved = layout.open ?? before;
+    if (before === layout.open || moved === null) return;
+    stage.reveal(moved);
+    const viewport = viewportRef.current;
+    const focus = document.activeElement;
+    if (!viewport || (focus !== document.body && !viewport.contains(focus))) return;
+    if (layout.open === null) stage.focusCard(moved);
+    else viewport.querySelector<HTMLElement>("[data-work-close]")?.focus({ preventScroll: true });
+  }, [layout.open, stage]);
+
   const setViewport = useCallback(
     (element: HTMLDivElement | null) => {
       viewportRef.current = element;
@@ -314,6 +412,11 @@ export function WorkCanvas({
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (clickTimer.current && clearTimeout(clickTimer.current)), []);
 
+  /** The last click opened a card in place. */
+  const opened = useRef(false);
+  /** Whether a click shows what is inside. One level only: a part opens as a card. */
+  const opens = (id: string) => parts.has(id) && containers.get(id) === null && layout.cards.get(id)?.frame === null;
+
   const cardOf = (target: EventTarget | null) =>
     (target as Element | null)?.closest<HTMLElement>("[data-work-card]")?.dataset.workCard;
   /** Dialogs and forms portal out of the canvas but still bubble through it. */
@@ -330,6 +433,8 @@ export function WorkCanvas({
     if (under?.closest("[data-work-release=next]")) return toNextRelease(from);
     const onto = cardOf(under);
     if (!onto) return null;
+    // Between the parts of a frame is as empty as around the cards.
+    if (onto === layout.open && layout.cards.get(from)?.frame === onto) return null;
     return (onto !== from && toCard(from, onto)) || "nothing";
   };
 
@@ -349,10 +454,12 @@ export function WorkCanvas({
     }
     const id = cardOf(event.target);
     const pulls = id && (event.target as Element).closest("[data-work-port]");
+    // The parts of a frame keep their order, so they move with it.
+    const moves = id && (layout.cards.get(id)?.frame ?? id);
     const action: Gesture = pulls
       ? { kind: "pull", id }
-      : id
-        ? { kind: "move", id, ...at, from: savedOffsets[id] ?? { x: 0, y: 0 } }
+      : moves
+        ? { kind: "move", id: moves, ...at, from: savedOffsets[moves] ?? { x: 0, y: 0 } }
         : { kind: "pan", ...at };
     gesture.current = { start: at, live: false, action };
   };
@@ -438,9 +545,20 @@ export function WorkCanvas({
       onPullStart();
       stage.setPull({
         from: id,
-        to: { x: place.x + WORK_TREE_METRICS.cardWidth / 2, y: place.y + place.height + 50 },
+        to: { x: place.x + place.width / 2, y: place.y + place.height + 50 },
       });
       onPull(id);
+      return;
+    }
+    // The second click of a double click lands on what the first one opened.
+    if (event.detail >= 2 && opened.current) return;
+    opened.current = false;
+    if (layout.open === id) {
+      // The frame itself only holds its parts; its name leads to the task.
+      if (!(event.target as Element).closest("[data-work-open]")) return;
+    } else if (opens(id)) {
+      opened.current = true;
+      onFrame(id);
       return;
     }
     if (sharedIds.current.has(id)) {
@@ -454,7 +572,128 @@ export function WorkCanvas({
   };
 
   const openBeside = useCallback((id: string) => onOpen(id, false), [onOpen]);
-  const onFocus = useCallback((id: string) => stage.reveal(id), [stage]);
+  const latest = useRef({ onMerge, onTakeOut, onAssemble, onSplit, onDecide });
+  useLayoutEffect(() => {
+    latest.current = { onMerge, onTakeOut, onAssemble, onSplit, onDecide };
+  });
+  const handlers = useMemo(
+    (): CardHandlers => ({
+      onFocus: (id) => stage.reveal(id),
+      onMerge: (id) => latest.current.onMerge(id),
+      onTakeOut: (id) => latest.current.onTakeOut(id),
+      onAssemble: (id) => latest.current.onAssemble(id),
+      onSplit: (id) => latest.current.onSplit(id),
+      onDecide: (id, accept) => latest.current.onDecide(id, accept),
+    }),
+    [stage],
+  );
+  const closeFrame = () => onFrame(null);
+  const sharedById = new Map(shared.map((node) => [node.shared.id, node]));
+  /** The parts of an open shared pull request that can leave it. */
+  const host = layout.open === null ? undefined : sharedById.get(layout.open);
+  const leaving = new Set(host && canLeaveShared(host) ? host.cardIds : []);
+  // The cards with lines to both releases.
+  const onTop = (id: string) => containers.get(id) === null && layout.cards.get(id)?.frame === null;
+  const topNodes = nodes.flatMap((node) =>
+    onTop(node.issue.id) ? [{ node, urgent: branches.tasks.get(node.issue.id)?.urgent ?? node }] : [],
+  );
+  const looseLines = (
+    <>
+      {clashes.map(({ id, kind }) => (
+        <path
+          key={id}
+          ref={stage.ref("clash", id)}
+          strokeWidth={2.5}
+          strokeDasharray="1 7"
+          className={kind === "lines" ? "stroke-destructive" : "stroke-muted-foreground"}
+        />
+      ))}
+      <path ref={stage.ref("pull")} className="stroke-foreground" strokeWidth={3} strokeDasharray="6 8" />
+    </>
+  );
+
+  const taskCard = (node: WorkNode) => {
+    const { id } = node.issue;
+    const place = layout.cards.get(id)!;
+    const branch = branches.tasks.get(id);
+    const common = { node, stage, far, closeUp: closeUp.has(id) };
+    const actions = {
+      handlers,
+      canAssemble: assemblable.has(id),
+      proposals: proposals.get(id) ?? 0,
+      deciding: deciding.has(id),
+    };
+    if (branch && layout.open === id) {
+      return <TaskFrame key={id} {...common} {...actions} selected={selectedId === id} branch={branch} onClose={closeFrame} />;
+    }
+    if (branch && opens(id)) {
+      return (
+        <BigCard
+          key={id}
+          {...common}
+          closeUp={closeUp.has(branch.urgent.issue.id)}
+          branch={branch}
+          hidden={false}
+          selected={selectedId === id || (selectedId !== null && branches.maps.get(id)!.inside.has(selectedId))}
+          onFocus={handlers.onFocus}
+        />
+      );
+    }
+    return (
+      <WorkCard
+        key={id}
+        {...common}
+        {...actions}
+        hidden={place.foldedInto !== null}
+        doneParts={branch?.done}
+        allParts={branch?.total}
+        selected={selectedId === id}
+        inShared={leaving.has(id)}
+      />
+    );
+  };
+  const sharedCard = (node: SharedNode) => {
+    const { id, sources } = node.shared;
+    const common = {
+      node,
+      stage,
+      far,
+      onFocus: handlers.onFocus,
+      onMerge: handlers.onMerge,
+      onSplit: onSplitShared,
+      onUpdate: onUpdateShared,
+      updating: updatingShared === id,
+    };
+    if (layout.open === id) {
+      const loose = sources.filter(
+        (source) =>
+          !source.issue_ids.some((issue) => layout.cards.has(issue)) &&
+          !shared.some((other) => other.shared.pull_request.id === source.pull_request_id),
+      );
+      return <SharedFrame key={id} {...common} loose={loose.map(({ number }) => `#${number}`)} onClose={closeFrame} />;
+    }
+    return (
+      <SharedCard
+        key={id}
+        {...common}
+        branch={opens(id) ? branches.maps.get(id) : undefined}
+        hidden={layout.cards.get(id)!.foldedInto !== null}
+        onTakeOut={leaving.has(id) ? handlers.onTakeOut : undefined}
+      />
+    );
+  };
+  // A frame comes first, then its lines and its parts, for the keyboard and so
+  // that each lies over the one before.
+  const taskById = new Map(nodes.map((node) => [node.issue.id, node]));
+  const cardAt = (id: string) => {
+    const node = taskById.get(id);
+    const one = sharedById.get(id);
+    return node ? taskCard(node) : one && sharedCard(one);
+  };
+  const inFrame =
+    layout.open === null ? [] : (branches.maps.get(layout.open)?.rows.flat() ?? []).map(({ id }) => id).filter((id) => layout.cards.get(id)?.frame);
+  const framedIds = new Set([layout.open, ...inFrame]);
+
   const last = releases?.releases[0];
   const merged = releases
     ? releases.next.items.length + releases.next.hidden_count
@@ -479,14 +718,13 @@ export function WorkCanvas({
     >
       <div ref={stage.ref("world")} className="absolute top-0 left-0 origin-top-left">
         <svg aria-hidden className="pointer-events-none absolute top-0 left-0 size-px overflow-visible" fill="none" strokeLinecap="round">
-          {nodes.map((node) => {
-            const { issue, state } = node;
+          {topNodes.map(({ node: { issue }, urgent: { state, waits } }) => {
             const pathId = `${svgId}-${issue.id}`;
             return (
               <g
                 key={issue.id}
                 style={{ "--work-line": lineColor(issue.number) } as CSSProperties}
-                className={cn(state.tone === "ask" && node.waits && "animate-pulse motion-reduce:animate-none")}
+                className={cn(state.tone === "ask" && waits && "animate-pulse motion-reduce:animate-none")}
               >
                 <path ref={stage.ref("release", issue.id)} pathLength={1} className="stroke-(--work-line)" />
                 <path
@@ -507,25 +745,16 @@ export function WorkCanvas({
               </g>
             );
           })}
-          {shared.map(({ shared: { id, pull_request: pr } }) => (
-            <path
-              key={id}
-              ref={stage.ref("release", id)}
-              pathLength={1}
-              style={{ "--work-line": lineColor(pr.number) } as CSSProperties}
-              className="stroke-(--work-line)"
-            />
-          ))}
-          {clashes.map(({ id, kind }) => (
-            <path
-              key={id}
-              ref={stage.ref("clash", id)}
-              strokeWidth={2.5}
-              strokeDasharray="1 7"
-              className={kind === "lines" ? "stroke-destructive" : "stroke-muted-foreground"}
-            />
-          ))}
-          <path ref={stage.ref("pull")} className="stroke-foreground" strokeWidth={3} strokeDasharray="6 8" />
+          {shared.map(
+            ({ shared: { id, pull_request: pr } }) =>
+              onTop(id) && (
+                <g key={id} style={{ "--work-line": lineColor(pr.number) } as CSSProperties}>
+                  <path ref={stage.ref("branch", id)} pathLength={1} className="stroke-(--work-line)" />
+                  <path ref={stage.ref("release", id)} pathLength={1} className="stroke-(--work-line)" />
+                </g>
+              ),
+          )}
+          {layout.open === null && looseLines}
         </svg>
         <ReleaseNode
           className="-left-30"
@@ -551,48 +780,27 @@ export function WorkCanvas({
           onClick={onNextRelease}
           aimed={pullEnd?.release}
         />
-        {nodes.map((node) => {
-          const { id } = node.issue;
-          const place = layout.cards.get(id)!;
-          return (
-            <WorkCard
-              key={id}
-              node={node}
-              stage={stage}
-              far={far}
-              closeUp={closeUp.has(id)}
-              folded={folded.has(id)}
-              hidden={place.foldedInto !== null}
-              subTasks={place.descendants.filter((other) => !sharedCards.has(other)).length}
-              waiting={(waiting.has(id) ? 1 : 0) + place.descendants.filter((other) => waiting.has(other)).length}
-              selected={selectedId === id}
-              onFold={setFolded}
-              onFocus={onFocus}
-              onMerge={onMerge}
-              onTakeOut={onTakeOut}
-              canAssemble={assemblable.has(id)}
-              onAssemble={onAssemble}
-              onSplit={onSplit}
-              proposals={proposals.get(id) ?? 0}
-              onDecide={onDecide}
-              deciding={deciding.has(id)}
-            />
-          );
-        })}
-        {shared.map((node) => (
-          <SharedCard
-            key={node.shared.id}
-            node={node}
-            stage={stage}
-            far={far}
-            hidden={layout.cards.get(node.shared.id)!.foldedInto !== null}
-            onFocus={onFocus}
-            onMerge={onMerge}
-            onSplit={onSplitShared}
-            onUpdate={onUpdateShared}
-            updating={updatingShared === node.shared.id}
-          />
-        ))}
+        {[
+          ...(layout.open === null
+            ? []
+            : [
+                cardAt(layout.open),
+                <svg
+                  key="lines"
+                  aria-hidden
+                  className="pointer-events-none absolute top-0 left-0 z-1 size-px overflow-visible"
+                  fill="none"
+                  strokeLinecap="round"
+                >
+                  {layout.links.map(({ from, to }) => (
+                    <path key={linkId(from, to)} ref={stage.ref("link", linkId(from, to))} strokeWidth={2} className="stroke-muted-foreground" />
+                  ))}
+                  {looseLines}
+                </svg>,
+                ...inFrame.map(cardAt),
+              ]),
+          ...cards.filter(({ id }) => !framedIds.has(id)).map(({ id }) => cardAt(id)),
+        ]}
         {clashes.map((clash) => {
           const [a, b] = clash.sides;
           const [from, to] = [a, b].map(({ cardId }) => layout.cards.get(cardId)?.foldedInto ?? cardId);
@@ -608,10 +816,10 @@ export function WorkCanvas({
             />
           );
         })}
-        {nodes.map(
-          (node) =>
-            node.state.tone === "bad" && (
-              <AlertBadge key={node.issue.id} node={node} stage={stage} onOpen={openBeside} />
+        {topNodes.map(
+          ({ node: { issue }, urgent }) =>
+            urgent.state.tone === "bad" && (
+              <AlertBadge key={issue.id} cardId={issue.id} node={urgent} stage={stage} onOpen={openBeside} />
             ),
         )}
       </div>

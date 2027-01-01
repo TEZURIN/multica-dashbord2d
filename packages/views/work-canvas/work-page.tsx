@@ -37,10 +37,10 @@ import { ClashDialog } from "./clash";
 import { CommandBar, SubTaskForm } from "./create-work";
 import { MergeDialog, type MergeTarget } from "./merge-dialog";
 import { NextReleaseDialog, PastReleasesDialog, TakeOutDialog } from "./release-dialogs";
-import { CombineDialog, SplitSharedDialog, useSharedProblem } from "./shared-dialogs";
+import { CombineDialog, SplitSharedDialog, TakePartDialog, canLeaveShared, useSharedProblem } from "./shared-dialogs";
 import { SplitWorkDialog, useDecideProposals } from "./split-work";
 import { TreeStage } from "./tree-stage";
-import { openPullRequests, useWorkTree, type SharedNode, type WorkNode } from "./use-work-tree";
+import { openPullRequests, treeInputs, useWorkTree, type SharedNode, type WorkNode } from "./use-work-tree";
 import { CLOSE_UP_LIMIT, WorkCanvas, type PullEnd } from "./work-canvas";
 import { WorkReplay } from "./work-replay";
 import { WorkChat, useEscape } from "./work-chat";
@@ -52,6 +52,7 @@ type WorkDialog =
   | { kind: "merge"; target: MergeTarget }
   | { kind: "combine"; parts: readonly CombinePart[] }
   | { kind: "split"; node: SharedNode }
+  | { kind: "take-part"; node: SharedNode; part: readonly string[]; name: string }
   | { kind: "split-work"; node: WorkNode }
   | { kind: "clash"; clash: CardClash }
   | { kind: "next" }
@@ -127,20 +128,20 @@ function WorkTreePage() {
     [byId, open],
   );
 
-  // ---- Moving to a card, through any fold that hides it.
-  const unfold = useWorkTreeStore((s) => s.unfold);
+  // ---- Moving to a card, into the one it is a part of.
+  const [openFrame, setOpenFrame] = useState<string | null>(null);
   const show = useCallback(
     (id: string) => {
-      const containers = resolveContainers(
-        nodes.map(({ issue }) => ({ id: issue.id, parentId: issue.parent_issue_id })),
-      );
-      const above: string[] = [];
-      for (let next = containers.get(id) ?? null; next !== null; next = containers.get(next) ?? null) above.push(next);
-      unfold(above);
-      // After the unfolded layout and the chat's column have taken their room.
+      if (!stage.shows(id)) {
+        const containers = resolveContainers(treeInputs(nodes, shared));
+        let top = id;
+        for (let next = containers.get(id) ?? null; next !== null; next = containers.get(next) ?? null) top = next;
+        setOpenFrame(top === id ? null : top);
+      }
+      // After the new layout and the chat's column have taken their room.
       requestAnimationFrame(() => requestAnimationFrame(() => stage.reveal(id)));
     },
-    [nodes, stage, unfold],
+    [nodes, shared, stage],
   );
   const shownFor = useRef<string | null>(null);
   useEffect(() => {
@@ -241,10 +242,19 @@ function WorkTreePage() {
   );
   const askTakeOut = useCallback(
     (id: string) => {
+      const host = openFrame ? sharedById.get(openFrame) : undefined;
+      if (host && canLeaveShared(host) && host.cardIds.includes(id)) {
+        const inner = sharedById.get(id)?.shared.pull_request;
+        const part = host.shared.sources
+          .filter((source) => (inner ? source.pull_request_id === inner.id : source.issue_ids.includes(id)))
+          .map((source) => source.pull_request_id);
+        setDialog({ kind: "take-part", node: host, part, name: inner ? `#${inner.number}` : (byId.get(id)?.issue.identifier ?? "") });
+        return;
+      }
       const item = byId.get(id)?.inNext[0];
       if (item) setDialog({ kind: "take-out", item });
     },
-    [byId],
+    [byId, sharedById, openFrame],
   );
 
   // ---- Combining: what a card brings along is its open pull requests, each as
@@ -396,7 +406,7 @@ function WorkTreePage() {
   const moved = useWorkTreeStore((s) => Object.keys(s.offsets).length > 0);
   const tidyUp = useWorkTreeStore((s) => s.tidyUp);
 
-  useEscape(dialog ? null : parent ? closeForm : ref ? close : null);
+  useEscape(dialog ? null : parent ? closeForm : ref ? close : openFrame ? () => setOpenFrame(null) : null);
 
   let body: ReactNode;
   if (isError) {
@@ -428,6 +438,9 @@ function WorkTreePage() {
           stage={stage}
           still={still}
           selectedId={openId}
+          openFrame={openFrame}
+          onFrame={setOpenFrame}
+          columns={compact ? 1 : 3}
           matches={matches}
           closeUp={closeUp}
           onLook={onLook}
@@ -562,6 +575,9 @@ function WorkTreePage() {
       {dialog?.kind === "merge" && <MergeDialog key={dialog.target.pullRequest.id} target={dialog.target} onClose={closeDialog} />}
       {dialog?.kind === "combine" && <CombineDialog parts={dialog.parts} onCombined={setArriving} onClose={closeDialog} />}
       {dialog?.kind === "split" && <SplitSharedDialog node={dialog.node} onClose={closeDialog} />}
+      {dialog?.kind === "take-part" && (
+        <TakePartDialog node={dialog.node} part={dialog.part} name={dialog.name} onCombined={setArriving} onClose={closeDialog} />
+      )}
       {dialog?.kind === "split-work" && <SplitWorkDialog childrenOfIssue={nodes.filter((n) => n.issue.parent_issue_id === dialog.node.issue.id)} node={dialog.node} onClose={closeDialog} />}
       {dialog?.kind === "clash" && clashDialog(dialog.clash)}
       {dialog?.kind === "next" && releases && (

@@ -65,10 +65,6 @@
     "no_agent": "Sem agente"
   },
   "card": {
-    "fold": "Recolher o ramo",
-    "unfold": "Expandir o ramo",
-    "sub_tasks": "Subtarefas: {{count}}",
-    "waiting_inside": "Esperando por você: {{waiting}} de {{total}}",
     "no_messages": "Nenhuma mensagem ainda",
     "stop": "Parar",
     "stop_note": "O agente para. Você pode retomá-lo depois pelo cartão.",
@@ -224,7 +220,8 @@
       "over_limit": "É possível combinar no máximo {{max}} pull requests.",
       "failed": "Não funcionou. Nada foi alterado.",
       "unclear": "Não está claro se funcionou. Veja a árvore antes de tentar de novo."
-    }
+    },
+    "no_card": "sem cartão: {{names}}"
   },
   "clash": {
     "lines": "Mesmas linhas: {{file}}",
@@ -354,5 +351,23 @@
     "close": "Cancelar {{issue}}",
     "failed": "Falha. Subtarefas criadas aqui — {{made}}.",
     "task": "Implemente uma versão independente de {{issue}} na sua branch. Abra um pull request vinculado a esta subtarefa para revisão. Não faça merge."
+  },
+  "parts": {
+    "done": "Concluído: {{done}} de {{total}}",
+    "close": "Recolher",
+    "close_named": "Recolher {{title}}",
+    "take_out_title": "Retirar {{name}} do PR compartilhado #{{number}}?",
+    "take_out_about": "O PR compartilhado #{{number}} é fechado e o restante é combinado em um novo. Nenhum commit se perde.",
+    "stays": "Continuam juntos: {{names}}",
+    "taken_out": "{{name}} saiu. O restante está no PR compartilhado #{{number}}",
+    "rest_apart": "O PR compartilhado #{{number}} foi separado, mas não foi possível combinar o restante de novo. {{problem}}",
+    "proposed": "Propostas: {{count}}"
+  },
+  "steps": {
+    "title": "Etapas",
+    "done": "Concluído",
+    "now": "Agora",
+    "next": "Depois",
+    "count": "Etapas: {{done}} de {{total}}"
   }
 }

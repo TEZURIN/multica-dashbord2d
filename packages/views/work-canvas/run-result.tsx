@@ -124,7 +124,20 @@ export function picturedPullRequests(runs: readonly Run[] | undefined): Readonly
 }
 
 /** The result of a card's branch: how it stands, its picture, and the window to open it. `children` share its line. */
-export function RunResult({ parent, prs, far, children }: { parent: Issue; prs: IssuePullRequestSummary[]; far: boolean; children: ReactNode }) {
+export function RunResult({
+  parent,
+  prs,
+  far,
+  brief = false,
+  children,
+}: {
+  parent: Issue;
+  prs: IssuePullRequestSummary[];
+  far: boolean;
+  /** Only the button, where there is no room for the picture. */
+  brief?: boolean;
+  children?: ReactNode;
+}) {
   const { t } = useT("work");
   const [open, setOpen] = useState(false);
   const [selected, select] = useState("");
@@ -148,7 +161,7 @@ export function RunResult({ parent, prs, far, children }: { parent: Issue; prs: 
       : native && run.status === "running" ? t(($) => $.result.native.built)
         : t(($) => $.result.states[run.status]);
   const code = REASONS.find((reason) => reason === run?.reason);
-  const show = run && pictured.has(pr.id);
+  const show = !brief && run && pictured.has(pr.id);
   const usable = computers.some((c) => c.state === "ready" || c.state === "update");
   return <>
     {show && <button
@@ -165,7 +178,7 @@ export function RunResult({ parent, prs, far, children }: { parent: Issue; prs: 
     </button>}
     {!far && <div className="flex min-w-0 shrink-0 items-center gap-1.5 text-label text-muted-foreground">
       {!show && <Button data-work-control="" className="relative z-1" size="xs" variant="outline" onClick={() => setOpen(true)}>{t(($) => $.result.open)}</Button>}
-      <span title={state} className="max-w-1/2 shrink-0 truncate">{state}</span>
+      {!brief && <span title={state} className="max-w-1/2 shrink-0 truncate">{state}</span>}
       {children}
     </div>}
     <Dialog open={open} onOpenChange={setOpen}>

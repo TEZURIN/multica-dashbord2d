@@ -38,4 +38,11 @@ describe("work tree camera", () => {
     expect(seen).toContain("t59");
     expect(seen).not.toContain("t0");
   });
+
+  it("fits an open card by its width, and shows its top when it is too tall", () => {
+    const wide = centerOnCard({ x: 0, y: 0, width: 1400, height: 400 }, { x: 0, y: 0, zoom: 1 }, viewport);
+    expect(1400 * wide.zoom).toBeLessThanOrEqual(viewport.width);
+    const tall = centerOnCard({ x: 0, y: 700, width: 300, height: 4_000 }, { x: 0, y: 0, zoom: 1 }, viewport);
+    expect(700 * tall.zoom + tall.y).toBeCloseTo(16);
+  });
 });

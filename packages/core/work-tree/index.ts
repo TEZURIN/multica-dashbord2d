@@ -7,5 +7,7 @@ export * from "./releases";
 export * from "./shared";
 export * from "./clashes";
 export * from "./proposals";
+export * from "./parts";
+export * from "./steps";
 export { useWorkTreeStore } from "./store";
 export * from "./replay";

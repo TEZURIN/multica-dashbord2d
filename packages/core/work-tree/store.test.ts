@@ -8,26 +8,25 @@ import { useWorkTreeStore } from "./store";
 beforeEach(() => {
   localStorage.clear();
   setCurrentWorkspace("one", "ws-1");
-  useWorkTreeStore.setState({ folded: [], offsets: {}, agentId: null });
+  useWorkTreeStore.setState({ offsets: {}, agentId: null });
 });
 
 describe("useWorkTreeStore", () => {
-  it("remembers positions and folds until the tree is tidied up", () => {
-    const { setOffset, setFolded, tidyUp } = useWorkTreeStore.getState();
+  it("remembers positions until the tree is tidied up", () => {
+    const { setOffset, tidyUp } = useWorkTreeStore.getState();
     setOffset("a", { x: 5, y: 6 });
-    setFolded("a", true);
     expect(localStorage.getItem("multica_work_tree:one")).toContain('"x":5');
     tidyUp();
-    expect(useWorkTreeStore.getState()).toMatchObject({ offsets: {}, folded: ["a"] });
+    expect(useWorkTreeStore.getState()).toMatchObject({ offsets: {} });
   });
 
   it("does not carry one workspace's tree into another", async () => {
-    useWorkTreeStore.getState().setFolded("a", true);
+    useWorkTreeStore.getState().setOffset("a", { x: 5, y: 6 });
     setCurrentWorkspace("two", "ws-2");
     await useWorkTreeStore.persist.rehydrate();
-    expect(useWorkTreeStore.getState().folded).toEqual([]);
+    expect(useWorkTreeStore.getState().offsets).toEqual({});
     setCurrentWorkspace("one", "ws-1");
     await useWorkTreeStore.persist.rehydrate();
-    expect(useWorkTreeStore.getState().folded).toEqual(["a"]);
+    expect(useWorkTreeStore.getState().offsets).toEqual({ a: { x: 5, y: 6 } });
   });
 });

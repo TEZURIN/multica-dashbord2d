@@ -16,6 +16,7 @@ import { IssuePeekHost } from "../issues/components/issue-peek";
 import { AssigneePicker } from "../issues/components/pickers/assignee-picker";
 import { DockDivider, MIN_CONTENT_WIDTH } from "../layout/dock-divider";
 import { addressDraft, draftRecipients, type Recipient } from "./recipient";
+import { WorkSteps } from "./work-steps";
 
 /**
  * Who the message goes to, always in sight above the composer. It reads and
@@ -110,7 +111,12 @@ export function WorkChat({
       {t(($) => $.chat.next, { count: waiting })}
     </Button>
   );
-  const recipient = <RecipientPicker issue={issue} />;
+  const composerHeader = (
+    <>
+      <WorkSteps key={issue.id} issueId={issue.id} narrow={narrow} />
+      <RecipientPicker issue={issue} />
+    </>
+  );
 
   if (full) {
     return (
@@ -121,7 +127,7 @@ export function WorkChat({
             issueId={issue.id}
             layoutId="multica_work_tree_issue"
             onDelete={onClose}
-            composerHeader={recipient}
+            composerHeader={composerHeader}
             leadingAction={
               <div className="flex shrink-0 items-center gap-1.5">
                 <Button size="sm" variant="outline" onClick={narrow ? onClose : onTree}>
@@ -155,7 +161,7 @@ export function WorkChat({
         issueId={issue.id}
         variant="peek"
         onDelete={onClose}
-        composerHeader={recipient}
+        composerHeader={composerHeader}
         // The page's own header beside it already has the way back to the nav.
         leadingAction={<></>}
         trailingActions={
