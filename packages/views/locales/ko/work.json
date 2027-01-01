@@ -399,5 +399,22 @@
     "fix_submit": "만들고 시작",
     "fix_submit_only": "태스크 만들기",
     "fix_text": "{{what}}\n\n{{repo}}의 릴리스 {{name}}, 커밋 {{commit}}에서 시작하세요.\n\n- 정확히 그 커밋에서 새 브랜치를 만들고 그곳에서 문제를 고치세요.\n- 그런 다음 브랜치를 기본 브랜치의 최신 상태로 맞추고 그 이후의 변경은 모두 유지하세요.\n- 기본 브랜치로 pull request를 열고 이 태스크에 연결해 다음 릴리스에 포함되게 하세요.\n- 태그를 옮기거나 릴리스하거나 병합하지 마세요. 그것은 사람이 결정합니다."
+  },
+  "roles": {
+    "start": "작업 시작",
+    "review": "리뷰하기",
+    "waits_for": "{{names}} 대기 중",
+    "can_merge": "리뷰: 병합 가능",
+    "fix_first": "리뷰: 먼저 수정 {{count}}건",
+    "outdated": "오래된 리뷰",
+    "unchecked": "테스트 미실행",
+    "failed": "에이전트를 시작하지 못했습니다. 변경된 것은 없습니다.",
+    "none_title": {
+      "developer": "아직 개발자 에이전트가 없습니다",
+      "reviewer": "아직 리뷰어 에이전트가 없습니다"
+    },
+    "none_about": "에이전트를 열고 설정의 일반에서 작업 페이지 역할을 선택하세요.",
+    "open_agents": "에이전트 열기",
+    "request": "다음 pull request를 리뷰해 주세요. 괄호 안은 각각의 결과를 기록할 키입니다.\n\n{{list}}\n\n- 시작할 때 가장 최신인 커밋만 리뷰하세요. 버그, 빠진 테스트, 이 태스크에서 요청했지만 들어 있지 않은 것을 찾으세요.\n- 찾은 내용을 여기에 쓰세요. 먼저 병합 전에 고쳐야 할 것을 파일과 줄 번호와 함께 쓰고, 그다음 선택 사항을 쓰세요.\n- 그런 다음 각각의 결과를 기록하세요. 병합할 수 있으면 `multica issue metadata set <issue> --key <key> --value \"merge <전체 커밋>\"`, 먼저 고칠 것이 있으면 `multica issue metadata set <issue> --key <key> --value \"fix <고칠 개수> <전체 커밋>\"`입니다. 고칠 것은 없지만 테스트를 실행하지 못했다면 첫 번째 대신 `multica issue metadata set <issue> --key <key> --value \"unchecked <전체 커밋>\"`를 기록하세요.\n- 리뷰만 하세요. 코드를 바꾸거나 승인하거나 병합하지 말고, 이 태스크의 상태와 담당자도 그대로 두세요."
   }
 }

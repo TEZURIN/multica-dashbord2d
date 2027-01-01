@@ -893,3 +893,15 @@ describe("AgentDetailInspector leaving General", () => {
     },
   );
 });
+
+describe("AgentDetailInspector role on the Work page", () => {
+  it("shows an unknown role as none and saves the one a person picks", async () => {
+    const user = userEvent.setup();
+    const update = renderInspector({ agent: { ...baseAgent, work_role: "captain" } });
+    const field = screen.getByRole("combobox", { name: "Role on the Work page" });
+    expect(field).toHaveTextContent("None");
+    await user.click(field);
+    await user.click(await screen.findByRole("option", { name: "Reviewer" }));
+    expect(update).toHaveBeenCalledWith("agent-1", { work_role: "reviewer" });
+  });
+});

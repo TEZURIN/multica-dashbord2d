@@ -2,6 +2,7 @@ import { memo, type CSSProperties } from "react";
 import { Button } from "@multica/ui/components/ui/button";
 import { cn } from "@multica/ui/lib/utils";
 import { useT } from "../i18n";
+import { SharedReview } from "./role-actions";
 import type { TreeStage } from "./tree-stage";
 import type { SharedNode } from "./use-work-tree";
 import { CardStack, MiniMap, type CardBranch } from "./card-frame";
@@ -96,6 +97,7 @@ export const SharedCard = memo(function SharedCard({ branch, stage, far, hidden,
         </div>
         {!far && branch && <MiniMap branch={branch} />}
       </div>
+      {!far && <SharedReview node={actions.node} />}
       {!far && <div className="mt-auto"><SharedActions {...actions} /></div>}
     </>
   );

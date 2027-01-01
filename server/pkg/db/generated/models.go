@@ -77,6 +77,7 @@ type Agent struct {
 	// AES-256-GCM sealed mcp_config JSON (agentsecret v1). Authoritative when non-NULL; mcp_config then holds NULL.
 	McpConfigSealed       []byte `json:"mcp_config_sealed"`
 	ToolDetailsVisibility string `json:"tool_details_visibility"`
+	WorkRole              string `json:"work_role"`
 }
 
 type AgentApp struct {

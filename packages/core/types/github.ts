@@ -125,6 +125,8 @@ export interface GitHubPullRequest {
   title: string;
   state: GitHubPullRequestState;
   html_url: string;
+  /** The newest commit. Omitted by older backends and when nobody reported it. */
+  head_sha?: string;
   branch: string | null;
   author_login: string | null;
   author_avatar_url: string | null;

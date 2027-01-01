@@ -29,7 +29,7 @@ const h = vi.hoisted(() => {
   return {
     nav,
     tree: { nodes: [] as unknown[], hidden: 0, releases: undefined as unknown, shared: [] as unknown[], sharedOf: undefined as unknown, clashes: [] as unknown[], unchecked: 0 },
-    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn() },
+    api: { uploadFile: vi.fn(), listWorkRuns: vi.fn(), prepareWorkRun: vi.fn(), workRunCommand: vi.fn(), startWorkRun: vi.fn(), workRunPicture: vi.fn(), getWorkMerge: vi.fn(), mergeWork: vi.fn(), createWorkRelease: vi.fn(), combineWork: vi.fn(), changeWorkShared: vi.fn(), getIssue: vi.fn(), listTasksByIssue: vi.fn(), listTaskMessages: vi.fn(), getAgentTaskSnapshot: vi.fn() },
     create: vi.fn(),
     cancel: vi.fn(),
     retry: vi.fn(),
@@ -160,6 +160,7 @@ const node = (number: number, patch: Partial<WorkNode> = {}, fields: Partial<Iss
   inNext: [],
   shared: false,
   proposed: false,
+  review: { kind: "none" },
   read: false,
   ...patch,
 });
@@ -173,11 +174,11 @@ const openInPlace = async (button: HTMLElement, part: number, detail = 0) => {
   await waitFor(() => expect(card(part)).toBeVisible());
 };
 
-async function renderPage() {
+const ADA = { id: "agent-1", name: "Ada", owner_id: "me", archived_at: null } as Agent;
+
+async function renderPage(agents: Agent[] = [ADA]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  client.setQueryData(agentListOptions("ws-1").queryKey, [
-    { id: "agent-1", name: "Ada", owner_id: "me", archived_at: null } as Agent,
-  ]);
+  client.setQueryData(agentListOptions("ws-1").queryKey, agents);
   const ui = () => (
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -198,6 +199,7 @@ beforeEach(() => {
   h.api.getIssue.mockImplementation(async (id: string) => ({ id, description: null }));
   h.api.listTasksByIssue.mockResolvedValue([]);
   h.api.listTaskMessages.mockResolvedValue([]);
+  h.api.getAgentTaskSnapshot.mockResolvedValue([]);
   h.create.mockReset();
   h.comment.mockReset();
   h.update.mockReset();
@@ -1034,6 +1036,129 @@ describe("pulling a line to the next release", () => {
   });
 });
 
+describe("starting a developer and a reviewer", () => {
+  const agent = (id: string, work_role: string, patch: Partial<Agent> = {}) => ({ ...ADA, id, name: id, work_role, ...patch }) as Agent;
+  const DEV = agent("dev", "developer");
+  const REV = agent("rev", "reviewer");
+  const todo = { status: "todo", assignee_type: null, assignee_id: null } as const;
+  const start = () => screen.queryByRole("button", { name: "Start work: Task 1" });
+  const review = () => screen.queryByRole("button", { name: "Review: Task 1" });
+  const withPullRequest = (patch: Partial<WorkNode> = {}) =>
+    node(1, { state: { kind: "ready_for_review", tone: "ok" }, pullRequests: [summary(7, 1)], ...patch });
+
+  it("gives a task nobody has begun to the developer, once", async () => {
+    h.tree.nodes = [node(1, { state: { kind: "no_agent", tone: "muted" } }, { ...todo, status: "backlog" }), node(2)];
+    let assigned = () => {};
+    h.update.mockReturnValue(new Promise<void>((resolve) => (assigned = resolve)));
+    await renderPage([ADA, DEV, REV]);
+    fireEvent.click(start()!);
+    expect(start()).toBeDisabled();
+    fireEvent.click(start()!);
+    await waitFor(() => expect(h.update).toHaveBeenCalledWith({ id: "i1", status: "todo", assignee_type: "agent", assignee_id: "dev" }));
+    assigned();
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(h.update).toHaveBeenCalledOnce();
+    // Work that is under way is not started again.
+    expect(screen.queryByRole("button", { name: "Start work: Task 2" })).toBeNull();
+  });
+
+  it("starts the developer that already has the task without assigning it again", async () => {
+    h.tree.nodes = [node(1, {}, { status: "todo", assignee_type: "agent", assignee_id: "dev" })];
+    h.retry.mockResolvedValue({});
+    await renderPage([DEV, agent("dev-2", "developer")]);
+    fireEvent.click(start()!);
+    await waitFor(() => expect(h.retry).toHaveBeenCalledWith(undefined));
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing when a run began in the meantime", async () => {
+    h.tree.nodes = [node(1, {}, todo)];
+    h.api.getAgentTaskSnapshot.mockResolvedValue([{ id: "t1", issue_id: "i1", status: "queued" }]);
+    await renderPage([DEV]);
+    fireEvent.click(start()!);
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
+  it("says what a blocked task waits for", async () => {
+    const blocker = (number: number, closed: boolean) => ({ id: `i${number}`, identifier: `MUL-${number}`, closed, via: "manual" });
+    h.tree.nodes = [node(1, {}, { ...todo, blocked_by: [blocker(8, true), blocker(9, false)] as Issue["blocked_by"] })];
+    await renderPage([DEV]);
+    expect(within(card(1)).getByText("Waits for MUL-9")).toBeInTheDocument();
+    expect(start()).toBeNull();
+  });
+
+  it("asks which one when there are several, and says where to set the role when there is none", async () => {
+    h.tree.nodes = [node(1, {}, todo)];
+    const { unmount } = await renderPage([DEV, agent("dev-2", "developer")]);
+    fireEvent.click(start()!);
+    const choice = await screen.findByRole("dialog", { name: "Start work" });
+    expect(h.update).not.toHaveBeenCalled();
+    fireEvent.click(within(choice).getByRole("button", { name: "Start work" }));
+    await waitFor(() => expect(h.update).toHaveBeenCalledWith({ id: "i1", assignee_type: "agent", assignee_id: "dev" }));
+    unmount();
+
+    await renderPage();
+    fireEvent.click(start()!);
+    const none = await screen.findByRole("dialog", { name: "No agent is a developer yet" });
+    expect(within(none).getByRole("link", { name: "Open agents" })).toHaveAttribute("href", "/acme/agents");
+  });
+
+  it("is not offered where the viewer may not run that agent, or a colleague has the task", async () => {
+    h.tree.nodes = [node(1, {}, todo)];
+    const { unmount } = await renderPage([ADA, agent("dev", "developer", { owner_id: "other", permission_mode: "private", visibility: "private" })]);
+    expect(start()).toBeNull();
+    unmount();
+    h.tree.nodes = [node(1, {}, { ...todo, assignee_type: "member", assignee_id: "other" })];
+    await renderPage([DEV]);
+    expect(start()).toBeNull();
+  });
+
+  it("starts the parts of a task, not the task itself", async () => {
+    h.tree.nodes = [node(1, {}, todo), node(2, {}, { ...todo, parent_issue_id: "i1" })];
+    await renderPage([DEV]);
+    expect(start()).toBeNull();
+    await openInPlace(title(1), 2);
+    expect(start()).toBeNull();
+    expect(screen.getByRole("button", { name: "Start work: Task 2" })).toBeInTheDocument();
+  });
+
+  it("asks the reviewer in the chat of the task and leaves the assignee alone", async () => {
+    h.tree.nodes = [withPullRequest()];
+    h.comment.mockResolvedValue({});
+    await renderPage([ADA, REV]);
+    fireEvent.click(review()!);
+    await waitFor(() => expect(h.comment).toHaveBeenCalledOnce());
+    const [issueId, text] = h.comment.mock.calls[0]!;
+    expect(issueId).toBe("i1");
+    expect(text).toContain("mention://agent/rev");
+    expect(text).toContain("(`review.pr-7`)");
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
+  it("shows what the review says, and offers another one only for newer commits", async () => {
+    h.tree.nodes = [withPullRequest({ review: { kind: "fix", findings: 2 } })];
+    const { update } = await renderPage([REV]);
+    expect(within(card(1)).getByText("Review: fix first, 2")).toBeInTheDocument();
+    expect(review()).toBeNull();
+    h.tree.nodes = [withPullRequest({ review: { kind: "merge" } })];
+    update();
+    expect(within(card(1)).getByText("Review: can merge")).toBeInTheDocument();
+    h.tree.nodes = [withPullRequest({ review: { kind: "unchecked" } })];
+    update();
+    expect(within(card(1)).getByText("Tests not run")).toBeInTheDocument();
+    expect(review()).toBeInTheDocument();
+    h.tree.nodes = [withPullRequest({ review: { kind: "outdated" } })];
+    update();
+    expect(within(card(1)).getByText("Outdated")).toBeInTheDocument();
+    expect(review()).toBeInTheDocument();
+    h.tree.nodes = [withPullRequest({ state: { kind: "working", tone: "line", run: { id: "t1", issue_id: "i1", status: "running", agent_id: "rev" } as AgentTask } })];
+    update();
+    expect(review()).toBeNull();
+    expect(within(card(1)).getByRole("button", { name: "Stop" })).toBeInTheDocument();
+  });
+});
+
 describe("shared pull requests", () => {
   const sharedNode = (patch: Partial<WorkShared> = {}, state: object = { kind: "ready_to_merge", tone: "ok" }) => ({
     shared: {
@@ -1049,6 +1174,8 @@ describe("shared pull requests", () => {
     names: ["Task 1", "Task 2"],
     issueIds: new Set(["i1", "i2"]),
     inside: false,
+    holder: h.tree.nodes[0] as WorkNode,
+    review: { kind: "none" as const },
   });
   const pullOnto = async (from: HTMLElement, onto: HTMLElement) => {
     document.elementFromPoint = () => onto;
@@ -1059,6 +1186,26 @@ describe("shared pull requests", () => {
     fireEvent.pointerUp(port, { pointerId: 1, clientX: 60, clientY: 90 });
     return text;
   };
+
+  it("can be reviewed as a whole, in the first task inside it", async () => {
+    h.tree.nodes = [node(1, { shared: true }), node(2, { shared: true })];
+    h.tree.shared = [sharedNode()];
+    h.comment.mockResolvedValue({});
+    const reviewer = { ...ADA, id: "rev", name: "Rev", work_role: "reviewer" } as Agent;
+    const { update } = await renderPage([ADA, reviewer]);
+    const shared = document.querySelector<HTMLElement>('[data-work-card="s-20"]')!;
+    fireEvent.click(within(shared).getByRole("button", { name: /^Review/ }));
+    await waitFor(() => expect(h.comment).toHaveBeenCalledWith("i1", expect.stringContaining("review.pr-20")));
+
+    const run = { id: "t1", issue_id: "i1", status: "queued", agent_id: "rev" } as AgentTask;
+    h.tree.nodes = [node(1, { shared: true, state: { kind: "queued", tone: "line", run } }), node(2, { shared: true })];
+    h.tree.shared = [sharedNode()];
+    update();
+    const now = document.querySelector<HTMLElement>('[data-work-card="s-20"]')!;
+    expect(within(now).getByText("Rev: Starting soon")).toBeInTheDocument();
+    expect(within(now).getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    expect(within(now).queryByRole("button", { name: /^Review/ })).toBeNull();
+  });
   const sharedCard = () => document.querySelector<HTMLElement>(`[data-work-card="s-20"]`)!;
   afterEach(() => void Reflect.deleteProperty(document, "elementFromPoint"));
   beforeEach(() => {

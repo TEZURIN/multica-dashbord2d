@@ -8,6 +8,7 @@ export * from "./past";
 export * from "./shared";
 export * from "./clashes";
 export * from "./proposals";
+export * from "./review";
 export * from "./parts";
 export * from "./steps";
 export { useWorkTreeStore } from "./store";

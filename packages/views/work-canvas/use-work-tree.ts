@@ -37,11 +37,13 @@ import {
   waitsForViewer,
   workCardState,
   workClashesOptions,
+  workReview,
   workReleasesOptions,
   workSharedOptions,
   workSharedState,
   type CardClash,
   type TreeCardInput,
+  type WorkReview,
   type WorkCardState,
 } from "@multica/core/work-tree";
 import { agentListOptions } from "@multica/core/workspace/queries";
@@ -54,7 +56,7 @@ const FINISHED_DAYS = 14;
 /** Open pull requests whose checks are read. */
 const PULL_REQUEST_LIMIT = 30;
 
-const ACTIVE_RUN = new Set(["queued", "dispatched", "waiting_local_directory", "deferred", "running"]);
+export const ACTIVE_RUN = new Set(["queued", "dispatched", "waiting_local_directory", "deferred", "running"]);
 
 export interface WorkNode {
   issue: Issue;
@@ -76,6 +78,8 @@ export interface WorkNode {
   shared: boolean;
   /** An agent proposed it as a part of its parent; a person has yet to accept it. */
   proposed: boolean;
+  /** What a review says about its open pull requests; null while that is not known. */
+  review: WorkReview | null;
   /** Its merged work that the next release will hold. */
   inNext: readonly WorkReleaseItem[];
   /** The last comment; undefined until the card has been looked at up close. */
@@ -96,6 +100,9 @@ export interface SharedNode {
   issueIds: ReadonlySet<string>;
   /** It is part of another open one. */
   inside: boolean;
+  /** The task a review of it is asked for and kept in. */
+  holder: WorkNode | null;
+  review: WorkReview | null;
 }
 
 const EMPTY: never[] = [];
@@ -313,6 +320,7 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
         pullRequests: summary,
         shared,
         proposed: isProposal(issue),
+        review: workReview(issue.metadata, openSummary.map((pr) => pr.id), details),
         inNext: inNext.get(issue.id) ?? EMPTY,
         last: lastMessage(timeline),
         read: timeline !== undefined,
@@ -332,17 +340,23 @@ export function useWorkTree(closeUp: ReadonlySet<string>, seen: readonly string[
         return inner ? issuesIn(inner, seen) : source.issue_ids;
       });
     };
-    const found = list.map((one): SharedNode => ({
-      shared: one,
-      state: workSharedState(one),
-      cardIds: [],
-      names: one.sources.map((source) => {
-        const own = source.issue_ids.flatMap((id) => byIssue.get(id)?.issue.title ?? []);
-        return own.length > 0 ? own.join(", ") : `#${source.number}`;
-      }),
-      issueIds: new Set(issuesIn(one)),
-      inside: sharedOf.has(one.pull_request.id),
-    }));
+    const found = list.map((one): SharedNode => {
+      const issueIds = new Set(issuesIn(one));
+      const holder = nodes.find((node) => issueIds.has(node.issue.id)) ?? null;
+      return {
+        shared: one,
+        state: workSharedState(one),
+        cardIds: [],
+        names: one.sources.map((source) => {
+          const own = source.issue_ids.flatMap((id) => byIssue.get(id)?.issue.title ?? []);
+          return own.length > 0 ? own.join(", ") : `#${source.number}`;
+        }),
+        issueIds,
+        inside: sharedOf.has(one.pull_request.id),
+        holder,
+        review: workReview(holder?.issue.metadata, [one.pull_request.id], [one.pull_request]),
+      };
+    });
     // A merged one goes when what is in it is released.
     const shown = found.filter(
       ({ state, issueIds }) => state.kind !== "merged" || [...issueIds].some((id) => (byIssue.get(id)?.inNext.length ?? 0) > 0),

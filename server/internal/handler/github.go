@@ -69,14 +69,16 @@ type GitHubPullRequestResponse struct {
 	// Provider is the Git provider this PR was mirrored from: "github", "forgejo",
 	// "gitea", or "gitlab". The frontend uses it to pick the host icon and
 	// label (e.g. GitLab "merge request").
-	Provider        string  `json:"provider"`
-	WorkspaceID     string  `json:"workspace_id"`
-	RepoOwner       string  `json:"repo_owner"`
-	RepoName        string  `json:"repo_name"`
-	Number          int32   `json:"number"`
-	Title           string  `json:"title"`
-	State           string  `json:"state"`
-	HtmlURL         string  `json:"html_url"`
+	Provider    string `json:"provider"`
+	WorkspaceID string `json:"workspace_id"`
+	RepoOwner   string `json:"repo_owner"`
+	RepoName    string `json:"repo_name"`
+	Number      int32  `json:"number"`
+	Title       string `json:"title"`
+	State       string `json:"state"`
+	HtmlURL     string `json:"html_url"`
+	// HeadSHA is the newest commit, or empty when nobody reported it.
+	HeadSHA         string  `json:"head_sha,omitempty"`
 	Branch          *string `json:"branch"`
 	AuthorLogin     *string `json:"author_login"`
 	AuthorAvatarURL *string `json:"author_avatar_url"`
@@ -207,6 +209,7 @@ func githubPullRequestToResponse(p db.GithubPullRequest, snapshotEnabled bool) G
 		Title:             p.Title,
 		State:             p.State,
 		HtmlURL:           p.HtmlUrl,
+		HeadSHA:           p.HeadSha,
 		Branch:            textToPtr(p.Branch),
 		AuthorLogin:       textToPtr(p.AuthorLogin),
 		AuthorAvatarURL:   textToPtr(p.AuthorAvatarUrl),
@@ -249,6 +252,7 @@ func issuePullRequestRowToResponse(p db.ListPullRequestsByIssueRow, snapshotEnab
 		Title:             p.Title,
 		State:             p.State,
 		HtmlURL:           p.HtmlUrl,
+		HeadSHA:           p.HeadSha,
 		Branch:            textToPtr(p.Branch),
 		AuthorLogin:       textToPtr(p.AuthorLogin),
 		AuthorAvatarURL:   textToPtr(p.AuthorAvatarUrl),

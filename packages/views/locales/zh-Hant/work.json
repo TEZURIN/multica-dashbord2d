@@ -399,5 +399,22 @@
     "fix_submit": "建立並開始",
     "fix_submit_only": "建立任務",
     "fix_text": "{{what}}\n\n從 {{repo}} 的發布 {{name}}（提交 {{commit}}）開始。\n\n- 從這個提交建立新分支，並在其中修復問題。\n- 然後讓分支跟上主分支，並保留此後主分支上的所有變更。\n- 向主分支開啟 pull request 並關聯到此任務，讓它隨下一次發布一起發出。\n- 不要移動標籤，不要發布，也不要合併。這些由人來決定。"
+  },
+  "roles": {
+    "start": "開始工作",
+    "review": "進行審查",
+    "waits_for": "等待 {{names}}",
+    "can_merge": "審查：可以合併",
+    "fix_first": "審查：先修復 {{count}} 處",
+    "outdated": "已過時",
+    "unchecked": "測試未執行",
+    "failed": "無法啟動 AI 代理。沒有任何變更。",
+    "none_title": {
+      "developer": "還沒有開發者 AI 代理",
+      "reviewer": "還沒有審查者 AI 代理"
+    },
+    "none_about": "開啟一個 AI 代理，在「設定」的「通用」中選擇它在工作頁面上的角色。",
+    "open_agents": "開啟 AI 代理",
+    "request": "請審查以下 pull request。括號中是記錄各自結果所用的鍵：\n\n{{list}}\n\n- 只審查你開始時最新的那個提交。尋找錯誤、缺少的測試，以及此任務要求但沒有實作的內容。\n- 在這裡寫下你的發現：先寫合併前必須修復的內容，附上檔案和行號，再寫可選的內容。\n- 然後記錄每個的結果：可以合併時用 `multica issue metadata set <issue> --key <key> --value \"merge <完整提交>\"`，需要先修復時用 `multica issue metadata set <issue> --key <key> --value \"fix <需要修復的數量> <完整提交>\"`。如果沒有發現需要修復的內容，但無法執行測試，請改為記錄 `multica issue metadata set <issue> --key <key> --value \"unchecked <完整提交>\"`。\n- 只做審查。不要修改程式碼，不要批准，不要合併，也不要變更此任務的狀態和負責人。"
   }
 }

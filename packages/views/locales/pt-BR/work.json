@@ -399,5 +399,22 @@
     "fix_submit": "Criar e começar",
     "fix_submit_only": "Criar a tarefa",
     "fix_text": "{{what}}\n\nParta da versão {{name}} de {{repo}}, commit {{commit}}.\n\n- Crie um branch novo exatamente a partir desse commit e corrija o problema nele.\n- Depois atualize o branch com o branch principal e mantenha tudo o que mudou lá desde então.\n- Abra um pull request para o branch principal e vincule-o a esta tarefa, para sair na próxima versão.\n- Não mova a tag, não publique e não faça merge. Uma pessoa decide isso."
+  },
+  "roles": {
+    "start": "Começar",
+    "review": "Revisar",
+    "waits_for": "Aguarda {{names}}",
+    "can_merge": "Revisão: pode mesclar",
+    "fix_first": "Revisão: corrigir antes, {{count}}",
+    "outdated": "Desatualizada",
+    "unchecked": "Testes não executados",
+    "failed": "Não foi possível iniciar o agente. Nada foi alterado.",
+    "none_title": {
+      "developer": "Nenhum agente é desenvolvedor ainda",
+      "reviewer": "Nenhum agente é revisor ainda"
+    },
+    "none_about": "Abra um agente, depois Configurações, Geral, e escolha o papel dele na página Trabalho.",
+    "open_agents": "Abrir agentes",
+    "request": "Revise estes pull requests. Entre parênteses está a chave para o resultado de cada um:\n\n{{list}}\n\n- Revise exatamente o commit que for o mais recente quando você começar. Procure bugs, testes que faltam e qualquer coisa que esta tarefa pediu e não está lá.\n- Escreva aqui o que encontrou: primeiro o que precisa ser corrigido antes de mesclar, com arquivo e linha, depois o que é opcional.\n- Em seguida registre o resultado de cada um: `multica issue metadata set <issue> --key <key> --value \"merge <commit completo>\"` se puder ser mesclado, ou `multica issue metadata set <issue> --key <key> --value \"fix <quantas correções> <commit completo>\"` se algo precisar ser corrigido antes. Se não houver nada a corrigir, mas você não conseguiu executar os testes, registre `multica issue metadata set <issue> --key <key> --value \"unchecked <commit completo>\"` no lugar do primeiro.\n- Apenas revise. Não altere código, não aprove, não mescle e deixe o status e o responsável desta tarefa como estão."
   }
 }

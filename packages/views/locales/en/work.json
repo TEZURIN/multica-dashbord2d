@@ -399,5 +399,22 @@
     "fix_submit": "Create and start",
     "fix_submit_only": "Create the issue",
     "fix_text": "{{what}}\n\nStart from release {{name}} of {{repo}}, commit {{commit}}.\n\n- Create a new branch from exactly that commit and mend the problem there.\n- Then bring the branch up to date with the main branch and keep everything that changed there since.\n- Open a pull request into the main branch and link it to this issue, so it goes out with the next release.\n- Do not move the tag, do not release and do not merge. A person decides that."
+  },
+  "roles": {
+    "start": "Start work",
+    "review": "Review",
+    "waits_for": "Waits for {{names}}",
+    "can_merge": "Review: can merge",
+    "fix_first": "Review: fix first, {{count}}",
+    "outdated": "Outdated",
+    "unchecked": "Tests not run",
+    "failed": "Could not start the agent. Nothing was changed.",
+    "none_title": {
+      "developer": "No agent is a developer yet",
+      "reviewer": "No agent is a reviewer yet"
+    },
+    "none_about": "Open an agent, then Settings, General, and choose its role on the Work page.",
+    "open_agents": "Open agents",
+    "request": "Review these pull requests. In brackets is the key for the result of each:\n\n{{list}}\n\n- Review exactly the commit that is the newest when you begin. Look for bugs, missing tests, and anything this issue asked for that is not there.\n- Write here what you found: first what has to be fixed before a merge, with file and line, then what is optional.\n- Then record the result of each: `multica issue metadata set <issue> --key <key> --value \"merge <full commit>\"` if it can be merged, or `multica issue metadata set <issue> --key <key> --value \"fix <how many things to fix> <full commit>\"` if something has to be fixed first. If you found nothing to fix but could not run the tests, record `multica issue metadata set <issue> --key <key> --value \"unchecked <full commit>\"` instead of the first.\n- Only review. Do not change code, do not approve, do not merge, and leave the status and the assignee of this issue as they are."
   }
 }

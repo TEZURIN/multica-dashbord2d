@@ -39,6 +39,7 @@ export type {
   AgentRuntimeMode,
   AgentVisibility,
   AgentToolDetailsVisibility,
+  AgentWorkRole,
   AgentPermissionMode,
   AgentInvocationTarget,
   AgentInvocationTargetInput,
