@@ -360,7 +360,8 @@
     "take_out_about": "共有 PR #{{number}} は閉じられ、残りは新しい PR にまとめられます。コミットは失われません。",
     "stays": "まとめたまま: {{names}}",
     "taken_out": "{{name}} を外しました。残りは共有 PR #{{number}} にあります",
-    "rest_apart": "共有 PR #{{number}} は分割されましたが、残りをまとめ直せませんでした。{{problem}}"
+    "rest_apart": "共有 PR #{{number}} は分割されましたが、残りをまとめ直せませんでした。{{problem}}",
+    "proposed": "提案: {{count}}"
   },
   "steps": {
     "title": "ステップ",

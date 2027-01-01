@@ -239,6 +239,7 @@ export function WorkCanvas({
         ...map,
         done: direct.filter((part) => part.finished || part.state.kind === "merged").length,
         total: direct.length,
+        proposed: list.filter((part) => byId.get(part.id)?.proposed).length,
         // The task itself has a say only while something happens on it.
         urgent: mostUrgent([...(node.waits || node.state.run ? [node] : []), ...inside]) ?? node,
         waits: node.waits || inside.some((part) => part.waits),

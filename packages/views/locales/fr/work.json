@@ -360,7 +360,8 @@
     "take_out_about": "La PR partagée n° {{number}} est fermée et le reste est combiné dans une nouvelle. Aucun commit n'est perdu.",
     "stays": "Restent ensemble : {{names}}",
     "taken_out": "{{name}} est retiré. Le reste est dans la PR partagée n° {{number}}",
-    "rest_apart": "La PR partagée n° {{number}} est séparée, mais le reste n'a pas pu être combiné de nouveau. {{problem}}"
+    "rest_apart": "La PR partagée n° {{number}} est séparée, mais le reste n'a pas pu être combiné de nouveau. {{problem}}",
+    "proposed": "Propositions : {{count}}"
   },
   "steps": {
     "title": "Étapes",

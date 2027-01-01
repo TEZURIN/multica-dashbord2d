@@ -17,6 +17,8 @@ export interface CardBranch {
   /** Parts an agent only proposed are in neither number. */
   done: number;
   total: number;
+  /** Parts nobody has accepted yet. */
+  proposed: number;
   /** The state to show: of the part that needs attention first, or of the task itself. */
   urgent: WorkNode;
   /** Somewhere inside something waits for the viewer. */
@@ -85,7 +87,7 @@ export const BigCard = memo(function BigCard({
 }) {
   const { t } = useT("work");
   const { issue } = node;
-  const { done, total, urgent, waits } = branch;
+  const { done, total, proposed, urgent, waits } = branch;
   return (
     <div
       ref={stage.ref("card", issue.id)}
@@ -114,7 +116,10 @@ export const BigCard = memo(function BigCard({
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <p className={cn("truncate", far ? "text-title" : "text-label text-muted-foreground")}>
-              {total > 0 ? t(($) => $.parts.done, { done, total }) : t(($) => $.propose.state)}
+              {[
+                ...(total > 0 ? [t(($) => $.parts.done, { done, total })] : []),
+                ...(proposed > 0 ? [t(($) => $.parts.proposed, { count: proposed })] : []),
+              ].join(" · ")}
             </p>
             {total > 0 && !far && (
               <span aria-hidden className="h-1.25 overflow-hidden rounded-full bg-border">

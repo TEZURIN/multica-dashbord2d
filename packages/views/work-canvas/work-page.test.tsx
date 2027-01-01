@@ -167,6 +167,11 @@ const node = (number: number, patch: Partial<WorkNode> = {}, fields: Partial<Iss
 const card = (number: number) => document.querySelector<HTMLElement>(`[data-work-card="i${number}"]`)!;
 const title = (number: number) => screen.getByRole("button", { name: `Task ${number}` });
 const detail = () => screen.queryByTestId("issue-detail");
+/** Opens a card in place and waits until one of its parts is there. */
+const openInPlace = async (button: HTMLElement, part: number, detail = 0) => {
+  fireEvent.click(button, { detail });
+  await waitFor(() => expect(card(part)).toBeVisible());
+};
 
 async function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -320,6 +325,7 @@ describe("the tree", () => {
 describe("a task with parts", () => {
   const child = { parent_issue_id: "i1" };
   const isFrame = () => card(1).hasAttribute("data-work-frame");
+  afterEach(() => void Reflect.deleteProperty(document, "elementFromPoint"));
   beforeEach(() => {
     h.tree.nodes = [
       node(1),
@@ -343,7 +349,7 @@ describe("a task with parts", () => {
 
   it("opens in place, shows its parts, and closes again", async () => {
     await renderPage();
-    fireEvent.click(title(1), { detail: 1 });
+    await openInPlace(title(1), 3, 1);
     expect(isFrame()).toBe(true);
     expect(h.nav.path).toBe("/acme/work");
     const collapse = screen.getByRole("button", { name: "Collapse Task 1" });
@@ -385,22 +391,26 @@ describe("a task with parts", () => {
 
   it("moves as a whole when a part is dragged", async () => {
     await renderPage();
-    fireEvent.click(title(1), { detail: 0 });
+    await openInPlace(title(1), 3);
     fireEvent.pointerDown(title(3), { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.pointerMove(title(3), { pointerId: 1, clientX: 150, clientY: 130 });
     fireEvent.pointerUp(title(3), { pointerId: 1, clientX: 150, clientY: 130 });
     expect(Object.keys(useWorkTreeStore.getState().offsets)).toEqual(["i1"]);
   });
 
+  it("says how many proposals wait beside the accepted parts", async () => {
+    await renderPage();
+    expect(card(1)).toHaveTextContent("Done 1 of 2 · Proposals: 1");
+  });
+
   it("adds a sub-issue to a part when its line ends between the parts", async () => {
     await renderPage();
-    fireEvent.click(title(1), { detail: 0 });
+    await openInPlace(title(1), 3);
     document.elementFromPoint = () => card(1);
     const port = screen.getByRole("button", { name: "Add a sub-issue to Task 3" });
     fireEvent.pointerDown(port, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
     fireEvent.pointerMove(port, { pointerId: 1, clientX: 140, clientY: 220 });
     fireEvent.pointerUp(port, { pointerId: 1, clientX: 140, clientY: 220 });
-    Reflect.deleteProperty(document, "elementFromPoint");
     expect(screen.getByRole("dialog", { name: "Sub-issue of MUL-3" })).toBeInTheDocument();
   });
 });
@@ -978,7 +988,7 @@ describe("shared pull requests", () => {
     await renderPage();
     expect(sharedCard()).toHaveTextContent("Inside: Task 1, Task 2 · you cannot see: 1");
     expect(card(1)).toHaveAttribute("inert");
-    fireEvent.click(screen.getByRole("button", { name: "Shared PR #20" }), { detail: 1 });
+    await openInPlace(screen.getByRole("button", { name: "Shared PR #20" }), 1, 1);
     expect(sharedCard()).toHaveAttribute("data-work-frame");
     expect(card(1)).not.toHaveAttribute("inert");
     // Not all of it is known, so it can only be split as a whole.
@@ -1014,7 +1024,7 @@ describe("shared pull requests", () => {
       h.tree.shared = [made];
       h.api.changeWorkShared.mockResolvedValue(undefined);
       await renderPage();
-      fireEvent.click(screen.getByRole("button", { name: "Shared PR #20" }), { detail: 1 });
+      await openInPlace(screen.getByRole("button", { name: "Shared PR #20" }), 2, 1);
       fireEvent.click(within(card(2)).getByRole("button", { name: "Take out" }));
       const dialog = await screen.findByRole("dialog");
       expect(dialog).toHaveTextContent("Take MUL-2 out of shared PR #20?");
@@ -1057,7 +1067,7 @@ describe("shared pull requests", () => {
     h.tree.nodes = [node(1, { pullRequests: [summary(7, 1)] }), child, node(3)];
     await renderPage();
     expect(within(card(3)).queryByRole("button", { name: "Assemble" })).toBeNull();
-    fireEvent.click(title(1), { detail: 0 });
+    await openInPlace(title(1), 2);
     fireEvent.click(within(card(1)).getByRole("button", { name: "Assemble" }));
     expect((await screen.findAllByRole("listitem")).map((item) => item.textContent)).toEqual(["#7 Change 7", "#8 Change 8"]);
   });
@@ -1141,7 +1151,7 @@ describe("splitting a task", () => {
       if (id === "i2") throw new Error("no");
     });
     await renderPage();
-    fireEvent.click(title(1), { detail: 0 });
+    await openInPlace(title(1), 4);
     expect(within(card(1)).queryByRole("button", { name: "Split" })).toBeNull();
     expect(card(4).querySelector("[data-work-port]")).toBeNull();
     fireEvent.click(within(card(4)).getByRole("button", { name: "Remove" }));

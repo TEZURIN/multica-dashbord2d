@@ -360,7 +360,8 @@
     "take_out_about": "공유 PR #{{number}}은(는) 닫히고 나머지는 새 PR로 묶입니다. 커밋은 사라지지 않습니다.",
     "stays": "함께 유지: {{names}}",
     "taken_out": "{{name}}을(를) 빼냈습니다. 나머지는 공유 PR #{{number}}에 있습니다",
-    "rest_apart": "공유 PR #{{number}}은(는) 나눴지만 나머지를 다시 묶지 못했습니다. {{problem}}"
+    "rest_apart": "공유 PR #{{number}}은(는) 나눴지만 나머지를 다시 묶지 못했습니다. {{problem}}",
+    "proposed": "제안: {{count}}"
   },
   "steps": {
     "title": "단계",

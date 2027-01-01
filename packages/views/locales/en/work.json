@@ -360,7 +360,8 @@
     "take_out_about": "Shared PR #{{number}} is closed and the rest is combined into a new one. No commit is lost.",
     "stays": "Stays together: {{names}}",
     "taken_out": "{{name}} is out. The rest is in shared PR #{{number}}",
-    "rest_apart": "Shared PR #{{number}} is split, but the rest could not be combined again. {{problem}}"
+    "rest_apart": "Shared PR #{{number}} is split, but the rest could not be combined again. {{problem}}",
+    "proposed": "Proposals: {{count}}"
   },
   "steps": {
     "title": "Steps",

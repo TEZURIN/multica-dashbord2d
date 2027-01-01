@@ -360,7 +360,8 @@
     "take_out_about": "共用 PR #{{number}} 會關閉，其餘部分會組合成一個新的 PR。不會遺失任何提交。",
     "stays": "仍在一起：{{names}}",
     "taken_out": "{{name}} 已移出。其餘部分在共用 PR #{{number}} 中",
-    "rest_apart": "共用 PR #{{number}} 已拆分，但其餘部分無法重新組合。{{problem}}"
+    "rest_apart": "共用 PR #{{number}} 已拆分，但其餘部分無法重新組合。{{problem}}",
+    "proposed": "提議：{{count}}"
   },
   "steps": {
     "title": "步驟",
